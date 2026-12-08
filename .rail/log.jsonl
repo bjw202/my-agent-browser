@@ -56,3 +56,5 @@
 {"t":"2026-12-08T02:41:46.549Z","event":"gate_passed","stage":"check","milestone":"M0","target":"close","via":"advance"}
 {"t":"2026-12-08T02:41:46.582Z","event":"milestone_closed","stage":"check","milestone":"M0","scene":{"result":"pass","note":"(조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: 최소판 M0 장면 S1 됨)","at":"2026-12-08T02:41:25.430Z","rehearsal":{"pass":8,"total":8}},"sheet_marked":true,"grade":"누적 0번","unplanned":{"now":0,"total":0}}
 {"t":"2026-12-08T02:41:46.583Z","event":"stage_advance","stage":"decide","milestone":"M1","from":"check","to":"decide","replan":["S2"]}
+{"t":"2026-12-08T02:42:15.615Z","event":"human_ask","stage":"decide","milestone":"M1","q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve"}
+{"t":"2026-12-08T02:42:15.650Z","event":"human_answer","stage":"decide","milestone":"M1","q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve","text":"맞음 (조정자가 전한 주인 답, 2026-12-08: M0 됨, 미리 만든 M1(탭 지정 없는 명령 거절, 섞임 막기)을 커밋하고 S2 를 확인 작업자와 리허설로 시험하라. S2 는 문구 자리만 옮기고 내용은 같음)","wait_sec":0}
