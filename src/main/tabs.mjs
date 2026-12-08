@@ -48,6 +48,17 @@ const VISIBLE_PROBE = `(() => {
 })()`
 // 저장소 값 읽기(M7-8): 이 프레임 문서의 localStorage·sessionStorage 값만(키 이름은 가림 대상이 아니라 읽지 않는다)
 const STORAGE_PROBE = `(() => { const out = []; for (const s of [() => localStorage, () => sessionStorage]) { try { const st = s(); for (let i = 0; i < st.length; i++) { const v = st.getItem(st.key(i)); if (typeof v === 'string' && v.length <= 4096) out.push(v) } } catch {} } return out })()`
+// 요소 확인 글(M8-3): 선택자 요소 수(열린 shadow 안까지; 선택자가 CSS 가 아니면 n:null)와 화면 모양 숫자(요소 수·글자 수)
+const QUIET_WORLD = 7041
+const elementProbeCode = (selector) => `((sel) => {
+  let n = null
+  try {
+    const count = (root) => { let c = root.querySelectorAll(sel).length; for (const e of root.querySelectorAll('*')) if (e.shadowRoot) c += count(e.shadowRoot); return c }
+    n = count(document)
+  } catch { n = null }
+  const el = document.documentElement
+  return { n, sig: el ? document.getElementsByTagName('*').length * 1000003 + (el.textContent || '').length : -1 }
+})(${JSON.stringify(String(selector))})`
 const CHECK_MS = 500
 const POLL_MS = 50
 const QUIET_MIN_MS = 200
@@ -152,9 +163,13 @@ export class TabManager extends EventEmitter {
     if (ses && !this.#hooked.has(ses)) {
       this.#hooked.add(ses)
       ses.webRequest.onCompleted({ urls: ['<all_urls>'] }, (d) => {
+        this.#netEnd(d)
         if (d.statusCode !== 401 || (d.resourceType !== 'mainFrame' && d.resourceType !== 'subFrame')) return
         for (const t of this.#tabs.values()) if (t.view.webContents.id === d.webContentsId) t.loginSignals.push({ kind: '401', t: Date.now() })
       })
+      // 조용함 신호(M8-3, G16): 이 탭이 보낸 요청이 진행 중인가·마지막으로 오간 때. 콜백이 필요 없는 신호(보내기 직전·끝남·실패)만 쓴다(요청을 잡아 두지 않는다).
+      ses.webRequest.onSendHeaders({ urls: ['<all_urls>'] }, (d) => this.#netStart(d))
+      ses.webRequest.onErrorOccurred({ urls: ['<all_urls>'] }, (d) => this.#netEnd(d))
     }
     // 기본 인증 요구(M6-4): 콜백을 잡아 두고 그 탭을 사람 차례로 연다. 사람이 탭 줄에서 넣으면 그때 콜백으로만 넘긴다. 프록시 인증은 건드리지 않는다.
     wc.on('login', (event, details, authInfo, callback) => {
@@ -180,6 +195,13 @@ export class TabManager extends EventEmitter {
         tab.mainNav = true
         tab.navStartCount++
       }
+    })
+    tab.netPending = new Set()
+    tab.netAt = 0
+    wc.on('did-start-navigation', (ev, ...rest) => {
+      const isMain = ev?.isMainFrame !== undefined ? ev.isMainFrame : rest[1]
+      const same = ev?.isSameDocument !== undefined ? ev.isSameDocument : rest[0]
+      if (isMain && !same) tab.netPending.clear() // 새 문서: 앞 문서의 끝나지 않은 요청 기록은 버린다(새어 남지 않게)
     })
     wc.on('dom-ready', () => (tab.mainNav = false))
     wc.on('did-fail-load', (ev, code, desc, url, isMain) => {
@@ -232,6 +254,50 @@ export class TabManager extends EventEmitter {
   }
 
   #hooked = new WeakSet()
+
+  #tabOfRequest(d) {
+    for (const t of this.#tabs.values()) if (!t.view.webContents.isDestroyed() && t.view.webContents.id === d.webContentsId) return t
+    return null
+  }
+  #netStart(d) {
+    const t = this.#tabOfRequest(d)
+    if (!t?.netPending) return
+    t.netPending.add(d.id)
+    if (t.netPending.size > 500) t.netPending.delete(t.netPending.values().next().value)
+    t.netAt = Date.now()
+  }
+  #netEnd(d) {
+    const t = this.#tabOfRequest(d)
+    if (!t?.netPending) return
+    t.netPending.delete(d.id)
+    t.netAt = Date.now()
+  }
+
+  // 요소 확인(M8-3, G16): 이 탭 주 문서에 CSS 선택자 요소가 몇 개 있나(열린 shadow 안까지), 그리고 쪽이 조용해진 지 몇 ms 인가.
+  // 격리된 세계(쪽 스크립트가 못 보는 곳)에서 한 번 읽고 끝난다: 쪽에 남는 스크립트·관찰자 없음. 돌려주는 것은 개수와 화면 모양 숫자뿐(글자·값은 읽어 내보내지 않는다).
+  // 조용함 = 진행 중인 요청 없음 + 마지막 요청 신호·화면 모양 변화·적재가 모두 그만큼 전. begin 이면 이 명령의 관찰을 새로 시작한다.
+  // 돌려줌: { count: 수 | null(CSS 선택자가 아니라 판단 못 함), quietMs } · 읽지 못하면 null(대화 상자·기본 인증·닫힘·시간 초과).
+  async elementProbe(id, selector, { begin = false, timeoutMs = 1000 } = {}) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog || tab.basicAuth) return null
+    const now = Date.now()
+    if (begin || !tab.quiet) tab.quiet = { sig: null, changedAt: now }
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = Promise.resolve()
+      .then(() => wc.executeJavaScriptInIsolatedWorld(QUIET_WORLD, [{ code: elementProbeCode(selector) }]))
+      .catch(() => null)
+    const r = await Promise.race([run, limit]).finally(() => clearTimeout(timer))
+    if (!r || typeof r !== 'object' || typeof r.sig !== 'number' || tab.dialog || wc.isDestroyed()) return null
+    const q = tab.quiet
+    const at = Date.now()
+    if (q.sig !== null && q.sig !== r.sig) q.changedAt = at
+    q.sig = r.sig
+    const busy = tab.netPending.size > 0 || wc.isLoading()
+    const last = Math.max(q.changedAt, tab.netAt ?? 0)
+    return { count: typeof r.n === 'number' ? r.n : null, quietMs: busy ? 0 : at - last }
+  }
 
   // 모든 프레임의 보이는 비밀번호 칸 수. 못 읽으면(프레임이 이동 중·시간 초과·대화 상자) null.
   async visiblePasswordCount(id, timeoutMs = 300) {

@@ -344,6 +344,22 @@ export function navLimitMs(args) {
   return null
 }
 
+// 조용하면 일찍 끊기(M8-3, G16): 요소를 찾는 명령을 --timeout 없이 보냈는데 요소가 없고 쪽이 조용하면(요청 없음·화면 변화 없음) 기본 시간(25초)을 기다리지 않는다.
+// 2초: 늦게 뜨는 요소는 보통 쪽이 열린 지 1~2초 안에 생기고(흉내 사이트 2초 뒤 생김), 3초 안에 답하려면 2초 조용함 + 판정 시간이 3초 밑이어야 한다.
+// 앱이 엔진에 보내기 전에 본다: 있으면 곧바로 엔진으로, 없으면 조용함을 지켜보다 생기면 엔진으로, 조용한 채 없으면 엔진에 보내지 않고 not_found_quiet.
+export const QUIET_MS = 2_000
+const QUIET_POLL_MS = 200
+const QUIET_CAP_MS = 25_000 // 쪽이 계속 바쁜 채 요소가 안 생기면 엔진 기본 시간과 같은 때 끊는다
+const QUIET_SEL1 = new Set(['click', 'dblclick', 'hover', 'focus', 'check', 'uncheck', 'fill', 'type', 'select', 'scrollintoview'])
+const QUIET_GET = new Set(['text', 'value', 'attr', 'html', 'box', 'styles'])
+// 대상 명령이면 앱이 풀 수 있는 선택자(스냅숏 ref @e1, find …, text= 는 위에서 find 로 바뀜)를 돌려주고, 아니면 null(엔진에 맡긴다)
+export function quietTarget(args, view) {
+  if (args.includes('--timeout') || args.includes('--frame')) return null // 에이전트가 시간을 골랐거나 프레임을 지정함
+  const [a0, a1, a2] = view
+  const sel = QUIET_SEL1.has(a0) ? a1 : a0 === 'get' && QUIET_GET.has(a1) ? a2 : null
+  return typeof sel === 'string' && sel !== '' && !sel.startsWith('-') && !sel.startsWith('@') && !/^e\d+$/.test(sel) ? sel : null // @e1·e1 은 스냅숏 ref
+}
+
 // 주소 무늬: ** 는 아무 글자, * 는 / 를 뺀 글자. 무늬가 없으면 주소 전체가 같아야 한다.
 export function urlMatcher(pattern) {
   const p = String(pattern)
@@ -472,7 +488,7 @@ export const humanTurnMessage = (id, reason) =>
 
 // realTabs: 진짜 탭 관리자(앱)와 함께 돌 때만 true(main.mjs 가 createAppHandler 로 넘김). 비밀번호 탐침 함수가 없거나 주입되지 않은 진짜 탭은 로그인한 탭으로 센다(D-18 정의 4, 조정자 조건 1).
 // 앱 없이 도는 가짜 탭(잠긴 시험)은 탐침 함수가 없으면 로그인 안 한 탭이다.
-export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false }) {
+export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS }) {
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore, noSettle = false) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
@@ -591,6 +607,31 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     const url = tabs.urlOf?.(id) ?? ''
     const gated = (v) => gate(v, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
     return { ok: false, code: 'navigating', error: await gated(`이 탭은 아직 이동 중입니다(지금 주소 ${url}). mab --tab ${id} wait --load 로 더 기다리거나 reload·open 으로 다시 불러오세요.`), url: await gated(url), tab: id }
+  }
+  // frame 전환 뒤(M8-3): 엔진은 고른 프레임 안에서 찾으므로 앱이 주 문서만 보고 없다고 하면 안 된다. 그 탭은 `frame main` 까지 엔진에 맡긴다.
+  const framed = new Set()
+  // 조용하면 일찍 끊기: 끊으면 엔진에 보내지 않는 실패 답을, 보내도 되면 null. 대상이 아니거나 앱이 못 푸는 선택자·못 읽는 탭은 null(엔진에 맡김).
+  const quietGuard = async (id, endpoint, args, view, t0, human0, gen, strict) => {
+    const sel = typeof tabs.elementProbe === 'function' && !framed.has(id) ? quietTarget(args, view) : null
+    if (!sel) return null
+    // 로그인한 탭에서 value 속성으로 칸을 고르는 선택자는 있음·없음이 숨은 칸의 값을 알려 준다(M7-13 must 2): 앱이 먼저 답하지 않고 엔진 길(위 거절)에 맡긴다
+    if (strict && VALUE_ATTR_SELECTOR.test(sel)) return null
+    const gated = (v) => gate(v, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
+    for (let first = true; ; first = false) {
+      const p = await tabs.elementProbe(id, sel, { begin: first })
+      if (!tabs.get(id)) return { ok: false, code: 'no_tab', error: `탭 ${id} 가 닫혔습니다`, tab: id } // 기다리는 사이 닫힘: 엔진에 보내지 않는다
+      if (!p || p.count === null || p.count > 0) return null // 못 읽음·CSS 선택자 아님·요소 있음 → 엔진에 맡긴다
+      if (tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) return null // 대화 상자·기본 인증은 엔진 길의 runUntilDialog 가 맡는다
+      if (tabs.docGenOf && tabs.docGenOf(id) !== gen) return { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
+      const h = tabs.humanTurnOf?.(id)
+      if (h && h.reason !== 'handoff' && !human0) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, h.reason), tab: id }
+      if (p.quietMs >= quietMs) {
+        const sec = quietMs % 1000 === 0 ? `${quietMs / 1000}` : `${(quietMs / 1000).toFixed(1)}`
+        return { ok: false, code: 'not_found_quiet', error: await gated(`요소 ${sel} 가 없고 쪽이 ${sec}초 동안 조용했습니다(요청·화면 변화 없음). mab --tab ${id} snapshot 으로 지금 쪽을 보세요.`), tab: id }
+      }
+      if (Date.now() - t0 >= QUIET_CAP_MS) return { ok: false, code: 'not_found', error: await gated(`요소 ${sel} 가 ${QUIET_CAP_MS / 1000}초 안에 생기지 않았습니다(쪽은 계속 바쁨). mab --tab ${id} snapshot 으로 지금 쪽을 보세요.`), tab: id }
+      await sleep(QUIET_POLL_MS)
+    }
   }
   const tabOrError = (id) => {
     const tab = id && tabs.get(id)
@@ -831,6 +872,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!spaces.closable(tabs.get(req.tab))) return { ok: false, code: 'usage', error: HUMAN_TAB(req.tab) }
       navStarts.delete(req.tab)
       navJobs.delete(req.tab)
+      framed.delete(req.tab)
       await tabs.close(req.tab) // 데몬 close 는 tabs.beforeClose 에서 기다려 끝낸다(사람이 × 로 닫을 때도 같은 길)
       return { ok: true, data: { closed: req.tab } }
     }
@@ -988,6 +1030,11 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           genNow = tabs.docGenOf(id)
         }
       }
+      // 조용하면 일찍 끊기(M8-3, G16): 위 엔진 전 거절과 이동 중 기다림을 다 지난 뒤, 엔진 바로 앞. 새 문서가 됐으면 위 확인을 다시 하게 한다(doc_changed).
+      if (args[0] !== 'dialog' && args[0] !== 'download' && args[0] !== 'wait') {
+        const quiet = await quietGuard(id, endpoint, args, view, t0, human0, genNow, strict)
+        if (quiet) return quiet
+      }
       // 판정과 실행을 같은 문서 세대에 묶는다(M7-13 must 5): 저장소 조회·별도 엔진 실행(위)을 마친 지금, 문서가 바뀌었거나 보호 상태가 올랐으면 엔진에 보내지 않는다.
       // 로그인 안 한 탭에서만 되는 명령과 get value 만 본다(나머지는 로그인한 탭과 다르게 다뤄지지 않는다).
       if (classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value')) {
@@ -1007,6 +1054,10 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           }
           if (tabs.docGenOf && tabs.docGenOf(id) !== genNow) return changed
         }
+      }
+      if (view[0] === 'frame') {
+        if (view[1] === 'main') framed.delete(id)
+        else framed.add(id)
       }
       let r
       if (args[0] === 'dialog' && tabs.handleDialog) {

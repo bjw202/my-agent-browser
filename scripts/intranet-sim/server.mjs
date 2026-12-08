@@ -122,6 +122,18 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     const html = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
     res.on('error', () => {})
     if (path === '/slow/fast') { res.writeHead(200, html); res.end(page('FAST', '<h1>앞 쪽</h1><button id="b" onclick="document.title=\'FAST-clicked\'">누르기</button>')); return true }
+    // M8-3(G16): 늦게 생기는 요소(ms 뒤 쪽 스크립트가 단추 #late 를 만듦)와 바쁜 쪽(300ms 마다 작은 요청 + 화면 바뀜: 조용하지 않음)
+    if (path === '/slow/late') {
+      res.writeHead(200, html)
+      res.end(page('LATE', `<h1>늦게 생기는 쪽</h1><div id="host"></div><script>setTimeout(() => { const b = document.createElement('button'); b.id = 'late'; b.textContent = '늦은 단추'; b.onclick = () => { document.title = 'LATE-clicked' }; document.getElementById('host').appendChild(b) }, ${ms})</script>`))
+      return true
+    }
+    if (path === '/slow/ping') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); res.end('ok'); return true }
+    if (path === '/slow/busy') {
+      res.writeHead(200, html)
+      res.end(page('BUSY', '<h1>바쁜 쪽</h1><p id="n">0</p><script>let n = 0; setInterval(() => { fetch("/slow/ping").catch(() => {}); document.getElementById("n").textContent = String(++n) }, 300)</script>'))
+      return true
+    }
     if (path === '/slow/head') {
       const t = setTimeout(() => { res.writeHead(200, html); res.end(page('SLOWHEAD', '<h1>머리 늦은 쪽</h1>')) }, ms)
       res.on('close', () => clearTimeout(t))

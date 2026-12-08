@@ -370,6 +370,63 @@ export const TASKS = {
     const note = await slowScene(d, { name: 'httpbin /delay/3', fast: `${FORM}`, slow: 'https://httpbin.org/delay/3', committed: false }, pages)
     return { pages, note }
   }
+  ,
+  // S10 조용하면 일찍 끊기(M8-3, G16): 조용한 쪽에서 없는 요소 click 은 3초 안에 실패 답(까닭 한 줄), 곧바로 get title 1초 안, 늦게(2초 뒤) 생기는 요소는 기다려 성공.
+  // 시간은 mab 프로세스를 새로 띄우는 몫까지 잰 값이다(에이전트가 보는 시간).
+  async T20s(d) {
+    const sim = await startSim()
+    try {
+      const pages = []
+      const note = []
+      const p = await d.newPage(`${sim.app}/slow/fast`)
+      pages.push(p)
+      note.push(await quietScene(d, p, '조용한 쪽'))
+      const q = await d.newPage(`${sim.app}/slow/late?ms=2000`)
+      pages.push(q)
+      const t0 = performance.now()
+      await d.run(q, ['click', '#late'])
+      const lateMs = Math.round(performance.now() - t0)
+      const title = (await d.run(q, ['get', 'title'])).title
+      must(title === 'LATE-clicked', `늦은 요소를 누른 뒤 제목 ${JSON.stringify(title)}`)
+      note.push(`늦은 요소 성공 ${lateMs}ms`)
+      return { pages, note: note.join(' / ') }
+    } finally {
+      await sim.close()
+    }
+  },
+  // T20: 기획서 진짜 자료(the-internet /dynamic_loading/1). 읽기와 Start 단추 누르기만, 제출 없음. 마지막 리뷰에서 돌린다(개발 중에는 짜기만).
+  async T20(d) {
+    const p = await d.newPage(`${NET}/dynamic_loading/1`)
+    const note = [await quietScene(d, p, 'the-internet 조용한 쪽')]
+    await d.run(p, ['click', '#start button'])
+    await d.run(p, ['wait', '#finish h4', '--timeout', '20000'])
+    const text = JSON.stringify(await d.run(p, ['get', 'text', '#finish']))
+    must(text.includes('Hello World!'), `끝난 글 ${text.slice(0, 120)}`)
+    note.push('Start 뒤 Hello World! 읽음')
+    return { pages: [p], note: note.join(' / ') }
+  }
+}
+
+// S10 G16 한 장면: 이미 열린 조용한 쪽에서 없는 요소 click 은 3초 안에 실패 답, 까닭 한 줄, 곧바로 get title 이 1초 안에 성공
+async function quietScene(d, p, name) {
+  const before = (await d.run(p, ['get', 'title'])).title
+  const t0 = performance.now()
+  let line = null
+  try {
+    await d.run(p, ['click', '#mab-no-such-element'])
+  } catch (e) {
+    line = e.message
+  }
+  const answerMs = Math.round(performance.now() - t0)
+  must(line !== null, `${name}: 없는 요소 click 이 실패 답이 아님`)
+  must(answerMs <= 3000, `${name}: 답이 ${answerMs}ms 뒤에 옴(3000ms 안이어야 함)`)
+  must(line.includes('조용했습니다') && line.includes('#mab-no-such-element') && !line.includes('\n'), `${name}: 까닭 한 줄이 아님: ${line.slice(0, 200)}`)
+  const t1 = performance.now()
+  const g = await d.run(p, ['get', 'title'])
+  const getMs = Math.round(performance.now() - t1)
+  must(getMs <= 1000, `${name}: 다음 get title 이 ${getMs}ms 걸림`)
+  must(g.title === before, `${name}: 제목이 바뀜 ${JSON.stringify(g.title)}`)
+  return `${name} 없는 요소 답 ${answerMs}ms 다음 명령 ${getMs}ms`
 }
 
 // S10 한 장면: 앞 쪽을 연 탭에서 느린 쪽으로 `open --timeout 1000`. 판정은 답 한 줄(mab 가 실패로 돌려준 첫 줄)과 시간으로 한다.
