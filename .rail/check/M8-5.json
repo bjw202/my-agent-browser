@@ -1,1 +1,22 @@
-{"must":[{"what":"나가기 전 확인을 건 쪽에서 reload 는 10초 걸려 ok:true, back·forward 는 0.7초 만에 ok:true 로 나가 leave_blocked 가 아니다. 그런데 skill 안내문은 open·reload·back·forward 가 곧바로 leave_blocked 라고 적고, 새 시험 (가)는 가짜 엔진으로 네 명령을 다 통과시켜 진짜 앱 동작을 못 덮는다(쪽은 안 바뀌었는데 성공 답이 나가 에이전트가 속는다)","repro":".rail/check/M8-5/reload-leave.test.mjs"}],"nice":[{"what":"나가기 전 확인을 건 쪽에서 링크 click 은 ok:true + dialogOpened:true 만 나가고 leave_blocked 같은 안내는 없다(쪽에 남음은 get url 로만 앎)"},{"what":"시험 (가)는 reload·back·forward 를 가짜 엔진으로만 보므로 진짜 앱 시험(다)에 세 명령을 더하면 좋다"}]}
+{
+  "must": [
+    {
+      "what": "나가기 전 확인을 건 쪽에서 reload 는 10초 걸려 ok:true, back·forward 는 0.7초 만에 ok:true 로 나가 leave_blocked 가 아니다. 그런데 skill 안내문은 open·reload·back·forward 가 곧바로 leave_blocked 라고 적고, 새 시험 (가)는 가짜 엔진으로 네 명령을 다 통과시켜 진짜 앱 동작을 못 덮는다(쪽은 안 바뀌었는데 성공 답이 나가 에이전트가 속는다)",
+      "repro": ".rail/check/M8-5/reload-leave.test.mjs",
+      "fixed": "M8-5-fix 4669d22 (재현 준비 순서 바로잡음 540bca9, 조정자 허락)"
+    }
+  ],
+  "nice": [
+    {
+      "what": "나가기 전 확인을 건 쪽에서 링크 click 은 ok:true + dialogOpened:true 만 나가고 leave_blocked 같은 안내는 없다(쪽에 남음은 get url 로만 앎)",
+      "fixed": "M8-5-fix 4669d22"
+    },
+    {
+      "what": "시험 (가)는 reload·back·forward 를 가짜 엔진으로만 보므로 진짜 앱 시험(다)에 세 명령을 더하면 좋다",
+      "fixed": "M8-5-fix 4669d22"
+    },
+    {
+      "what": "앞으로·뒤로 갈 기록이 없는 back·forward 는 엔진이 아무 일 없이 ok:true 로 답한다(옛 동작, M8-5 와 따로). 마지막 리뷰에 넘김"
+    }
+  ]
+}
