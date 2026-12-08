@@ -586,3 +586,8 @@
 {"t":"2026-12-08T13:09:25.816Z","event":"hook_passed","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"worker-busy","workers":["M7-10"]}
 {"t":"2026-12-08T13:14:11.660Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-10","result":"ok","dispatch":"ctx_4a2b2c03ce17","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T13:14:11.660Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-10","terminal":"structworker_e2e997d0-e1fe-4728-812a-61bd0e13044b","dispatch":"ctx_4a2b2c03ce17"}
+{"t":"2026-12-08T13:14:11.853Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-10"}
+{"t":"2026-12-08T13:14:11.854Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-10","role":"고침","note":"리뷰 must 8·9·11 고침, 재현 6/6, node --test 231(직접), 정적 시험 22곳, 앱·데몬 0, 키체인 창 없음. 기본 인증 요청 갈아 끼움 갈래는 시험 못 함(코드로 막음)","commit":"82ac9b5"}
+{"t":"2026-12-08T13:14:33.570Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-11"}
+{"t":"2026-12-08T13:14:33.571Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-11","role":"고침"}
+{"t":"2026-12-08T13:14:41.296Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-11","agent":"claude","role":"fix","terminal":"structworker_6f53f4c6-3b93-4abc-b7dc-fda2fcecd47b","dispatch":"ctx_44344349195d","name":"M7-11 리뷰 must 10·12·13 고침 (긴 시험 셈, 송출 끄기 실패) + …","spec":".orchestration/M7-11-spec.md","via":"orca-agent"}
