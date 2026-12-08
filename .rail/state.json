@@ -1,7 +1,7 @@
 {
   "project": "timingila",
-  "stage": "check",
-  "milestone": "M6",
+  "stage": "decide",
+  "milestone": "M7",
   "step": null,
   "waiting_for": "none",
   "human_ask": null,
@@ -62,6 +62,15 @@
         "rehearsal": {
           "pass": 9,
           "total": 9
+        }
+      },
+      "M6": {
+        "result": "pass",
+        "note": "1.png 앱 창만, 탭 줄 아래 띠 \"사람 차례 — 로그인 후 다 했음\"과 다 했음·그대로 넘기기 단추, 풀림 꼴 넷(redirect·frame·alert·same200)과 기본 인증 모두 loggedOut 영수증, AI 의 fill·click·값 읽기 거절, 긴 시험 7/7·헛걸음 0·AI 로그인 0, 앞 앱 이름 시작 전·중·끝 모두 같음, 프로세스 0. 주인의 말(2026-12-08): \"그래 자율 진행해. 진짜 필요한 부분만 나에게 물어라.\" 그래서 codercoder 가 판정한다. 바로잡을 것 셋은 M6b 에 넣는다: ① 질문의 \"사진 12장\"은 틀렸다(PNG 9장 + 글 3개) — 앞으로 장수를 세어 적는다. ② 10번: 기본 인증 대기 탭의 거절 문구가 \"get 도 된다\"고 말하지만 실제로는 거절된다 — 문구와 demo-M6.md 를 실제 동작에 맞춘다. ③ 11번: 앱 종료 뒤 엔진 임시 폴더의 .target 잔재 4개를 치운다.",
+        "at": "2026-12-08T11:07:43.336Z",
+        "rehearsal": {
+          "pass": 12,
+          "total": 12
         }
       }
     },
@@ -255,7 +264,8 @@
       "M2": 0,
       "M3": 0,
       "M4": 0,
-      "M5": 0
+      "M5": 0,
+      "M6": 0
     }
   },
   "closed": [
@@ -264,13 +274,14 @@
     "M2",
     "M3",
     "M4",
-    "M5"
+    "M5",
+    "M6"
   ],
-  "updated": "2026-12-08T11:06:01.456Z",
+  "updated": "2026-12-08T11:09:23.183Z",
   "busy": {
-    "who": "claude:77d2e30f-dead-473a-8b5c-2bc23f2e1e6e",
-    "at": "2026-12-08T11:06:01.453Z",
-    "cmd": "rehearsal-record M6"
+    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
+    "at": "2026-12-08T11:09:23.117Z",
+    "cmd": "advance close"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
