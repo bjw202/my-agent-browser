@@ -17,6 +17,11 @@
       "name": "T-05",
       "command": "node checks/T-05.mjs",
       "why": "S9: 풀림 꼴 넷·401·기본 인증에 동작 답 영수증 loggedOut(까닭 한 낱말), 숨은 칸 오알림 0, 남은 데몬 0(앱 창이 잠깐 뜸, 임시 앱 자리)"
+    },
+    {
+      "name": "T-06",
+      "command": "node checks/T-06.mjs",
+      "why": "S10: 로컬 느린 쪽을 1초 한도로 열면 1.5초 안 실패 답(committed·stopped·지금 주소), 다음 get title 1초 안, 다리 유지, 남은 데몬 0(임시 앱 자리, 창 안 보임). M8 전에는 실패가 맞음"
     }
   ],
   "codexRoles": [
