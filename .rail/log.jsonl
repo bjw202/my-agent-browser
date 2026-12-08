@@ -277,3 +277,5 @@
 {"t":"2026-12-08T07:26:47.162Z","event":"worker_start","stage":"milestone","milestone":"M4","step":"M4-4","agent":"codex","role":"final-review","terminal":"structworker_69da6aee-72a6-424c-abac-30998197e1a4","dispatch":"ctx_b20e21e1f3ec","name":"M4-4 M4 마지막 리뷰","spec":".orchestration/M4-4-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T07:30:53.274Z","event":"worker_done","stage":"milestone","milestone":"M4","step":"M4-4","result":"ok","dispatch":"ctx_b20e21e1f3ec","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T07:30:53.274Z","event":"worker_closed","stage":"milestone","milestone":"M4","step":"M4-4","terminal":"structworker_69da6aee-72a6-424c-abac-30998197e1a4","dispatch":"ctx_b20e21e1f3ec"}
+{"t":"2026-12-08T07:31:13.653Z","event":"gate_passed","stage":"milestone","milestone":"M4","target":"step-done","step":"M4-4"}
+{"t":"2026-12-08T07:31:13.654Z","event":"step_done","stage":"milestone","milestone":"M4","step":"M4-4","role":"마지막 리뷰","note":"Codex 리뷰 must 8·nice 5, node --test 91, run-tasks 3회 33/33+T12a 3/3, 섞임 0, 데몬 0, 비밀번호·토큰 0회","commit":"a95a5f3"}

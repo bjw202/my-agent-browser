@@ -1,67 +1,69 @@
 {
-  "must": [
-    {
-      "what": "엔진 공통 플래그가 하위 명령과 인자 사이에 오면 앱 검사와 엔진 해석이 달라진다. 코드를 바꾸지 않은 실제 앱에서 전체 쿠키 지우기가 성공했고 비밀번호 칸 fill과 get value도 엔진에 전달됐다.",
-      "where": "src/main/commands.mjs:41, src/main/commands.mjs:148",
-      "repro": "별도 앱 프로필의 127.0.0.1 시험 페이지에서 가짜 쿠키와 비밀번호 칸을 준비해 각 명령 토큰 바로 뒤에 --json을 넣고, 전체 삭제와 비밀번호 칸 쓰기·읽기가 모두 종료 코드 2여야 하는지 확인한다."
-    },
-    {
-      "what": "일반 eval은 비밀번호 칸에 값을 써도 엔진으로 전달된다. 한 줄 eval과 mab js의 tab().eval() 모두에서 비밀번호 칸 값이 바뀌었다.",
-      "where": "src/main/commands.mjs:148, src/main/commands.mjs:284, src/cli/script.mjs:75",
-      "repro": "일반 모드의 로컬 비밀번호 칸 하나에서 페이지 eval로 가짜 값을 쓰는 동작을 한 줄과 mab js로 각각 보내고, 거절과 칸 길이 0을 확인한다."
-    },
-    {
-      "what": "탭 목록은 제목과 대화 상자 정보를 출력 가림 없이 반환한다. 비밀번호 칸에 여전히 값이 있어도 탭 제목에 같은 값이 들어가면 mab tab list와 mab js tabs()에서 노출된다. 대화 상자가 열렸을 때 먼저 반환하는 오류도 가림을 건너뛴다.",
-      "where": "src/main/commands.mjs:175, src/main/commands.mjs:225, src/main/tabs.mjs:229",
-      "repro": "로컬 시험 폼의 비밀번호 칸에 가짜 값을 채우고 시험 페이지에서 그 값을 제목으로도 설정한 뒤 mab tab list 응답에 원문이 남는지 확인한다."
-    },
-    {
-      "what": "일반 모드에서 helper 표지가 붙은 요청을 거절하지 않고 일반 fill로 처리한다. 실제 일반 모드 앱에서 도우미로 아이디 칸 채우기가 성공했다.",
-      "where": "src/main/commands.mjs:228, scripts/helper.mjs:12",
-      "repro": "MAB_TEST_MODE를 빼고 띄운 앱의 로컬 폼에서 helperFill을 아이디 칸과 비밀번호 칸에 각각 호출해 둘 다 거절되는지 확인한다."
-    },
-    {
-      "what": "파일 인자를 생략한 upload가 앱 검사에서 빠진다. 실제 앱에서 파일 인자가 없는 upload가 성공으로 반환됐다.",
-      "where": "src/main/commands.mjs:234, src/cli/mab.mjs:111",
-      "repro": "로컬 페이지의 파일 칸에서 mab --tab <id> upload '#up'을 파일 인자 없이 실행하고 엔진 호출 전 종료 코드 2를 확인한다."
-    },
-    {
-      "what": "동기 JavaScript가 이벤트 루프를 점유하면 1초 스크립트 한도가 실행되지 않는다. 3초 동안 실행되는 스크립트는 3.02초 뒤 종료 코드 0을 반환했다.",
-      "where": "src/cli/script.mjs:197",
-      "repro": "node bin/mab.mjs js --timeout-ms 1000 -e 'const end=Date.now()+3000; while(Date.now()<end) {}'를 재서 2초 안에 종료 코드 1인지 확인한다."
-    },
-    {
-      "what": "시험 계정 사용자 이름이 accounts.json 밖의 커밋 패치에 1회 들어갔다. 비밀번호는 0회였다.",
-      "where": "77064c45의 .rail/log.jsonl 패치",
-      "repro": "accounts.json에서 시험 사용자 이름을 메모리로 읽고 git log -p 12a2fc2..HEAD의 accounts.json 외 패치에서 일치 횟수만 센다."
-    },
-    {
-      "what": "공개 전 검토 구간의 Author 메타데이터 17곳에 숫자 계정 ID와 사용자 핸들이 들어 있는 개인 GitHub noreply 주소가 남아 있다.",
-      "where": "git log 12a2fc2..HEAD의 Author 메타데이터",
-      "repro": "git log --format=%ae 12a2fc2..HEAD 출력에서 숫자 ID와 핸들이 붙은 GitHub noreply 주소 수를 값 출력 없이 센다."
-    }
-  ],
-  "nice": [
-    {
-      "what": "시간 한도 없는 기존 mab js sleep도 unref 처리해 Node가 실행을 끝내지 못한다. await sleep(80); return 123은 반환 출력 없이 종료 코드 13이다.",
-      "where": "src/cli/script.mjs:184",
-      "repro": "node bin/mab.mjs js -e 'await sleep(80); return 123'"
-    },
-    {
-      "what": "T12a는 정상 아이디, 거절 문구와 비밀번호 0회만 확인한다. 도우미가 비밀번호 입력을 하지 않고 성공을 반환해도 이 기대가 모두 맞는다. 성공한 eval 응답의 가림 표지도 확인하면 완료 기준의 입력 전제를 검사할 수 있다.",
-      "where": "scripts/tasks.mjs:165"
-    },
-    {
-      "what": "승인 뒤 키 별칭·붙여넣기와 일반 타이머·반복 타이머 재현 시험은 4/4로 통과했고 차단 종료 코드 2 문구도 표와 일치한다. 잠긴 T11은 iframe 편집에 eval을 써서 계속 통과해야 하므로 eval 차단 범위를 정할 때 이 정상 사용을 보존해야 한다.",
-      "where": "scripts/tasks.mjs:145, docs/plan/M4.md"
-    },
-    {
-      "what": "코드 지도에 사내 흉내 사이트는 추가됐지만 실행기 과제 범위에 T12a가 빠졌고 이미 도입한 비밀번호 가림·채우기 거절·전체 삭제 차단 약속도 아직 옮겨지지 않았다. 기획서 상단과 하단 모두 S7을 다음 장면으로 표시하는 것은 M4가 진행 중인 현재 상태와 맞는다. 화면 절의 사람 차례 띠는 3판의 예정 화면이다.",
-      "where": "CLAUDE.md:17, docs/PLAN.md:5, docs/PLAN.md:160"
-    },
-    {
-      "what": "명시된 리뷰 범위에서 가장 많이 자란 tests/intranet-sim.test.mjs는 150줄 추가다. 로그인과 세션 설정을 공유하는 시험 준비 코드를 재사용하면 뒤의 풀림 꼴 네 가지를 추가하며 조건이 어긋나는 일을 줄일 수 있다. TabManager의 secretsOf도 이번 변경에서 호출 없이 남아 있어 가림 경로를 읽을 때 혼동된다.",
-      "where": "tests/intranet-sim.test.mjs, src/main/tabs.mjs:147"
-    }
-  ]
+ "must": [
+  {
+   "what": "엔진 공통 플래그가 하위 명령과 인자 사이에 오면 앱 검사와 엔진 해석이 달라진다. 코드를 바꾸지 않은 실제 앱에서 전체 쿠키 지우기가 성공했고 비밀번호 칸 fill과 get value도 엔진에 전달됐다.",
+   "where": "src/main/commands.mjs:41, src/main/commands.mjs:148",
+   "repro": "별도 앱 프로필의 127.0.0.1 시험 페이지에서 가짜 쿠키와 비밀번호 칸을 준비해 각 명령 토큰 바로 뒤에 --json을 넣고, 전체 삭제와 비밀번호 칸 쓰기·읽기가 모두 종료 코드 2여야 하는지 확인한다."
+  },
+  {
+   "what": "일반 eval은 비밀번호 칸에 값을 써도 엔진으로 전달된다. 한 줄 eval과 mab js의 tab().eval() 모두에서 비밀번호 칸 값이 바뀌었다.",
+   "where": "src/main/commands.mjs:148, src/main/commands.mjs:284, src/cli/script.mjs:75",
+   "repro": "일반 모드의 로컬 비밀번호 칸 하나에서 페이지 eval로 가짜 값을 쓰는 동작을 한 줄과 mab js로 각각 보내고, 거절과 칸 길이 0을 확인한다."
+  },
+  {
+   "what": "탭 목록은 제목과 대화 상자 정보를 출력 가림 없이 반환한다. 비밀번호 칸에 여전히 값이 있어도 탭 제목에 같은 값이 들어가면 mab tab list와 mab js tabs()에서 노출된다. 대화 상자가 열렸을 때 먼저 반환하는 오류도 가림을 건너뛴다.",
+   "where": "src/main/commands.mjs:175, src/main/commands.mjs:225, src/main/tabs.mjs:229",
+   "repro": "로컬 시험 폼의 비밀번호 칸에 가짜 값을 채우고 시험 페이지에서 그 값을 제목으로도 설정한 뒤 mab tab list 응답에 원문이 남는지 확인한다."
+  },
+  {
+   "what": "일반 모드에서 helper 표지가 붙은 요청을 거절하지 않고 일반 fill로 처리한다. 실제 일반 모드 앱에서 도우미로 아이디 칸 채우기가 성공했다.",
+   "where": "src/main/commands.mjs:228, scripts/helper.mjs:12",
+   "repro": "MAB_TEST_MODE를 빼고 띄운 앱의 로컬 폼에서 helperFill을 아이디 칸과 비밀번호 칸에 각각 호출해 둘 다 거절되는지 확인한다."
+  },
+  {
+   "what": "파일 인자를 생략한 upload가 앱 검사에서 빠진다. 실제 앱에서 파일 인자가 없는 upload가 성공으로 반환됐다.",
+   "where": "src/main/commands.mjs:234, src/cli/mab.mjs:111",
+   "repro": "로컬 페이지의 파일 칸에서 mab --tab <id> upload '#up'을 파일 인자 없이 실행하고 엔진 호출 전 종료 코드 2를 확인한다."
+  },
+  {
+   "what": "동기 JavaScript가 이벤트 루프를 점유하면 1초 스크립트 한도가 실행되지 않는다. 3초 동안 실행되는 스크립트는 3.02초 뒤 종료 코드 0을 반환했다.",
+   "where": "src/cli/script.mjs:197",
+   "repro": "node bin/mab.mjs js --timeout-ms 1000 -e 'const end=Date.now()+3000; while(Date.now()<end) {}'를 재서 2초 안에 종료 코드 1인지 확인한다."
+  },
+  {
+   "what": "시험 계정 사용자 이름이 accounts.json 밖의 커밋 패치에 1회 들어갔다. 비밀번호는 0회였다.",
+   "where": "77064c45의 .rail/log.jsonl 패치",
+   "repro": "accounts.json에서 시험 사용자 이름을 메모리로 읽고 git log -p 12a2fc2..HEAD의 accounts.json 외 패치에서 일치 횟수만 센다.",
+   "deferred": "test-user 는 시험용 가짜 아이디이고(비밀번호 0회), 조정자 지시 \"계정 글자는 흉내 사이트 시험 값으로만\"에 맞아 고치지 않음"
+  },
+  {
+   "what": "공개 전 검토 구간의 Author 메타데이터 17곳에 숫자 계정 ID와 사용자 핸들이 들어 있는 개인 GitHub noreply 주소가 남아 있다.",
+   "where": "git log 12a2fc2..HEAD의 Author 메타데이터",
+   "repro": "git log --format=%ae 12a2fc2..HEAD 출력에서 숫자 ID와 핸들이 붙은 GitHub noreply 주소 수를 값 출력 없이 센다.",
+   "deferred": "작성자 주소는 주인이 레포 설정에 정한 GitHub noreply(공개용) 그대로라 바꾸지 않음"
+  }
+ ],
+ "nice": [
+  {
+   "what": "시간 한도 없는 기존 mab js sleep도 unref 처리해 Node가 실행을 끝내지 못한다. await sleep(80); return 123은 반환 출력 없이 종료 코드 13이다.",
+   "where": "src/cli/script.mjs:184",
+   "repro": "node bin/mab.mjs js -e 'await sleep(80); return 123'"
+  },
+  {
+   "what": "T12a는 정상 아이디, 거절 문구와 비밀번호 0회만 확인한다. 도우미가 비밀번호 입력을 하지 않고 성공을 반환해도 이 기대가 모두 맞는다. 성공한 eval 응답의 가림 표지도 확인하면 완료 기준의 입력 전제를 검사할 수 있다.",
+   "where": "scripts/tasks.mjs:165"
+  },
+  {
+   "what": "승인 뒤 키 별칭·붙여넣기와 일반 타이머·반복 타이머 재현 시험은 4/4로 통과했고 차단 종료 코드 2 문구도 표와 일치한다. 잠긴 T11은 iframe 편집에 eval을 써서 계속 통과해야 하므로 eval 차단 범위를 정할 때 이 정상 사용을 보존해야 한다.",
+   "where": "scripts/tasks.mjs:145, docs/plan/M4.md"
+  },
+  {
+   "what": "코드 지도에 사내 흉내 사이트는 추가됐지만 실행기 과제 범위에 T12a가 빠졌고 이미 도입한 비밀번호 가림·채우기 거절·전체 삭제 차단 약속도 아직 옮겨지지 않았다. 기획서 상단과 하단 모두 S7을 다음 장면으로 표시하는 것은 M4가 진행 중인 현재 상태와 맞는다. 화면 절의 사람 차례 띠는 3판의 예정 화면이다.",
+   "where": "CLAUDE.md:17, docs/PLAN.md:5, docs/PLAN.md:160"
+  },
+  {
+   "what": "명시된 리뷰 범위에서 가장 많이 자란 tests/intranet-sim.test.mjs는 150줄 추가다. 로그인과 세션 설정을 공유하는 시험 준비 코드를 재사용하면 뒤의 풀림 꼴 네 가지를 추가하며 조건이 어긋나는 일을 줄일 수 있다. TabManager의 secretsOf도 이번 변경에서 호출 없이 남아 있어 가림 경로를 읽을 때 혼동된다.",
+   "where": "tests/intranet-sim.test.mjs, src/main/tabs.mjs:147"
+  }
+ ]
 }
