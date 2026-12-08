@@ -143,7 +143,7 @@ export function urlMatcher(pattern) {
   return (u) => re.test(u)
 }
 
-export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = process.env.MAB_TEST_MODE === '1' }) {
+export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = process.env.MAB_TEST_MODE === '1', loginKeep = null }) {
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
@@ -230,6 +230,13 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       }
       const info = await tabs.create({ url, owner: typeof req.session === 'string' && req.session ? req.session : null, activate: true })
       return { ok: true, data: await maskAll(info) }
+    }
+    // 사람이 남긴 로그인을 지운다(M5-2). 열린 탭의 쿠키는 건드리지 않는다. 답에는 쿠키 정보가 없다.
+    if (op === 'login-forget') {
+      if (typeof loginKeep?.forget !== 'function') return { ok: false, error: '로그인 유지가 켜져 있지 않아 지울 수 없습니다' }
+      const had = await loginKeep.forget()
+      const tail = '이번 실행 동안은 다시 남기지 않습니다. 열린 탭의 로그인은 그대로입니다. 끝내려면 사이트에서 로그아웃하세요'
+      return { ok: true, data: { forgot: !!had, message: had ? `남긴 로그인을 지웠습니다. ${tail}` : `남긴 로그인이 없습니다. ${tail.replace('다시 남기지', '남기지')}` } }
     }
     // 작업 공간(D-09 A): 만들기·목록·끝내기, 사람 탭 받아 쓰기·돌려주기
     if (op === 'space-create') return { ok: true, data: await spaces.create({ name: req.name ?? req.session, url: typeof req.url === 'string' && req.url ? req.url : undefined }) }

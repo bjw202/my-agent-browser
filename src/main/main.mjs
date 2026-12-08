@@ -65,7 +65,7 @@ export async function startService(tabs, env = process.env) {
   await loginKeep.restore()
   cookies.on('changed', () => loginKeep.schedule())
   attachDownloads(session.defaultSession, tabs, path.join(mabHome(env), 'downloads'))
-  const server = await startServer(createHandler({ tabs, engine, testMode: env.MAB_TEST_MODE === '1' }), { socketPath: socketPath(env) })
+  const server = await startServer(createHandler({ tabs, engine, loginKeep, testMode: env.MAB_TEST_MODE === '1' }), { socketPath: socketPath(env) })
   const closeAll = async () => {
     await loginKeep.flush().catch(() => {}) // 끄기 전에 로그인부터 남긴다
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))

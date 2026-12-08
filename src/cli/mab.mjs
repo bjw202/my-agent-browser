@@ -12,6 +12,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
       예) get title | snapshot -i | click "li.next a" | fill "#q" "글자" | open <주소>
           wait --url "**/done" | wait --text "끝" | eval "document.title" | screenshot a.png
           upload "#file" a.txt | download "a.pdf-link" 저장.pdf | dialog accept [글] | dialog dismiss
+  mab login forget                      (사람용) 앱이 남긴 내 로그인을 지움. 열린 탭 로그인은 그대로
   mab js [--timeout-ms <ms>] [파일 | -e '<코드>' | 표준 입력]  스크립트 한 번에 여러 동작 (tab("t3"), newTab(주소), tabs())
 
   동작 답에는 일이 있을 때만 receipt 가 붙음: popups(새 창이 된 탭 id), dialog(떠 있는 대화 상자), url(바뀐 주소), downloads
@@ -61,6 +62,10 @@ export function parseArgs(argv, env = process.env) {
     return { script: args, session, timeoutMs }
   }
   if (rest[0] === 'skill') return { skill: true }
+  if (rest[0] === 'login') {
+    if (rest.length === 2 && rest[1] === 'forget') return { req: { op: 'login-forget' } }
+    return { error: '쓰는 법: mab login forget (앱이 남긴 내 로그인을 지웁니다)' }
+  }
   // 작업 공간: space create [이름] [--url 주소] | list | finish <s> [--keep t3,t5] | handoff <s>(다음 판)
   if (rest[0] === 'space') {
     const sub = rest[1]
