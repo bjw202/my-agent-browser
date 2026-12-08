@@ -424,3 +424,6 @@
 {"t":"2026-12-08T09:48:47.804Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-4-fix","agent":"claude","role":"fix","terminal":"structworker_31597403-a7d1-4725-9e91-63eb9daa33c8","dispatch":"ctx_e0914a9d3434","name":"M6-4-fix 기본 인증을 기다리는 탭에서도 읽기 명령이 된다","spec":".orchestration/M6-4-fix-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T09:51:21.000Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-4-fix","result":"ok","dispatch":"ctx_e0914a9d3434","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T09:51:21.000Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-4-fix","terminal":"structworker_31597403-a7d1-4725-9e91-63eb9daa33c8","dispatch":"ctx_e0914a9d3434"}
+{"t":"2026-12-08T09:52:39.207Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-done","step":"M6-4"}
+{"t":"2026-12-08T09:52:39.208Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"feature-check","step":"M6-4"}
+{"t":"2026-12-08T09:52:39.209Z","event":"step_done","stage":"milestone","milestone":"M6","step":"M6-4","role":"기능","note":"확인 must 1(기본 인증 대기 중 읽기 16초 뒤 실패) 고침(ca951ed), 재현 1/1, node --test 160, T-05 종료 0, T21s 성공, 앞 앱 불변·앱 0 · 커밋 84cc4d9, ca951ed","commit":null}
