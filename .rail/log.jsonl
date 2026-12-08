@@ -714,3 +714,8 @@
 {"t":"2026-12-08T18:58:12.779Z","event":"compact_resumed","stage":"milestone","milestone":"M8","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00","source":"compact"}
 {"t":"2026-12-08T19:01:58.765Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-1-fix","result":"ok","dispatch":"ctx_e268cffedb71","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T19:01:58.765Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-1-fix","terminal":"structworker_b62391bd-5aa2-452a-b0a1-ce55c9669025","dispatch":"ctx_e268cffedb71"}
+{"t":"2026-12-08T19:02:02.552Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-done","step":"M8-1"}
+{"t":"2026-12-08T19:02:02.553Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"feature-check","step":"M8-1"}
+{"t":"2026-12-08T19:02:02.554Z","event":"step_done","stage":"milestone","milestone":"M8","step":"M8-1","role":"기능","note":"확인 must 2 고침(3a1a7dc): 재현 2/2, node --test 388 통과, M7 재현 118, T-06 종료 0, 시험 모드 앱 T19s 3/3(머리 늦음 답 1.26초·본문 늦음 1.37초), 앞 앱 Orca 그대로, 남은 앱·데몬 0","commit":"3a1a7dc"}
+{"t":"2026-12-08T19:03:00.810Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-2"}
+{"t":"2026-12-08T19:03:00.812Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-2","role":"기능"}
