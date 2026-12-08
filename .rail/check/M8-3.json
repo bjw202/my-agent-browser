@@ -3,7 +3,7 @@
     {
       "what": "늦게 생기는 요소를 기다리는 사이 쪽 안의 iframe 이 적재되면(tabs.mjs docGen 이 하위 프레임 적재·did-start-navigation 마다 올라감) quietGuard 가 doc_changed 로 곧바로 실패해, 엔진이 기다려 성공하던 늦은 요소 click 이 실패한다(완료 기준 '늦게 생기는 요소는 기다려 성공' 위반)",
       "repro": ".rail/check/M8-3/subframe-docchanged.test.mjs (node --test '.rail/check/M8-3/*.test.mjs', 지금 실패)",
-      "conflict": "tests/m8-3-quiet.test.mjs 의 \"기다리는 사이 새 문서가 되면 doc_changed\" 시험이 이 버그 동작(세대만 올라도 doc_changed)을 못박아 고침과 부딪힘. 조정자 허락(2026-12-09): 그 시험만 (a) 세대가 오르고 비밀번호 칸이 보이면 doc_changed·엔진 입력 0회, (b) 세대만 오르면 계속 기다려 not_found_quiet 둘로 나눔"
+      "conflict": "tests/m8-3-quiet.test.mjs 의 \"기다리는 사이 새 문서가 되면 doc_changed\" 시험이 이 버그 동작(세대만 올라도 doc_changed)을 못박아 고침과 부딪힘. 조정자 허락(2026-12-09): 그 시험만 (a) 세대가 오르고 비밀번호 칸이 보이면 doc_changed·엔진 입력 0회, (b) 세대만 오르면 계속 기다려 not_found_quiet 둘로 나눔. 이어받는 고침 작업자는 앞 고침 작업자가 커밋 없이 남긴 tests/m8-3-fix-subframe.test.mjs 도 이어서 다룬다"
     }
   ],
   "nice": [
