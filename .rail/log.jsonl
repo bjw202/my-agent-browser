@@ -570,3 +570,5 @@
 {"t":"2026-12-08T12:32:43.082Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-7"}
 {"t":"2026-12-08T12:32:43.083Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-7","role":"마지막 리뷰"}
 {"t":"2026-12-08T12:32:56.010Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-7","agent":"codex","model":"gpt-6.2-sol","effort":"high","role":"final-review","dispatch":"ctx_c10ac151953e","note":"레일 worker start 대신 orca worker-start 로 직접(M6-6 과 같은 까닭), 규칙 파일을 지시서에 붙임"}
+{"t":"2026-12-08T12:47:46.168Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-7","result":"ok","dispatch":"ctx_c10ac151953e","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T12:47:46.168Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-7","terminal":null,"dispatch":"ctx_c10ac151953e","close_error":"창 핸들이 없습니다"}
