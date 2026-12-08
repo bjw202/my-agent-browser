@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
 import { engineSocketDir } from '../src/main/paths.mjs'
+import { helperFill } from './helper.mjs'
 import { runAll } from './tasks.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -44,7 +45,9 @@ const driver = {
   },
   run: (tab, args) => mab(['--tab', tab, ...args]),
   adopt: (tab) => made.push(tab),
-  closePage: (tab) => mab(['tab', 'close', tab])
+  closePage: (tab) => mab(['tab', 'close', tab]),
+  // 시험 도우미(사람 몫): 앱이 시험 모드(MAB_TEST_MODE=1)일 때만 통한다. 안 통하면 T12a 가 건너뜀.
+  helper: { fill: (tab, sel, text) => helperFill(tab, sel, text) }
 }
 
 function liveSessions() {

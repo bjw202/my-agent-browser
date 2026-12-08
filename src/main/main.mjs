@@ -50,7 +50,7 @@ export async function startService(tabs, env = process.env) {
   if (swept.length) console.log(`[mab] 지난번 데몬 ${swept.length}개를 닫았습니다`)
   tabs.beforeClose = (id, endpoint) => engine.close(id, endpoint)
   attachDownloads(session.defaultSession, tabs, path.join(mabHome(env), 'downloads'))
-  const server = await startServer(createHandler({ tabs, engine }), { socketPath: socketPath(env) })
+  const server = await startServer(createHandler({ tabs, engine, testMode: env.MAB_TEST_MODE === '1' }), { socketPath: socketPath(env) })
   const closeAll = async () => {
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
     await engine.sweep() // 탭 밖에서 생긴 데몬까지(이 앱 소켓 폴더 것만)

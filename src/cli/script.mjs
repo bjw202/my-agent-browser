@@ -145,6 +145,7 @@ export function makeApi({ send, session = null }) {
       return this.eval((d, [s, v]) => {
         const e = d.querySelector(s)
         if (!e) throw new Error(`없음: ${s}`)
+        if (String(e.type).toLowerCase() === 'password') throw new Error('비밀번호는 사람이 직접 넣습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하세요')
         if (e.isContentEditable) e.innerText = v
         else {
           e.value = v

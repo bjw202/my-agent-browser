@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M4",
-  "step": null,
+  "step": "M4-2",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -174,11 +174,11 @@
     "M2",
     "M3"
   ],
-  "updated": "2026-12-08T07:09:09.311Z",
+  "updated": "2026-12-08T07:14:05.403Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T07:08:19.258Z",
-    "cmd": "status"
+    "at": "2026-12-08T07:14:05.403Z",
+    "cmd": "worker done M4-2"
   },
-  "leader_session": "f7008c6e-99c5-407f-8143-6550896e0ae2"
+  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }

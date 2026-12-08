@@ -55,6 +55,30 @@ export function redact(value, endpoint) {
   return JSON.parse(JSON.stringify(value ?? null).split(token).join('<가림>'))
 }
 
+// 비밀번호(D-10 C): 사람이 앱 창에서 친 비밀번호는 에이전트가 읽는 어떤 답에도 나가지 않고, 에이전트는 비밀번호 칸에 글을 넣지 못한다.
+export const SECRET_MASK = '<비밀번호 가림>'
+export const SECRET_INPUT_MSG = '비밀번호는 사람이 직접 넣습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 끝났다는 답을 받은 뒤 이어서 하세요'
+export const SECRET_READ_MSG = '비밀번호 칸의 값은 읽지 않습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 로그인이 끝난 뒤의 화면을 읽으세요'
+const jsonEsc = (s) => JSON.stringify(s).slice(1, -1)
+// 답 전체(data·error·receipt)의 글자 값에서 비밀번호를 가린다. 글자 그대로, JSON 으로 한 겹·두 겹 감싼 꼴, 주소 부호 꼴을 모두 본다.
+export function maskSecrets(value, secrets) {
+  const list = [...new Set((secrets ?? []).filter((x) => typeof x === 'string' && x.length > 0))]
+  if (!list.length) return value
+  const forms = [...new Set(list.flatMap((x) => [jsonEsc(jsonEsc(x)), jsonEsc(x), x, encodeURIComponent(x)]))].sort((a, b) => b.length - a.length)
+  const clean = (v) => {
+    if (typeof v === 'string') return forms.reduce((t, f) => t.split(f).join(SECRET_MASK), v)
+    if (Array.isArray(v)) return v.map(clean)
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [clean(k), clean(x)]))
+    return v
+  }
+  return clean(value)
+}
+// 글자를 넣는 키인가: 한 글자(Shift+a 의 a 포함)나 Space·KeyA·Digit1 꼴
+const isCharKey = (k) => {
+  const last = /\+$/.test(String(k)) ? '+' : String(k).split('+').pop()
+  return last.length === 1 || /^(Space|Key[A-Z]|Digit\d|Numpad\d)$/i.test(last)
+}
+
 // 대화 상자가 뜬 탭에 다른 명령을 보내면 엔진이 60초 멈추므로 곧바로 이 한 줄로 거절한다(D-07 A).
 export function dialogMessage(id, d) {
   const what = `${d.type}${d.message ? ` "${d.message.slice(0, 80)}"` : ''}`
@@ -75,7 +99,7 @@ export function urlMatcher(pattern) {
   return (u) => re.test(u)
 }
 
-export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs) }) {
+export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = process.env.MAB_TEST_MODE === '1' }) {
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
@@ -107,6 +131,24 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
   const tabOrError = (id) => {
     const tab = id && tabs.get(id)
     return tab ? null : { ok: false, code: 'no_tab', error: `탭 ${id} 가 없습니다 (${NO_TAB_HINT})` }
+  }
+  // 비밀번호 칸 거절: 엔진에 닿기 전에 본다. 이 탭에 비밀번호 칸이 없으면 아무것도 막지 않는다.
+  // 선택자가 가리키는 칸은 엔진에 속성 type 을 물어 안다(엔진이 풀어 읽는 방식 그대로: CSS·@ref·xpath).
+  const isPasswordTarget = async (id, endpoint, sel) => {
+    const r = await engine.run(id, endpoint, ['get', 'attr', sel, 'type'])
+    return !!r?.success && /password/i.test(JSON.stringify(r.data ?? ''))
+  }
+  const secretGuard = async (id, endpoint, args, info) => {
+    if (!info) return null
+    const [a0, a1] = args
+    if (a0 === 'get' && a1 === 'value' && args[2] && info.count > 0)
+      return (await isPasswordTarget(id, endpoint, args[2])) ? { ok: false, code: 'secret_input', error: SECRET_READ_MSG, tab: id } : null
+    const refuse = { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG, tab: id }
+    if ((a0 === 'fill' || a0 === 'type') && a1 && info.count > 0) return (await isPasswordTarget(id, endpoint, a1)) ? refuse : null
+    // find <찾는 법> <값> fill|type: 어느 칸이 걸릴지 앱이 미리 알 수 없으므로, 비밀번호 칸이 있는 탭에서는 거절한다
+    if (a0 === 'find' && info.count > 0 && args.slice(2).some((x) => x === 'fill' || x === 'type')) return refuse
+    if (info.focused && ((a0 === 'keyboard' && (a1 === 'type' || a1 === 'inserttext')) || ((a0 === 'press' || a0 === 'keydown' || a0 === 'keyup') && isCharKey(a1)))) return refuse
+    return null
   }
   return async function handle(req) {
     const op = req?.op
@@ -163,6 +205,14 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const dialog = tabs.dialogOf?.(id)
       if (dialog && args[0] !== 'dialog') return { ok: false, code: 'dialog_open', error: dialogMessage(id, dialog), tab: id }
       if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
+      // 시험 모드에서 시험 도우미(사람 몫)만: 비밀번호를 엔진 인자로 보내지 않고 탭 디버거로 넣는다
+      if (testMode && req.helper === true && args[0] === 'fill' && args.length === 3 && tabs.helperFill) {
+        const done = await tabs.helperFill(id, args[1], args[2])
+        return done ? { ok: true, data: { filled: true }, tab: id } : { ok: false, error: `시험 도우미: ${args[1]} 칸을 찾지 못했습니다`, tab: id }
+      }
+      const info = typeof tabs.passwordInfo === 'function' ? await tabs.passwordInfo(id) : null
+      const refused = await secretGuard(id, endpoint, args, info)
+      if (refused) return refused
       const urlBefore = tabs.urlOf?.(id)
       let r
       if (args[0] === 'dialog' && tabs.handleDialog) {
@@ -218,10 +268,13 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       }
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
       const receipt = await receiptOf(id, args, urlBefore)
-      if (!r.success) return { ok: false, error: redact(r.error, endpoint), tab: id, ...(receipt ? { receipt: redact(receipt, endpoint) } : {}) }
+      // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
+      const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? [])] : []
+      const out = (v) => maskSecrets(redact(v, endpoint), secrets)
+      if (!r.success) return { ok: false, error: out(r.error), tab: id, ...(receipt ? { receipt: out(receipt) } : {}) }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
       if (receipt) data.receipt = receipt
-      return { ok: true, data: redact(data, endpoint), tab: id }
+      return { ok: true, data: out(data), tab: id }
     }
     return { ok: false, code: 'usage', error: `모르는 요청입니다: ${op}` }
   }

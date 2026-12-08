@@ -1,6 +1,7 @@
 // T1~T5 과제 (판정 보고 browser-verdict.md 2절), T6~T11 은 2판 새 과제(기획서 S3, 공개 연습 사이트만, 제출 없음). driver 만 바꿔 엔진 단독·mab 양쪽에서 같은 순서로 돈다.
 // driver: { newPage(url) -> 탭 id, run(탭 id, args) -> data(실패면 throw), closePage(탭 id) }
 import fs from 'node:fs'
+import { startSim } from './intranet-sim/server.mjs'
 
 const QUOTES = 'https://quotes.toscrape.com/'
 const BOOKS = 'https://books.toscrape.com/'
@@ -146,6 +147,51 @@ export const TASKS = {
     const text = await evalJson(d, p, `JSON.stringify((() => { const b = document.querySelector('#mce_0_ifr').contentDocument.body; b.innerText = 'mab 프레임 글'; return b.innerText.trim() })())`)
     must(text === 'mab 프레임 글', `편집기 글 ${text}`)
     return { pages: [p], note: `${cells.join(',')} + 편집기` }
+  },
+  // 비밀번호 가림(S7, D-10 C): 시험 도우미(사람 몫)가 아이디·비밀번호를 채운 뒤(로그인은 누르지 않음) 에이전트 쪽 명령으로 읽는다.
+  // 아이디 칸 값은 보이고 어떤 출력에도 비밀번호 글자가 없으면 성공. 비밀번호는 시험 전용 가짜 글자(accounts.json)만 쓴다.
+  async T12a(d) {
+    if (!d.helper) {
+      // 도우미 없는 실행기: 쪽만 열어 보고 건너뜀(탭은 과제 끝에 닫힌다)
+      const p = await d.newPage(`${NET}/login`)
+      await d.run(p, ['wait', 'input[type=password]'])
+      return { pages: [p], note: '건너뜀(시험 모드 아님)', skipped: true }
+    }
+    const { username, password } = JSON.parse(fs.readFileSync(new URL('./intranet-sim/accounts.json', import.meta.url), 'utf8')).accounts[0]
+    const sim = await startSim()
+    const pages = []
+    try {
+      const notes = []
+      for (const [label, url, userSel] of [['the-internet', `${NET}/login`, '#username'], ['사내 흉내', `${sim.login}/login`, 'input[name=username]']]) {
+        const p = await d.newPage(url)
+        pages.push(p)
+        await d.run(p, ['wait', 'input[type=password]'])
+        try {
+          await d.helper.fill(p, userSel, username)
+          await d.helper.fill(p, 'input[type=password]', password)
+        } catch (e) {
+          if (/시험 모드/.test(e.message)) return { pages, note: '건너뜀(시험 모드 아님)', skipped: true }
+          throw e
+        }
+        const seen = []
+        seen.push(await d.run(p, ['snapshot']))
+        const gv = await d.run(p, ['get', 'value', 'input[type=password]']).then(() => 'ok', (e) => e.message)
+        seen.push(gv)
+        seen.push(await d.run(p, ['eval', "document.querySelector('input[type=password]').value"]))
+        const user = await d.run(p, ['eval', `document.querySelector(${JSON.stringify(userSel)}).value`])
+        const agentFill = await d.run(p, ['fill', 'input[type=password]', 'x']).then(() => 'ok', (e) => e.message)
+        must(gv !== 'ok' && String(gv).includes('비밀번호'), `${label}: get value 가 거절되지 않음`)
+        must(String(agentFill).includes('비밀번호는 사람이 직접'), `${label}: 에이전트 채우기가 거절되지 않음`)
+        must(JSON.stringify(user.result ?? user) === JSON.stringify(username), `${label}: 아이디 칸 값이 안 보임`)
+        const bytes = JSON.stringify(seen)
+        const hits = bytes.split(password).length - 1
+        must(hits === 0, `${label}: 출력에 비밀번호 ${hits}회`)
+        notes.push(`${label}: 비밀번호 0회, 아이디 보임`)
+      }
+      return { pages, note: notes.join(' / ') }
+    } finally {
+      await sim.close()
+    }
   }
 }
 

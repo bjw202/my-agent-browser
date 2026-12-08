@@ -6,6 +6,18 @@ import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
 
+// 한 프레임 안의 비밀번호 칸을 읽는 글(열린 shadow root 안까지 돈다)
+const PASSWORD_PROBE = `(() => {
+  const isPw = (e) => e && e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'password'
+  const values = []
+  let count = 0
+  const walk = (root) => { for (const e of root.querySelectorAll('*')) { if (isPw(e)) { count++; if (e.value) values.push(e.value) } if (e.shadowRoot) walk(e.shadowRoot) } }
+  walk(document)
+  let a = document.activeElement
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement
+  return { count, values, focused: isPw(a) }
+})()`
+
 export class TabManager extends EventEmitter {
   #win
   #tabs = new Map()
@@ -97,6 +109,44 @@ export class TabManager extends EventEmitter {
     if (!tab?.dialog || !wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
     await wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept, ...(promptText === undefined ? {} : { promptText }) })
     tab.dialog = null
+    return true
+  }
+
+  // 비밀번호(D-10 C): 이 탭 모든 프레임(다른 출처 포함, 열린 shadow 안까지)의 비밀번호 칸을 읽는다.
+  // { count: 칸 수(빈 칸 포함), values: 빈 값 아닌 지금 값들, focused: 초점이 비밀번호 칸에 있나 }. 없는 탭·닫힌 탭·대화 상자 뜬 탭은 null(대화 상자가 뜨면 실행이 멈춘다).
+  async passwordInfo(id, timeoutMs = 2000) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog) return null
+    let frames
+    try {
+      frames = wc.mainFrame.framesInSubtree
+    } catch {
+      return null
+    }
+    const one = (f) => {
+      let timer
+      const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+      return Promise.race([f.executeJavaScript(PASSWORD_PROBE).catch(() => null), limit]).finally(() => clearTimeout(timer))
+    }
+    const got = (await Promise.all(frames.map(one))).filter(Boolean)
+    return { count: got.reduce((n, g) => n + g.count, 0), values: got.flatMap((g) => g.values), focused: got.some((g) => g.focused) }
+  }
+
+  async secretsOf(id) {
+    return (await this.passwordInfo(id))?.values ?? []
+  }
+
+  // 시험 도우미 전용(commands 가 시험 모드에서만 부른다): 탭 디버거로 칸에 글을 넣는다. 명령줄 인자에는 글자가 남지 않는다.
+  async helperFill(id, selector, text) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
+    const ok = await wc.mainFrame
+      .executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; e.focus(); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+      .catch(() => false)
+    if (!ok) return false
+    await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
+    if (text) await wc.debugger.sendCommand('Input.insertText', { text })
     return true
   }
 
