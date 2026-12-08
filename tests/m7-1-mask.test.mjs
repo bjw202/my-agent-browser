@@ -176,7 +176,7 @@ before(async () => {
     if (m) cookieSeen = m[1]
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': `pagec=${PAGE_COOKIE}; Path=/` })
     // M7-14 must 12: 비밀 값을 서버가 화면 글에 직접 싣는다(로그인한 탭에서는 eval 이 거절돼 쪽 안에서 올릴 수 없다). 세션 쿠키·쪽 쿠키·저장소 값이 글로 보이는 쪽.
-    res.end(`<h1>${PLAIN}</h1><p id="ck">세션 ${m ? m[1] : ''}</p><p id="pc">쪽쿠키 ${PAGE_COOKIE}</p><p id="ls">저장소 ${PAGE_LS}</p><script>var v='${PAGE_LS.slice(0, 10)}'+'${PAGE_LS.slice(10)}';localStorage.setItem('prefs',v);sessionStorage.setItem('sprefs',v)</script>`) // 쪽 원문에 값이 통째로 없게 둘로 쪼갬(쪽 글 자체가 값을 담아 세는 것을 피함)
+    res.end(`<h1>${PLAIN}</h1><p id="ck">세션 ${m ? m[1] : ''}</p><p id="pc">쪽쿠키 ${PAGE_COOKIE}</p><p id="ls">저장소 ${PAGE_LS}</p><script>var v='${PAGE_LS.slice(0, 10)}'+'${PAGE_LS.slice(10)}';localStorage.setItem('prefs',v);sessionStorage.setItem('sprefs',v)</script>`)
   })
   await new Promise((r) => side.listen(0, '127.0.0.1', r))
   side.url = `http://127.0.0.1:${side.address().port}`
