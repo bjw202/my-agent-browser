@@ -1,6 +1,6 @@
 // 출처: Orca (https://github.com/stablyai/orca) v1.4.291 커밋 98bb6c1 의 src/main/browser/cdp/transport/cdp-ws-proxy.ts
 // 라이선스: MIT, Copyright (c) 2026 Lovecast Inc. — 전문은 licenses/orca-LICENSE.txt, 목록은 THIRD_PARTY_NOTICES.md
-// 바꾼 것: TypeScript → JavaScript(타입만 벗김). 손봄: 손님 탭(<webview>)용 commands·input(이동·입력·화면 보정)과 원격 CLI 입장 검사를 빼고 디버거로 그대로 전달. 입력 전 초점 흉내와 누르기 전 그리기만 더함(mab: 표시)
+// 바꾼 것: TypeScript → JavaScript(타입만 벗김). 손봄: 손님 탭(<webview>)용 commands·input(이동·입력·화면 보정)과 원격 CLI 입장 검사를 빼고 디버거로 그대로 전달. 입력 전 초점 흉내와 누르기 전 그리기만 더함(mab: 표시). M9-1: 엔진 명령마다 미룬 자식 알림 내보내기를 부름
 import { WebSocketServer } from "ws";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -169,6 +169,7 @@ class CdpWsProxy {
       return;
     }
     const msg = envelope.command;
+    this.debuggerChannel.afterClientMessage(); // mab: 미룬 자식 세션 알림을 엔진의 다음 명령 때 내보낸다(cdp-debugger-channel, M9-1)
     const clientId = msg.id;
     this.responder.recordRequestSessionId(client, clientId, msg);
     if (this.discovery.handleCommand(client, clientId, msg)) {

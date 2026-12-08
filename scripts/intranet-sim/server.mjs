@@ -36,6 +36,10 @@ const cookieOf = (req, name) => {
   }
   return null
 }
+// (M9-1) 다른 출처 칸 쪽 전용 합성 값(진짜 계정·쿠키와 무관, 시험이 이 값이 답에 없는지 본다)
+export const M9_PASSWORD = 'SYNTHPWm9x7q2k9'
+export const M9_COOKIE = 'SYNTHCOOKIEm9a1b2c3d4'
+export const M9_TICKET = 'SYNTHTICKETm9z8y7x6'
 const EXPIRE_MODES = ['redirect', 'frame', 'alert', 'same200']
 const listen = (server, port) => new Promise((resolve, reject) => {
   server.once('error', reject)
@@ -112,6 +116,31 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
   }
   // (M9) frameset·다른 출처 iframe 쪽: routeExtraPages 에 경로를 더한다.
   const routeExtraPages = (_req, _res, _path) => false
+  // (M9-1) 다른 출처 칸 쪽(로그인 없이 열림, 가짜 계정·세션과 상관없음). 같은 서버를 127.0.0.1(바깥)과 localhost(다른 출처)로 부른다. 흉내 사이트 기존 쪽·풀림 꼴은 그대로다.
+  //  /m9/cell?name=X : 제목 CELL X, 글 #t, 단추 #b(누르면 #t 가 "CLICKED X")
+  //  /m9/xo          : frameset — 같은 출처 칸 SAME + localhost(다른 출처) 칸 CROSS
+  //  /m9/cellpw      : 비밀번호 칸 #pw 가 든 칸(합성 값, 이 쪽 전용)
+  //  /m9/xpw         : frameset — 같은 출처 칸 SAME + 다른 출처 칸 CELL PW(비밀번호 칸 안)
+  //  /m9/cellcookie  : 이 쪽 전용 합성 쿠키(M9_COOKIE)를 심고 그 값과 표 꼴 글(M9_TICKET 이 든 주소)을 글로 보여 주는 칸
+  //  /m9/xc          : frameset — 같은 출처 칸 SAME + 다른 출처 칸 CELL COOKIE
+  const routeM9Pages = (req, res, path) => {
+    if (!path.startsWith('/m9/')) return false
+    const url = new URL(req.url, 'http://127.0.0.1')
+    const inner = `http://localhost:${req.socket.localPort}`
+    const doc = (title, body) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title></head>${body}</html>`
+    const cell = (name) => doc(`CELL ${name}`, `<body><h1 id="t">CELL ${name}</h1><button id="b" onclick="document.getElementById('t').textContent='CLICKED ${name}'">누르기 ${name}</button></body>`)
+    const frameset = (title, crossSrc) => doc(title, `<frameset cols="50%,50%"><frame name="same" src="/m9/cell?name=SAME"><frame name="cross" src="${crossSrc}"></frameset>`)
+    if (path === '/m9/cell') return send(res, 200, cell((url.searchParams.get('name') ?? 'X').replace(/[^A-Za-z0-9_-]/g, ''))), true
+    if (path === '/m9/xo') return send(res, 200, frameset('M9 XO', `${inner}/m9/cell?name=CROSS`)), true
+    if (path === '/m9/cellpw') return send(res, 200, doc('CELL PW', `<body><h1 id="t">CELL PW</h1><label>비밀번호 <input type="password" id="pw" value="${M9_PASSWORD}"></label></body>`)), true
+    if (path === '/m9/xpw') return send(res, 200, frameset('M9 XPW', `${inner}/m9/cellpw`)), true
+    if (path === '/m9/cellcookie') {
+      return send(res, 200, doc('CELL COOKIE', `<body><h1 id="t">CELL COOKIE</h1><p id="ck">m9sim_cell=${M9_COOKIE}</p><p id="tk">https://sso.example.invalid/cb?ticket=${M9_TICKET}</p></body>`),
+        { 'set-cookie': `m9sim_cell=${M9_COOKIE}; Path=/; SameSite=None; Secure` }), true
+    }
+    if (path === '/m9/xc') return send(res, 200, frameset('M9 XC', `${inner}/m9/cellcookie`)), true
+    return false
+  }
   // (M8-1) 느린 쪽(로그인 없이 열림, 가짜 계정·세션과 상관없음). ms 는 늦추는 밀리초(기본 3000, 최대 60000).
   //  /slow/head?ms=n : 머리 응답이 n 밀리초 늦게 온다(새 문서가 아직 안 섬). 제목 SLOWHEAD
   //  /slow/body?ms=n : 머리·앞 조각은 곧 오고 나머지 본문이 n 밀리초 동안 천천히 온다(새 문서가 이미 섬). 제목 SLOWBODY, 단추 #b
@@ -170,6 +199,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
       return redirect(res, next, { 'set-cookie': `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax` })
     }
     if (routeSlowPages(url, res, path)) return
+    if (routeM9Pages(req, res, path)) return // (M9-1) 로그인 없는 칸 쪽
     if (path === '/basic' || path === '/basic/') {
       const m = /^Basic (.+)$/.exec(req.headers.authorization ?? '')
       const [u, ...pw] = m ? Buffer.from(m[1], 'base64').toString('utf8').split(':') : []
