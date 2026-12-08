@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M2",
-  "step": "M2-4",
+  "step": "M2-5",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -84,11 +84,11 @@
     "M0",
     "M1"
   ],
-  "updated": "2026-12-08T05:46:08.213Z",
+  "updated": "2026-12-08T05:59:27.457Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T05:46:08.124Z",
-    "cmd": "log worker_closed {\"step\":\"M2-2-fix\",\"by\":\"leader\",\"note\":\"리더가 직접 고침: must 는 15145e6 에서 이미 고쳐짐, 재현을 tests/m2-2-download-stale-arm.test.mjs 로 묶음(고치기 전 코드에서 실패 확인), nice 2 고침\"}"
+    "at": "2026-12-08T05:59:20.424Z",
+    "cmd": "step-done M2-4"
   },
-  "leader_session": "903722d5-6c14-4fef-85c4-438287798294"
+  "leader_session": "2d3dba05-3b12-4a0f-9eac-87aeec281ff7"
 }

@@ -2,6 +2,7 @@
 // 결과 꼴: { ok: true, data } | { ok: false, error, code? }
 
 import fs from 'node:fs'
+import path from 'node:path'
 import { HUMAN_TAB, Spaces } from './spaces.mjs'
 
 const isDir = (p) => {
@@ -49,7 +50,7 @@ export function redact(value, endpoint) {
 // 대화 상자가 뜬 탭에 다른 명령을 보내면 엔진이 60초 멈추므로 곧바로 이 한 줄로 거절한다(D-07 A).
 export function dialogMessage(id, d) {
   const what = `${d.type}${d.message ? ` "${d.message.slice(0, 80)}"` : ''}`
-  return `대화 상자가 떠 있습니다 (${what}). 먼저 mab --tab ${id} dialog accept${d.type === 'prompt' ? ' [글]' : ''} 또는 dialog dismiss`
+  return `대화 상자가 떠 있습니다 (${what}). 먼저 mab --tab ${id} dialog accept 또는 dialog dismiss`
 }
 
 // 영수증(receipt)을 붙일 동작: 누르기·입력·이동처럼 새 창·대화 상자·내려받기를 부를 수 있는 것
@@ -81,6 +82,18 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     if (url && urlBefore !== undefined && url !== urlBefore && !NAVIGATIONS.has(args[0])) r.url = url
     if (downloads.length) r.downloads = downloads
     return Object.keys(r).length ? r : null
+  }
+
+  // 엔진 명령 도중 대화 상자가 뜨면(eval 안의 alert 등) 엔진은 시간 제한까지 답하지 못한다. 그때는 기다리지 않고 돌아온다(영수증에 dialog).
+  const runUntilDialog = async (id, run) => {
+    if (!tabs.dialogOf) return run()
+    let stop = false
+    const job = run().finally(() => (stop = true))
+    const seen = (async () => {
+      while (!stop && !tabs.dialogOf(id)) await sleep(50)
+      return stop ? null : { success: true, data: { dialogOpened: true } }
+    })()
+    return (await Promise.race([job, seen])) ?? job
   }
 
   const tabOrError = (id) => {
@@ -134,7 +147,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(id)
       if (miss) return miss
-      if (!tabs.endpointOf(id) && tabs.whenReady) await tabs.whenReady(id) // 새 창으로 막 생긴 탭
+      if (tabs.whenReady) await tabs.whenReady(id) // 새 창으로 막 생긴 탭: 적재 끝이나 대화 상자가 뜰 때까지
       if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
       const endpoint = tabs.endpointOf(id)
       const args = req.args
@@ -143,12 +156,22 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
       const urlBefore = tabs.urlOf?.(id)
       let r
-      if (args[0] === 'download') {
+      if (args[0] === 'dialog' && tabs.handleDialog) {
+        // 대화 상자는 앱이 그 탭 디버거로 바로 푼다(엔진은 대화 상자가 뜬 쪽에 새로 붙지 못해 16초 뒤 실패, M2-4 리뷰).
+        if (args[1] === 'status') r = { success: true, data: dialog ? { hasDialog: true, ...dialog } : { hasDialog: false } }
+        else if (args[1] === 'accept' || args[1] === 'dismiss') {
+          const done = await tabs.handleDialog(id, args[1] === 'accept', args[1] === 'accept' ? args[2] : undefined)
+          r = done ? { success: true, data: { [args[1] === 'accept' ? 'accepted' : 'dismissed']: true } } : { success: false, error: `탭 ${id} 의 대화 상자를 풀지 못했습니다` }
+        } else r = { success: false, code: 'usage', error: '쓰는 법: mab --tab <id> dialog accept [글] | dismiss | status' }
+      } else if (args[0] === 'download') {
         // 엔진은 다리 연결에서 내려받기를 거절하므로 앱이 받는다(D-08 A): 경로를 걸어 두고 누른 뒤 끝날 때까지 기다린다.
         if (args.length < 3 || !tabs.armDownload) return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> download <누를 곳> <저장 경로>', tab: id }
         const timeout = Number(args[args.indexOf('--timeout') + 1]) || 30_000
-        if (isDir(args[2])) return { ok: false, code: 'usage', error: `저장 경로는 파일 이름까지 적으세요 (폴더임: ${args[2]})`, tab: id }
-        const waiting = tabs.armDownload(id, args[2], timeout)
+        // 저장 경로는 부른 쪽 폴더 기준으로 푼다(앱이 떠 있는 폴더에 떨어지지 않게, M2-4 리뷰).
+        if (!path.isAbsolute(args[2]) && !req.cwd) return { ok: false, code: 'usage', error: `저장 경로는 절대 경로로 적으세요: ${args[2]}`, tab: id }
+        const savePath = path.resolve(req.cwd ?? '/', args[2])
+        if (isDir(savePath)) return { ok: false, code: 'usage', error: `저장 경로는 파일 이름까지 적으세요 (폴더임: ${savePath})`, tab: id }
+        const waiting = tabs.armDownload(id, savePath, timeout)
         r = await engine.run(id, endpoint, ['click', args[1]], { cwd: req.cwd })
         if (!r.success) tabs.disarmDownload?.(id)
         if (r.success) {
@@ -164,9 +187,10 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         const end = Date.now() + timeout
         while (Date.now() < end && !(match(tabs.urlOf(id)) && !tabs.isLoading(id)) && !tabs.dialogOf?.(id)) await sleep(50)
         const url = tabs.urlOf(id)
-        r = match(url) ? { success: true, data: { url } } : { success: false, error: `${timeout / 1000}초 동안 주소가 ${args[2]} 이 되지 않았습니다. 지금 탭 ${id}: ${url}` }
+        const d = tabs.dialogOf?.(id)
+        r = match(url) ? { success: true, data: { url } } : d ? { success: false, error: dialogMessage(id, d) } : { success: false, error: `${timeout / 1000}초 동안 주소가 ${args[2]} 이 되지 않았습니다. 지금 탭 ${id}: ${url}` }
       } else {
-        r = await engine.run(id, endpoint, args, { cwd: req.cwd })
+        r = await runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd }))
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
           await engine.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd })

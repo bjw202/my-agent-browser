@@ -20,7 +20,8 @@ export class TabManager extends EventEmitter {
     win.on('resize', () => this.layout())
   }
 
-  // 새 탭을 만들고 주소를 연 뒤(적재 끝까지 기다림) 다리를 붙인다. owner 는 탭을 만든 세션 이름(사람이면 null).
+  // 새 탭을 만들고 다리를 먼저 붙인 뒤 주소를 연다(적재 끝이나 대화 상자가 뜰 때까지 기다림).
+  // 다리·대화 상자 듣기를 적재 앞에 두는 까닭: 적재 중 뜬 대화 상자는 닫힐 때까지 적재를 끝내지 않는다(M2-4 리뷰). owner 는 탭을 만든 세션 이름(사람이면 null).
   // opener 가 있으면(페이지가 연 새 창, D-06 B) 그 탭의 주인을 물려받고, 여는 탭의 영수증 popups 에 이 탭 id 를 곧바로 남긴다.
   // space 는 작업 공간 id, openedBy 는 'agent' | 'human'(사람이 열었거나 돌려받은 탭, spaces.mjs).
   async create({ url = 'about:blank', owner = null, activate = true, opener = null, space = null, openedBy = 'agent' } = {}) {
@@ -34,27 +35,31 @@ export class TabManager extends EventEmitter {
     const wc = view.webContents
     // 페이지가 새 창을 열면 막고, 같은 주인의 새 mab 탭으로 연다(원래 탭은 그대로 남는다).
     wc.setWindowOpenHandler(({ url: next }) => {
-      if (/^https?:|^about:blank$/.test(next)) void this.create({ url: next, owner: tab.owner, space: tab.space, activate: false, opener: tab }).catch(() => {})
+      if (/^https?:|^about:blank$/.test(next)) void this.create({ url: next, owner: tab.owner, space: tab.space, openedBy: tab.openedBy, activate: false, opener: tab }).catch(() => {})
       return { action: 'deny' }
     })
     for (const ev of ['page-title-updated', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, () => this.#changed())
     this.#win.contentView.addChildView(view)
     if (activate || !this.activeId) this.activeId = id
     this.layout()
-    try {
-      await wc.loadURL(url)
-    } catch (e) {
-      // 주소를 못 열어도(이동 취소 등) 탭과 다리는 남긴다. 에이전트가 다시 open 할 수 있다.
-      tab.loadError = String(e?.message ?? e)
-    }
+    // 아무것도 연 적 없는 탭에는 디버거가 붙자마자 떨어진다(앱에서 봄): 빈 쪽을 먼저 열고 붙인 뒤 진짜 주소로 간다.
+    await wc.loadURL('about:blank').catch(() => {})
     if (!this.#tabs.has(id)) throw new Error(`탭 ${id} 가 여는 도중 닫혔습니다`)
     try {
       tab.proxy = new CdpWsProxy(wc)
       tab.endpoint = await tab.proxy.start()
       this.#watchDialogs(tab)
-    } finally {
+    } catch (e) {
       markReady()
+      throw e
     }
+    const dialogShown = new Promise((r) => (tab.onDialog = r))
+    // 주소를 못 열어도(이동 취소 등) 탭과 다리는 남긴다. 에이전트가 다시 open 할 수 있다.
+    const loading = (url === 'about:blank' ? Promise.resolve() : wc.loadURL(url)).catch((e) => (tab.loadError = String(e?.message ?? e)))
+    await Promise.race([loading, dialogShown])
+    tab.onDialog = null
+    markReady()
+    if (!this.#tabs.has(id)) throw new Error(`탭 ${id} 가 여는 도중 닫혔습니다`)
     this.#changed()
     return this.info(tab)
   }
@@ -63,8 +68,10 @@ export class TabManager extends EventEmitter {
   #watchDialogs(tab) {
     const dbg = tab.view.webContents.debugger
     dbg.on('message', (_e, method, params) => {
-      if (method === 'Page.javascriptDialogOpening')
-        tab.dialog = { type: params?.type ?? 'alert', message: String(params?.message ?? '').slice(0, 300), ...(params?.type === 'prompt' ? { defaultPrompt: params?.defaultPrompt ?? '' } : {}) }
+      if (method === 'Page.javascriptDialogOpening') {
+        tab.dialog = { type: params?.type ?? 'alert', message: String(params?.message ?? '').slice(0, 300) }
+        tab.onDialog?.()
+      }
       else if (method === 'Page.javascriptDialogClosed' || method === 'Page.frameNavigated' && !params?.frame?.parentId) tab.dialog = null
     })
   }
@@ -75,6 +82,16 @@ export class TabManager extends EventEmitter {
     if (!tab) return false
     await Promise.race([tab.ready, new Promise((r) => setTimeout(r, timeoutMs))])
     return !!tab.endpoint
+  }
+
+  // 대화 상자 풀기는 엔진을 거치지 않고 그 탭 디버거에 바로 보낸다: 엔진은 대화 상자가 뜬 쪽에 새로 붙지 못한다(M2-4 리뷰).
+  async handleDialog(id, accept, promptText) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab?.dialog || !wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
+    await wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept, ...(promptText === undefined ? {} : { promptText }) })
+    tab.dialog = null
+    return true
   }
 
   dialogOf(id) {
@@ -145,7 +162,7 @@ export class TabManager extends EventEmitter {
   info(tab) {
     const wc = tab.view.webContents
     const dead = wc.isDestroyed()
-    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}) }
+    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}) }
   }
 
   list() {

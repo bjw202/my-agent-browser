@@ -74,7 +74,7 @@
 - 창 하나: 위에 탭 줄(탭 id, 제목, 주인 표지: 작업 공간 이름 또는 "사람"), 아래에 지금 탭의 웹 화면. 주소창은 보기만.
 
 ## Windows로 옮길 때 바꿀 곳
-- 운영체제 가정은 `src/main/paths.mjs`(+ 2판에서 새로 둘 `src/main/platform.mjs`) 한곳에 모은다: 소켓 경로(맥 유닉스 소켓 → Windows 이름 있는 파이프 `\\.\pipe\mab-<사용자>`, 0700/0600 대신 파이프 권한), 엔진 데몬 소켓 폴더(`/tmp/mab-ab-<uid>`), 엔진 실행 파일 패키지(`@agent-browser/cli-darwin-arm64` → Windows 판), 앱 자리(`~/Library/Application Support` → `%APPDATA%`), 창 모양(`titleBarStyle: hiddenInset`).
+- 운영체제 가정은 `src/main/paths.mjs` 와 `src/main/engine.mjs` 의 엔진 패키지 이름 두 곳에 모은다: 소켓 경로(맥 유닉스 소켓 → Windows 이름 있는 파이프 `\\.\pipe\mab-<사용자>`, 0700/0600 대신 파이프 권한), 엔진 데몬 소켓 폴더(`/tmp/mab-ab-<uid>`), 엔진 실행 파일 패키지(`@agent-browser/cli-darwin-arm64` → Windows 판), 앱 자리(`~/Library/Application Support` → `%APPDATA%`), 창 모양(`titleBarStyle: hiddenInset`).
 - 새 층(`mab js`, 영수증, 작업 공간, `mab skill`)은 소켓 요청과 탭 관리만 쓰고 운영체제를 모른다. 경로는 `path` 로만 합친다.
 - 사내 시스템 대비: 프레임(T11)·팝업(T6)·대화 상자(T7)는 이번에 시험으로 묶는다. 오래된 화면의 인증서 경고·인트라넷 프록시는 Windows 판에서 본다.
 
