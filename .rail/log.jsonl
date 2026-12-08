@@ -350,3 +350,5 @@
 {"t":"2026-12-08T08:27:09.333Z","event":"worker_start","stage":"milestone","milestone":"M5","step":"M5-4","agent":"claude","role":"fix","terminal":"structworker_83b6d151-53e9-4318-9b52-e392bcfb89d5","dispatch":"ctx_af33ae5fb507","name":"M5-4 M5 리뷰 must 고침과 작은 셋","spec":".orchestration/M5-4-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T08:28:44.301Z","event":"worker_done","stage":"milestone","milestone":"M5","step":"M5-4","result":"ok","dispatch":"ctx_af33ae5fb507","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T08:28:44.301Z","event":"worker_closed","stage":"milestone","milestone":"M5","step":"M5-4","terminal":"structworker_83b6d151-53e9-4318-9b52-e392bcfb89d5","dispatch":"ctx_af33ae5fb507"}
+{"t":"2026-12-08T08:28:56.445Z","event":"gate_passed","stage":"milestone","milestone":"M5","target":"step-done","step":"M5-4"}
+{"t":"2026-12-08T08:28:56.446Z","event":"step_done","stage":"milestone","milestone":"M5","step":"M5-4","role":"고침","note":"리뷰 must 1(개인 경로) 고침, nice 4 함께, node --test 119, real-app.mjs·T-04 통과, 끌 때 거절 0 · 커밋 6606f20","commit":null}
