@@ -56,6 +56,14 @@ export function commandTimeout(args) {
   return Number.isFinite(asked) && asked > 0 ? Math.min(asked + 5_000, 300_000) : 30_000
 }
 
+export const STREAM_NOTE = '화면 송출을 끄지 못해 엔진을 닫았습니다(다음 명령에서 엔진이 다시 뜹니다)'
+// 원래 명령의 성공·실패는 그대로 두고 한 줄만 붙인다: 성공이면 data.streamNote(객체가 아니면 건드리지 않음), 실패면 error 끝줄.
+export function attachNote(r, note) {
+  r.warning = r.warning ? `${r.warning}\n${note}` : note
+  if (r.success) { if (r.data && typeof r.data === 'object' && !Array.isArray(r.data)) r.data.streamNote = note }
+  else r.error = r.error ? `${r.error}\n${note}` : note
+}
+
 export class Engine {
   constructor({ home, socketDir, runId }) {
     fs.mkdirSync(socketDir, { recursive: true, mode: 0o700 })
@@ -78,7 +86,12 @@ export class Engine {
     const session = this.sessionOf(tabId)
     const inv = buildInvocation({ session, endpoint, args, env: this.env })
     const r = await exec(inv.file, inv.args, { env: inv.env, timeout: commandTimeout(args), ...(cwd && fs.existsSync(cwd) ? { cwd } : {}) })
-    await this.closeStream(session, endpoint)
+    const off = await this.closeStream(session, endpoint)
+    if (off === false) {
+      // 송출을 끄지 못했으면 열린 채 두지 않는다: 그 데몬을 닫고, 원래 명령 결과는 그대로 두되 답에 한 줄을 붙인다(M7-11)
+      await this.close(tabId, endpoint).catch(() => {})
+      attachNote(r, STREAM_NOTE)
+    }
     return r
   }
 
@@ -87,9 +100,10 @@ export class Engine {
   // 끄는 환경 변수·설정·옵션 없음 — 찾아본 곳: --help 전문, 엔진 바이너리 문자열). 그래서 데몬이 뜬 명령이 끝나자마자 바로 끈다.
   // 데몬이 놀다 끝나 다시 뜨면 또 열리므로, 표지 파일(<세션>.stream)이 보일 때마다 끈다.
   async closeStream(session, endpoint) {
-    if (!fs.existsSync(path.join(this.socketDir, `${session}.stream`))) return
+    if (!fs.existsSync(path.join(this.socketDir, `${session}.stream`))) return true
     const inv = buildInvocation({ session, endpoint, args: ['stream', 'disable'], env: this.env })
-    await exec(inv.file, inv.args, { env: inv.env, timeout: 10_000 })
+    const r = await exec(inv.file, inv.args, { env: inv.env, timeout: 10_000 })
+    return !!r.success // 실패·시간 초과면 false(호출한 쪽이 데몬을 닫는다)
   }
 
   // 탭을 닫을 때 그 탭의 데몬도 닫는다. 주소가 있으면 넘겨 데몬이 크롬을 띄우지 않게 하고, 없으면 빼고 닫는다(없는 세션 close 는 데몬을 만들지 않음).

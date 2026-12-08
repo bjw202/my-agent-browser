@@ -73,6 +73,59 @@ export function makeBypassCounter() {
     reasons
   }
 }
+
+// ── 서버 기록으로 세기(M7-11) ──
+// 풀림 꼴: 예정(pendingMode)이 아니라 흉내 서버가 실제로 내보낸 첫 "로그인 안 됨" 응답의 꼴. i 번째 expire 사건에 i 번째 응답 꼴을 붙인다(응답이 안 나갔으면 mode 없음 → 안 센다).
+export function observedModes(serverLog) {
+  return serverLog.filter((r) => r.kind === 'expired-response').map((r) => r.mode)
+}
+export function withObservedModes(events, serverLog) {
+  const seen = observedModes(serverLog)
+  let i = 0
+  return events.map((e) => (e.t === 'expire' ? { ...e, mode: seen[i++] ?? null } : e))
+}
+// 도우미 우회 셈. 허용 단계: 서버 세션 만료 → 앱이 알아챔 → 도우미가 보이는 로그인 칸을 채움 → 다 했음.
+// 도우미 통신(sendFn)과 서버 기록을 함께 본다. 우회마다 counter.note(까닭).
+//  - 통신: 'run' 은 fill·press Enter·click 만, 'human-done' 은 이번 로그인에서 칸을 채운 뒤에만(passOn 은 늘 우회), 그 밖의 요청은 우회
+//  - 서버: 손으로 세션 끝내기·표준 입력 명령, 도우미가 로그인하는 동안(창) 밖의 로그인 POST·새 세션
+export function makeHelperGate(counter, realSend) {
+  const windows = [] // { from, to|null }
+  let filled = false
+  const gate = {
+    windows,
+    open() {
+      if (!windows.length || windows.at(-1).to != null) windows.push({ from: Date.now(), to: null })
+      filled = false
+    },
+    close() {
+      if (windows.length && windows.at(-1).to == null) windows.at(-1).to = Date.now() + 300
+      filled = false
+    },
+    async sendFn(req) {
+      const a = Array.isArray(req.args) ? req.args : []
+      if (req.op === 'run') {
+        const okRun = a[0] === 'fill' || a[0] === 'click' || (a[0] === 'press' && a[1] === 'Enter')
+        if (!okRun) counter.note(`도우미 통신: 허용 밖 명령 ${String(a[0])}`)
+      } else if (req.op === 'human-done') {
+        if (req.passOn) counter.note('도우미 통신: 그대로 넘기기(passOn)')
+        else if (!filled) counter.note('도우미 통신: 칸 채우기 없이 human-done')
+      } else counter.note(`도우미 통신: 허용 밖 요청 ${String(req.op)}`)
+      const res = await realSend(req)
+      if (req.op === 'run' && a[0] === 'fill' && res?.ok) filled = true
+      return res
+    },
+  }
+  return gate
+}
+export function noteServerBypass(counter, serverLog, windows) {
+  const inWindow = (t) => windows.some((w) => t >= w.from && (w.to == null || t <= w.to))
+  for (const r of serverLog) {
+    if (r.kind === 'manual-expire') counter.note('서버: 손으로 세션 끝내기')
+    else if (r.kind === 'stdin-cmd') counter.note(`서버: 표준 입력 명령 ${r.cmd}`)
+    else if ((r.kind === 'login-post' || r.kind === 'sso') && !inWindow(r.t)) counter.note(`서버: 도우미 로그인 밖의 ${r.kind}`)
+  }
+}
+
 // 결과 판정(순수): left 는 남은 데몬 이름 목록, 조회에 실패해 모르면 null → 0 으로 치지 않고 실패 줄. 종료 코드 0 은 모든 조건이 맞을 때만.
 export function verdict({ finished, counts, bypass, left, missing = [] }) {
   const base = finalLineFull({ finished, ...counts }, bypass)
@@ -93,6 +146,7 @@ async function main() {
   const { startSim } = await import('./intranet-sim/server.mjs')
   const { leftDaemons } = await import('./tasks.mjs')
   const { login, done } = await import('./helper.mjs')
+  const { send: realSend } = await import('../src/cli/mab.mjs')
   const { engineBinary } = await import('../src/main/engine.mjs')
   const { engineSocketDir } = await import('../src/main/paths.mjs')
 
@@ -141,6 +195,7 @@ async function main() {
   let pendingMode = null // 지금 세션이 끝났을 때 서버가 낼 풀림 꼴
   let stop = false
   const bypass = makeBypassCounter() // 도우미 우회를 쓴 횟수. 0 이어야 한다
+  const gate = makeHelperGate(bypass, realSend) // 도우미 통신을 지나며 허용 단계 밖 사건을 센다(서버 기록은 끝에서 함께 본다)
   let dialogsByAgent = 0
   let modeIx = 0
   const expireModeNext = () => MODES[modeIx % MODES.length]
@@ -166,15 +221,17 @@ async function main() {
       // 도우미의 채우기는 모든 프레임을 본다(M7-4): frame 꼴의 프레임 안 로그인 칸도 그대로 채우고 Enter 로 제출한다. 우회 없음.
       const base = Date.now()
       try {
-        await login(tab, { username, password }, { submit: 'enter' })
+        gate.open()
+        await login(tab, { username, password }, { submit: 'enter', sendFn: gate.sendFn })
       } catch (e) {
         console.log(`  (도우미 로그인 재시도: ${String(e.message).slice(0, 120)})`)
         await sleep(500)
         continue
       }
       for (let i = 0; i < 60 && !stop; i++) {
-        const r = await done(tab).catch(() => ({ released: false }))
+        const r = await done(tab, { sendFn: gate.sendFn }).catch(() => ({ released: false }))
         if (r.released) {
+          gate.close()
           events.push({ t: 'done' })
           sessBase = base
           sessDone = Date.now()
@@ -312,11 +369,13 @@ async function main() {
   const left = await new Promise((resolve) => {
     execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => resolve(tab ? leftDaemons(out, [tab]) : leftDaemons(out, [])))
   })
-  const c = countRun(events)
+  noteServerBypass(bypass, sim.log, gate.windows)
+  const observed = withObservedModes(events, sim.log) // 풀림 꼴은 서버가 실제로 낸 응답으로 센다
+  const c = countRun(observed)
   console.log(`바퀴 ${laps}, 모은 글 ${collected.length}개, 대화 상자 에이전트가 닫음 ${dialogsByAgent}번·사람 몫이 닫음 ${dialogNotes.length}번, 풀리기 전 주소 기록 ${urlsBefore.length}개`)
   console.log(left === null ? '남은 데몬 읽지 못함' : `남은 데몬 ${left.length}${left.length ? ` (${left.join(', ')})` : ''}`)
   console.log(modesLine(c.byMode))
-  const st = countRun(events, { strict: true })
+  const st = countRun(observed, { strict: true })
   console.log(`엄격한 셈(영수증 dialog 만 온 open 도 첫 엔진 명령으로 침): 풀림 알아챔 ${st.noticed}/${st.expired}, 헛걸음 ${st.wasted}`)
   const missing = missingModes(c.byMode)
   if (missing.length) console.log(`알림: 풀림 꼴 ${missing.join(', ')} 이(가) 한 번도 안 나왔습니다 — 판이 짧아 넷이 다 안 나온 것이면 종료 코드 1 입니다`)

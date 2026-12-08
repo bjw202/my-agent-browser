@@ -49,7 +49,17 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     if (!EXPIRE_MODES.includes(m)) throw new Error(`알 수 없는 풀림 꼴: ${m}`)
     mode = m
   }
-  const expireAll = () => sessions.clear()
+  // 서버 기록(M7-11): 이 서버가 실제로 받고 내보낸 것. 긴 시험의 풀림 꼴 셈과 도우미 우회 셈이 이것을 본다(예정·추정이 아니라).
+  //   { t, kind: 'expired-response', mode }  세션이 있었다가 끝난 뒤 처음 낸 "로그인 안 됨" 응답의 실제 꼴(redirect|frame|alert|same200). 다음 로그인(sso)까지 한 번만.
+  //   { t, kind: 'login-post', ok }          로그인 쪽 POST /login
+  //   { t, kind: 'sso' }                     세션이 새로 생김
+  //   { t, kind: 'manual-expire' | 'stdin-cmd', cmd }  손으로 세션 끝내기(expireAll)·표준 입력 명령
+  const log = []
+  const note = (kind, extra = {}) => log.push({ t: Date.now(), kind, ...extra })
+  let hadSession = false
+  let episodeOpen = false
+  const expiredResponse = (m) => { if (hadSession && !episodeOpen) { episodeOpen = true; note('expired-response', { mode: m }) } }
+  const expireAll = () => { sessions.clear(); note('manual-expire') }
   setExpireMode(expireMode)
   const tickets = new Map() // 한 번 쓰는 표 -> true
   let loginOrigin = ''
@@ -75,18 +85,20 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
 <button type="submit">로그인</button></form>`
   // 풀림 꼴 넷: 세션이 없을 때의 응답
   const onExpired = (req, res) => {
-    if (mode === 'same200') return send(res, 200, page('로그인', loginForm(appOrigin + req.url)))
+    if (mode === 'same200') { expiredResponse('same200'); return send(res, 200, page('로그인', loginForm(appOrigin + req.url))) }
     if (mode === 'alert') {
+      expiredResponse('alert')
       const to = JSON.stringify(loginUrl(req)).replace(/</g, '\\u003c')
       return send(res, 200, page('세션 끝', `<script>alert('세션이 끝났습니다');location.href=${to}</script><p>세션이 끝났습니다</p>`))
     }
+    expiredResponse('redirect')
     return redirect(res, loginUrl(req))
   }
   // frame 꼴: 세션이 없어도 frameset 과 위·메뉴 프레임은 그대로, 본문 프레임만 로그인 칸 쪽
   const frameBody = (req, res, path) => {
     if (path === '/frames') return true
     if (path === '/frames/top' || path === '/frames/menu') return true
-    if (path === '/frames/body') { send(res, 200, page('로그인', loginForm(appOrigin + '/frames'))); return 'done' }
+    if (path === '/frames/body') { expiredResponse('frame'); send(res, 200, page('로그인', loginForm(appOrigin + '/frames'))); return 'done' }
     return false
   }
   const routeFramePages = (_req, res, path) => {
@@ -110,6 +122,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
       if (!t || !tickets.delete(t)) return send(res, 400, page('오류', '<p>표가 없거나 이미 썼습니다</p>'))
       const sid = crypto.randomBytes(24).toString('hex')
       sessions.set(sid, { last: Date.now(), born: Date.now() })
+      hadSession = true; episodeOpen = false; note('sso')
       let next = url.searchParams.get('next') || '/'
       if (!next.startsWith('/') || next.startsWith('//')) next = '/'
       // 만료 없는 쿠키: Expires·Max-Age 를 일부러 쓰지 않는다
@@ -155,6 +168,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     if (req.method !== 'POST') return form('')
     const f = await readForm(req)
     const ok = accounts.some((a) => a.username === f.get('username') && a.password === f.get('password'))
+    note('login-post', { ok })
     if (!ok) return form('아이디 또는 비밀번호가 틀렸습니다')
     const ticket = crypto.randomBytes(24).toString('hex')
     tickets.set(ticket, true)
@@ -172,7 +186,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     const done = () => { if (--n === 0) resolve() }
     for (const s of [loginServer, appServer]) { s.close(done); s.closeAllConnections?.() }
   })
-  return { login: loginOrigin, app: appOrigin, close, setExpireMode, expireAll }
+  return { login: loginOrigin, app: appOrigin, close, setExpireMode, expireAll, log, note }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -186,6 +200,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   rl.on('line', (line) => {
     const [cmd, arg] = line.trim().split(/\s+/)
     try {
+      if (cmd && cmd !== 'expire') sim.note('stdin-cmd', { cmd }) // expire 는 expireAll 이 manual-expire 로 적는다
       if (cmd === 'expire') { sim.expireAll(); process.stderr.write('expired\n') }
       else if (cmd === 'mode') { sim.setExpireMode(arg); process.stderr.write(`mode ${arg}\n`) }
       else if (cmd) process.stderr.write('unknown command\n')
