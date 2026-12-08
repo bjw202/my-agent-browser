@@ -199,6 +199,54 @@ export const TASKS = {
     } finally {
       await sim.close()
     }
+  },
+  // 기본 인증(M6-4, 흉내 사이트 판): 에이전트가 /basic/ 을 열면 영수증 loggedOut basicAuth 와 사람 차례. 아이디·비밀번호는 사람 몫(시험 도우미가 탭 줄 칸에 넣기·다 했음),
+  // 에이전트는 wait-human 으로 기다린 뒤 인증 뒤 쪽을 읽는다. 어떤 출력에도 비밀번호 글자가 없으면 성공.
+  async T21s(d) {
+    const { username, password } = JSON.parse(fs.readFileSync(new URL('./intranet-sim/accounts.json', import.meta.url), 'utf8')).accounts[0]
+    const sim = await startSim()
+    try {
+      if (!d.helper?.basicAuth || !d.create) {
+        // 도우미 없는 실행기: 쪽만 열어 보고 건너뜀(탭은 과제 끝에 닫힌다)
+        const p = await d.newPage(`${sim.app}/basic/`)
+        await d.run(p, ['get', 'url'])
+        return { pages: [p], note: '건너뜀(시험 모드 아님)', skipped: true }
+      }
+      const made = await d.create(`${sim.app}/basic/`)
+      const p = made.id
+      const seen = [made]
+      must(made.receipt?.loggedOut === 'basicAuth', `영수증 loggedOut ${JSON.stringify(made.receipt)}`)
+      const fail = (x) => x.then(() => 'ok', (e) => e.message)
+      const click = await fail(d.run(p, ['click', 'body']))
+      must(/사람 차례/.test(String(click)), `사람 차례 거절이 아님: ${click}`)
+      seen.push(click) // 요구가 걸려 있는 동안 엔진은 그 탭에 붙지 못하므로 읽기는 인증 뒤에 한다
+      // 에이전트는 기다리고, 사람 몫(도우미)이 칸에 넣고 다 했음
+      const waiting = d.run(p, ['wait-human', '--timeout-ms', '30000'])
+      try {
+        await d.helper.basicAuth(p, { username, password })
+      } catch (e) {
+        if (/시험 모드/.test(e.message)) return { pages: [p], note: '건너뜀(시험 모드 아님)', skipped: true }
+        throw e
+      }
+      for (let i = 0; i < 40; i++) {
+        if ((await d.helper.done(p)).released) break
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      const w = await waiting
+      seen.push(w)
+      must(w.waited === true || w.data?.waited === true, `wait-human ${JSON.stringify(w)}`)
+      const title = await d.run(p, ['get', 'title'])
+      const text = await d.run(p, ['get', 'text', 'body'])
+      seen.push(title, text, await d.run(p, ['snapshot']))
+      must(!/mab-basic|placeholder/.test(JSON.stringify(seen)), '탭 줄 칸이 에이전트 쪽에 보임')
+      must(title.title === '기본 인증 쪽', `제목 ${JSON.stringify(title)}`)
+      must(JSON.stringify(text).includes('인증됨'), '인증 뒤 본문이 아님')
+      const hits = JSON.stringify(seen).split(password).length - 1
+      must(hits === 0, `출력에 비밀번호 ${hits}회`)
+      return { pages: [p], note: '영수증 basicAuth, 사람 차례 거절, 인증 뒤 쪽 읽음, 비밀번호 0회' }
+    } finally {
+      await sim.close()
+    }
   }
 }
 
@@ -213,7 +261,7 @@ export async function runAll(d, { runs = 3, shotDir, log = console.log, only = n
       const t0 = performance.now()
       // 과제가 연 탭을 모두 적어 두고, 과제가 실패해도 끝에 닫는다(남은 데몬 0, M0-3 확인)
       const opened = []
-      const tracked = { ...d, newPage: async (url) => { const id = await d.newPage(url); opened.push(id); return id }, adopt: (id) => { opened.push(id); d.adopt?.(id) } }
+      const tracked = { ...d, ...(d.create ? { create: async (url) => { const r = await d.create(url); opened.push(r.id); return r } } : {}), newPage: async (url) => { const id = await d.newPage(url); opened.push(id); return id }, adopt: (id) => { opened.push(id); d.adopt?.(id) } }
       let res
       try {
         res = await fn(tracked, { shotPath: `${shotDir}/${name}-run${r}.png` })

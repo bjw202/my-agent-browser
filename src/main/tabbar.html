@@ -20,12 +20,16 @@
   #band.show { display: flex; }
   #band .msg { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #band button { border: 1px solid #b46a00; background: #fff; color: #222; border-radius: 4px; padding: 3px 10px; cursor: pointer; font: inherit; }
+  #band input { width: 110px; min-width: 0; padding: 2px 6px; border: 1px solid #b46a00; border-radius: 4px; font: inherit; font-weight: 400; background: #fff; color: #222; }
+  #band .auth { display: none; gap: 6px; align-items: center; }
+  #band.authing .auth { display: flex; }
+  #band.authing #pass { display: none; }
   .x { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 13px; }
 </style>
 </head>
 <body>
 <div id="tabs"></div>
-<div id="band"><span class="msg"></span><button id="done">다 했음</button><button id="pass" title="로그인 칸이 원래 있는 쪽이라면 그대로 넘깁니다">그대로 넘기기</button></div>
+<div id="band"><span class="msg"></span><span class="auth"><input id="mab-basic-user" type="text" placeholder="아이디" autocomplete="off" spellcheck="false"><input id="mab-basic-pass" type="password" placeholder="비밀번호" autocomplete="off"><button id="auth-go">넣기</button><button id="auth-cancel">취소</button></span><button id="done">다 했음</button><button id="pass" title="로그인 칸이 원래 있는 쪽이라면 그대로 넘깁니다">그대로 넘기기</button></div>
 <script src="tabbar.js"></script>
 </body>
 </html>

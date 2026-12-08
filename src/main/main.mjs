@@ -71,6 +71,10 @@ export async function startApp() {
   ipcMain.on('mab:activate', (e, id) => e.sender === bar.webContents && tabs.activate(id))
   // 띠의 "다 했음"(force=false)·"그대로 넘기기"(force=true): 탭 줄 화면에서만 받는다
   ipcMain.on('mab:human-done', (e, id, force) => e.sender === bar.webContents && void tabs.humanDone(String(id), { force: force === true }))
+  // 기본 인증 글자(M6-4): 탭 줄 화면에서만 받아 잡아 둔 콜백으로만 넘긴다. 어디에도 적지 않는다.
+  tabs.setBar(bar.webContents)
+  ipcMain.on('mab:basic-auth', (e, id, u, p) => e.sender === bar.webContents && tabs.basicAuthSubmit(String(id), String(u).slice(0, 512), String(p).slice(0, 512)))
+  ipcMain.on('mab:basic-auth-cancel', (e, id) => e.sender === bar.webContents && tabs.basicAuthCancel(String(id)))
   ipcMain.on('mab:close', (e, id) => e.sender === bar.webContents && void tabs.close(id))
   win.on('closed', () => app.quit())
   return { win, tabs }

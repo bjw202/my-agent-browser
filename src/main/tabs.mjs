@@ -8,6 +8,8 @@ import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 export const TAB_BAR_HEIGHT = 36
 export const BAND_HEIGHT = 32 // 사람 차례 띠(그 탭이 지금 탭일 때만 탭 줄이 이만큼 늘어난다)
 const LATE_CHECK_MS = 200
+const BAND_NOTE_AUTH = '아직 기본 인증 입력이 남아 있습니다 — 아이디·비밀번호를 넣고 "넣기"를 누르세요'
+const BAR_FIELDS = new Set(['#mab-basic-user', '#mab-basic-pass', '#mab-basic-submit', '#mab-basic-cancel'])
 const TIMED_OUT = Symbol('timed-out')
 
 // 한 프레임 안의 비밀번호 칸을 읽는 글(열린 shadow root 안까지 돈다)
@@ -116,17 +118,19 @@ export class TabManager extends EventEmitter {
       throw e
     }
     const dialogShown = new Promise((r) => (tab.onDialog = r))
+    const authShown = new Promise((r) => (tab.onAuth = r)) // 기본 인증 요구는 사람이 넣을 때까지 적재가 끝나지 않는다
     // 주소를 못 열어도(이동 취소 등) 탭과 다리는 남긴다. 에이전트가 다시 open 할 수 있다.
     const loading = (url === 'about:blank' ? Promise.resolve() : wc.loadURL(url)).catch((e) => (tab.loadError = String(e?.message ?? e)))
-    await Promise.race([loading, dialogShown])
+    await Promise.race([loading, dialogShown, authShown])
     tab.onDialog = null
+    tab.onAuth = null
     markReady()
     if (!this.#tabs.has(id)) throw new Error(`탭 ${id} 가 여는 도중 닫혔습니다`)
     this.#changed()
     return this.info(tab)
   }
 
-  // 풀림 신호: 이 탭 문서·하위 문서의 401 응답, 기본 인증 요구(login 신호), 적재·이동 신호 때. login 은 막지 않아 요구는 취소된다(사람 입력은 M6-4).
+  // 풀림 신호: 이 탭 문서·하위 문서의 401 응답, 기본 인증 요구(login 신호), 적재·이동 신호 때. 기본 인증 요구는 콜백을 잡아 두고 사람 입력을 기다린다(M6-4).
   #watchLogin(tab, wc) {
     tab.loginSignals = []
     tab.lastSignalAt = 0
@@ -139,8 +143,12 @@ export class TabManager extends EventEmitter {
         for (const t of this.#tabs.values()) if (t.view.webContents.id === d.webContentsId) t.loginSignals.push({ kind: '401', t: Date.now() })
       })
     }
-    wc.on('login', () => {
+    // 기본 인증 요구(M6-4): 콜백을 잡아 두고 그 탭을 사람 차례로 연다. 사람이 탭 줄에서 넣으면 그때 콜백으로만 넘긴다. 프록시 인증은 건드리지 않는다.
+    wc.on('login', (event, details, authInfo, callback) => {
       tab.loginSignals.push({ kind: 'basicAuth', t: Date.now() })
+      if (authInfo?.isProxy || typeof callback !== 'function') return
+      event.preventDefault()
+      this.#holdBasicAuth(tab, details, authInfo, callback)
     })
     for (const ev of ['did-frame-finish-load', 'did-navigate', 'did-navigate-in-page']) {
       wc.on(ev, () => {
@@ -259,6 +267,86 @@ export class TabManager extends EventEmitter {
     return reason
   }
 
+  // 기본 인증(M6-4): 요구가 오면 앞 콜백은 취소하고 새 것을 잡는다. 글자(아이디·비밀번호)는 사람이 넣을 때 잡아 둔 콜백으로만 가고 어디에도 남기지 않는다.
+  #holdBasicAuth(tab, details, authInfo, callback) {
+    if (tab.basicAuth) this.#cancelAuth(tab)
+    let origin = ''
+    try {
+      origin = new URL(String(details?.url ?? '')).origin
+    } catch {
+      origin = `${authInfo?.host ?? ''}:${authInfo?.port ?? ''}`
+    }
+    tab.basicAuth = { callback, origin, realm: String(authInfo?.realm ?? '').slice(0, 60) }
+    tab.onAuth?.()
+    this.log(`기본 인증 요구 (탭 ${tab.id})`)
+    this.human.open(tab.id, 'basicAuth', tab.workUrl || this.urlOf(tab.id))
+    const turn = this.human.turnOf(tab.id)
+    if (turn) turn.note = null
+    this.layout()
+    this.#changed()
+  }
+
+  #cancelAuth(tab) {
+    const a = tab.basicAuth
+    tab.basicAuth = null
+    if (!a) return
+    try {
+      a.callback() // 인자 없이 부르면 요구를 취소한다(그 쪽은 401 로 끝남)
+    } catch {}
+  }
+
+  // 사람이 탭 줄에서 "넣기"(main 이 탭 줄 화면에서 온 신호만 넘긴다). 글자는 콜백으로만 가고 여기 남지 않는다.
+  basicAuthSubmit(id, username, password) {
+    const tab = this.#tabs.get(id)
+    const a = tab?.basicAuth
+    if (!a) return false
+    tab.basicAuth = null
+    tab.authSubmitted = true
+    const turn = this.human.turnOf(id)
+    if (turn) turn.note = null
+    try {
+      a.callback(String(username ?? ''), String(password ?? ''))
+    } catch {}
+    this.#changed()
+    return true
+  }
+
+  basicAuthCancel(id) {
+    const tab = this.#tabs.get(id)
+    if (!tab?.basicAuth) return false
+    this.#cancelAuth(tab)
+    const turn = this.human.turnOf(id)
+    if (turn) turn.note = null
+    this.#changed()
+    return true
+  }
+
+  // 탭 줄 화면(앱 화면)을 알려 준다: 시험 도우미가 기본 인증 입력 칸을 채울 때만 쓴다
+  setBar(wc) {
+    this.bar = wc
+  }
+
+  // 시험 도우미(시험 모드에서만 commands 가 부른다): 탭 줄의 기본 인증 입력 칸 채우기·넣기·취소
+  async #helperBar(id, selector, text) {
+    const tab = this.#tabs.get(id)
+    const bar = this.bar
+    if (!tab?.basicAuth || !bar || bar.isDestroyed()) return false
+    if (selector === '#mab-basic-user' || selector === '#mab-basic-pass') {
+      return bar.executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; e.value = ${JSON.stringify(String(text))}; return true })()`).catch(() => false)
+    }
+    if (selector === '#mab-basic-cancel') {
+      await this.#clearBarFields()
+      return this.basicAuthCancel(id)
+    }
+    const v = await bar.executeJavaScript(`[document.querySelector('#mab-basic-user')?.value ?? '', document.querySelector('#mab-basic-pass')?.value ?? '']`).catch(() => null)
+    await this.#clearBarFields()
+    return Array.isArray(v) ? this.basicAuthSubmit(id, v[0], v[1]) : false
+  }
+
+  async #clearBarFields() {
+    if (this.bar && !this.bar.isDestroyed()) await this.bar.executeJavaScript(`for (const i of ['#mab-basic-user', '#mab-basic-pass']) { const e = document.querySelector(i); if (e) e.value = '' }`).catch(() => {})
+  }
+
   // 사람 차례(M6-3)
   humanTurnOf(id) {
     return this.human.turnOf(id)
@@ -268,7 +356,26 @@ export class TabManager extends EventEmitter {
     return this.human.wait(id, timeoutMs)
   }
 
-  humanDone(id, opts) {
+  // 기본 인증 글자가 아직 안 들어갔으면 풀지 않는다("그대로 넘기기"는 요구를 취소하고 푼다). 넣은 뒤라면 그 쪽 적재가 끝날 때까지 잠깐 기다린 다음 센다.
+  async humanDone(id, opts) {
+    const tab = this.#tabs.get(id)
+    if (tab?.basicAuth) {
+      if (!opts?.force) {
+        const turn = this.human.turnOf(id)
+        if (turn) {
+          turn.note = BAND_NOTE_AUTH
+          this.#changed()
+        }
+        return { released: false, remaining: null, basicAuth: true }
+      }
+      this.#cancelAuth(tab)
+    }
+    if (tab?.authSubmitted) {
+      tab.authSubmitted = false
+      const wc = tab.view.webContents
+      for (let i = 0; i < 50 && !wc.isDestroyed() && wc.isLoading() && !tab.basicAuth; i++) await wait(100)
+      if (tab.basicAuth && !opts?.force) return { released: false, remaining: null, basicAuth: true }
+    }
     return this.human.done(id, opts)
   }
 
@@ -377,6 +484,7 @@ export class TabManager extends EventEmitter {
 
   // 시험 도우미 전용(commands 가 시험 모드에서만 부른다): 탭 디버거로 칸에 글을 넣는다. 명령줄 인자에는 글자가 남지 않는다.
   async helperFill(id, selector, text) {
+    if (BAR_FIELDS.has(selector)) return this.#helperBar(id, selector, text)
     const wc = this.#tabs.get(id)?.view.webContents
     if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
     const ok = await wc.mainFrame
@@ -456,7 +564,7 @@ export class TabManager extends EventEmitter {
   info(tab) {
     const wc = tab.view.webContents
     const dead = !wc || wc.isDestroyed()
-    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { note: this.human.turnOf(tab.id).note } } : {}) }
+    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
   }
 
   list() {
@@ -494,6 +602,7 @@ export class TabManager extends EventEmitter {
     if (!tab) return false
     this.#tabs.delete(id)
     clearTimeout(tab.lateTimer)
+    this.#cancelAuth(tab)
     this.human.drop(id)
     // 다리를 닫기 전에 엔진 데몬을 닫고 끝날 때까지 기다린다(mab tab close 가 돌아온 뒤 데몬이 남지 않게)
     await Promise.resolve(this.beforeClose?.(id, tab.endpoint)).catch(() => {})

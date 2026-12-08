@@ -413,3 +413,8 @@
 {"t":"2026-12-08T09:25:49.495Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-start","step":"M6-4"}
 {"t":"2026-12-08T09:25:49.496Z","event":"step_start","stage":"milestone","milestone":"M6","step":"M6-4","role":"기능"}
 {"t":"2026-12-08T09:26:19.543Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-4","agent":"claude","role":"feature","terminal":"structworker_833ab7e4-6979-4fd3-bc0a-8f6e438df610","dispatch":"ctx_5166b7ddaa03","name":"M6-4 기본 인증도 사람 차례 (T21 흉내 사이트 판)","spec":".orchestration/M6-4-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T09:34:45.022Z","event":"hook_held","stage":"milestone","milestone":"M6","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":1}
+{"t":"2026-12-08T09:40:34.605Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-4","result":"ok","dispatch":"ctx_5166b7ddaa03","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T09:40:34.605Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-4","terminal":"structworker_833ab7e4-6979-4fd3-bc0a-8f6e438df610","dispatch":"ctx_5166b7ddaa03"}
+{"t":"2026-12-08T09:41:42.153Z","event":"compact_started","stage":"milestone","milestone":"M6","trigger":"auto","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00"}
+{"t":"2026-12-08T09:42:58.144Z","event":"compact_resumed","stage":"milestone","milestone":"M6","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00","source":"compact"}

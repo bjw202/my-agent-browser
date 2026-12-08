@@ -42,3 +42,12 @@ export async function passOn(tab, { sendFn = send } = {}) {
   if (res.code === 'secret_input') throw new HelperRefused('앱이 시험 모드가 아닙니다')
   throw new Error(String(res.error ?? '시험 도우미 실패').split('\n')[0])
 }
+
+// 기본 인증(M6-4): 사람이 탭 줄 띠의 아이디·비밀번호 칸에 넣고 "넣기"(cancel 이면 "취소")를 누른 것을 대신한다(시험 모드만).
+// 칸은 앱 화면(탭 줄)에 있고 글자는 앱 안에서만 오간다. 시험 모드가 아니면 HelperRefused.
+export async function basicAuth(tab, { username, password, cancel = false }, { sendFn = send } = {}) {
+  if (cancel) return helperFill(tab, '#mab-basic-cancel', '', { sendFn })
+  await helperFill(tab, '#mab-basic-user', username, { sendFn })
+  await helperFill(tab, '#mab-basic-pass', password, { sendFn })
+  return helperFill(tab, '#mab-basic-submit', '', { sendFn })
+}
