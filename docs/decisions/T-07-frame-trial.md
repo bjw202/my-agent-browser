@@ -106,3 +106,45 @@
 3. 격리 끔: 엔진이 칸 안까지 읽지만 click 이 `outside the viewport` → 격리를 끄는 것만으로는 해결 안 됨, 탐침만 칸을 읽게 됨.
 
 남은 파일: `checks/T-07-server.mjs` 에 `/cellpw`·`/xpw`(비밀번호 칸이 있는 다른 출처 칸) 쪽 추가, `.rail/trial/T-07/standalone.mjs` 신설, `main.mjs`·`explore.mjs` 에 `T07_NOISO`·`T07_ONLY`·`iso` 추가.
+
+---
+
+## 두 번째 시험: 다리 자식 세션 잇기 (2026-12-09, 버리는 작업 트리 /tmp/t07b, 고친 diff 는 `bridge-fix.diff`)
+
+### 한 줄 요약 (쉬운 말)
+다른 출처 칸(다른 사이트 주소의 칸)이 엔진에 안 이어진 까닭은 **다리가 자식 세션을 못 넘겨서가 아니라, 크롬이 "칸이 있다"는 알림을 엔진의 요청 답보다 먼저 보내고 엔진이 그 알림을 버리기 때문**이었다. 다리가 알림을 답 뒤로 잠깐 미뤄 주니(파일 2개·36줄) 로컬 다른 출처 칸 ref 누르기가 24/24(4번 반복) 됐다. 단 엔진을 처음 이은 직후의 **첫 `snapshot` 은 여전히 칸 안을 못 내고**, 둘째 `snapshot` 부터 낸다 — 그래서 검증기 `checks/T-07.mjs` 는 그대로 실패한다(아래).
+
+### 끊긴 곳 (한 줄)
+엔진은 `Target.setAutoAttach` 를 보낸 뒤 그 답이 오기 **전에** 도착한 `Target.attachedToTarget`(자식 세션 알림)을 쓰지 않는다. 크롬은 이미 떠 있는 다른 출처 칸의 알림을 setAutoAttach 를 받자마자 답보다 먼저 올리고, 우리 앱 탭은 엔진이 이을 때 쪽이 이미 떠 있어 늘 이 순서가 된다. 증거(`relay-trace.mjs`, 값·주소·토큰 없이 메시지 이름·sessionId 만): ① 엔진 ↔ 엔진 자체 크롬 중계 기록에서 쪽을 **나중에 여는** 경우(`relay-real-nonpreload.log`)는 알림이 `waitingForDebugger:true` 로, 답 뒤에, 오고 엔진이 곧바로 그 자식 세션에 `Runtime.runIfWaitingForDebugger`·`Page.enable`·`Runtime.enable`·`Accessibility.enable`·`getFullAXTree` 를 보내 된다. ② 같은 엔진 ↔ 엔진 자체 크롬인데 쪽을 **미리 띄워 두면**(`relay-real-preload.log`, `T07_PRELOAD=1`) 알림이 답보다 먼저(`wfd:false`) 와서 엔진이 자식 세션에 명령을 한 번도 안 보내고 `snapshot` 이 `Frame with the given frameId is not found` 로 실패 — **진짜 크롬에서도 우리 앱과 똑같이 실패**한다. ③ 우리 다리 기록(`bridge-before-fix.log`)은 ②와 같은 모양(알림이 답 id 9 보다 앞). 첫 시험의 "엔진 쪽 한계" 추정이 맞았고, 다리는 명령도 알림도 정확히 넘기고 있었다(다리 탓 아님이지만 다리가 순서를 고쳐 주면 엔진의 한계를 비켜 간다).
+
+### 고침 (버리는 판, `src/vendor/orca/` 안 2개 파일, +36줄·삭제 0, 고친 줄에 `mab:` 주석)
+- `cdp-debugger-channel.mjs` +35: `Target.setAutoAttach` 가 답을 기다리는 동안 온 `Target.attachedToTarget` 은 쥐고 있다가, 답이 나간 뒤 엔진의 **다음 명령이 오면** 받은 순서대로 내보낸다(내용 그대로, 순서만. 클라이언트가 바뀌었으면 버림, 연결 정리 때 비움).
+- `cdp-ws-proxy.mjs` +1: 엔진 명령이 올 때마다 위 내보내기를 부름.
+- 먼저 시도했다가 뺀 것: (가) 알림을 답 **직후**에 붙여 보내기 — 불안정(한 번의 완주에서 12회 중 3회만 이어짐 등, 엔진이 답 처리를 끝내기 전에 온 알림도 놓침). 그래서 엔진의 다음 명령 뒤로 바꿨다. (나) `waitingForDebugger` 를 true 로 고쳐 주기 — 이 시험의 칸(미리 떠 있는 칸 12/12, 엔진이 이은 뒤 1.8초 뒤에 생기는 칸 `/xd` 3/3)에서 필요 없어서 뺐다(거짓말 안 함). (다) 첫 snapshot 이 칸 안을 내도록 main `getFullAXTree` 답을 자식 세션 준비까지 미뤄 보기 — 엔진이 자식 준비를 첫 명령이 끝난 뒤에야 해서 첫 snapshot 이 1.4초 걸리고도 못 냄(효과 없음, 되돌림).
+
+### 통과 기준 (고친 판, 우리 앱 시험 모드, 로컬 `/xo`·`/xi`, 한 번 한 번 새 탭, `second.mjs`)
+| # | 기준 | 결과 |
+|---|---|---|
+| 1 | 다른 출처 칸 단추를 ref 로 눌러 `CLICKED CROSS` | **통과**. `/xo`·`/xi` 각각 R(Iframe ref → `frame @eN` → snapshot → click) **3/3** 이고 P(그냥 snapshot 에 칸 안이 나오면 그 ref 바로 click, 둘째 snapshot 부터) **3/3** — 다음 명령 뒤 방식으로 완주 4회(각 12/12 = 48/48) + 칸 알림 파라미터 고침 뺀 최종 코드 완주 2회(각 12/12 = 24/24). 고치는 도중 판(답 **직후** 방식)은 한 번 4회 가운데 12/24 쯤 실패해(예: 한 번 완주에서 R 0/6) 그래서 다음 명령 뒤 방식으로 바꿨다. 엔진이 이은 뒤 생긴 칸(`/xd`)도 3/3, 쪽을 열자마자 이은 `/xo` 도 3/3 |
+| 2 | 그냥 `snapshot` 이 칸 안 글(CELL CROSS)을 내나 | **첫 snapshot: 0/3(`/xo`)·0/3(`/xi`)** — 엔진이 처음 이어진 직후라 자식 세션 준비가 안 끝나 빈 `Iframe [ref=eN]` 만 나옴. **둘째 snapshot 부터: 3/3·3/3**(칸 안 글·단추 ref `e5` 나옴). 진짜 크롬(엔진 자체)은 쪽을 나중에 열면 첫 snapshot 도 낸다 |
+| 3 | `node checks/T-07.mjs` 종료 0 | **종료 1(실패, 남은 데몬 0)**. 걸리는 줄: `judgeRun` 의 (1) "snapshot 에 다른 출처 칸 글(CELL CROSS)이 없음"과 (2) "다른 출처 칸의 누르기 단추 ref 가 snapshot 에 없음" — 검증기가 탭을 만들고 300ms 뒤 **한 번만** snapshot 하기 때문(위 2번의 첫 snapshot). 같은 상황에서 둘째 snapshot 을 쓰면 통과(검증기를 `snapshot` 두 번으로 바꾸거나, 앱이 탭을 만들 때 엔진을 한 번 데워 두면 첫 snapshot 도 낼 가능성 — 후자는 이 시험 밖, 재 보지 않음) |
+| 4 | 같은 출처 칸·the-internet `/nested_frames` 안 깨짐 | **통과**. 같은 출처 ref 누르기 `/same`(S2)·`/xo`(SAME)·`/many?n=4&x=0`(F3) 각 **3/3**, `/nested_frames`(the-internet, 읽기만, Iframe ref 로 LEFT·MIDDLE·RIGHT·BOTTOM) **3/3** |
+
+### 조건 a~e
+- **a. 다리 약속**: `node --test tests/bridge.test.mjs` 5개 통과(127.0.0.1·64자 토큰·없으면 404·Origin 403, 최종 판에서 직접 실행). 최종 diff·기록·결과 파일에서 64자 16진 토큰 grep 0건, 다리 주소는 모든 출력에서 `ws://…` 로 가림.
+- **b. 비밀번호 칸 AX 가림이 자식 세션 답에도 걸림**: 통과. 다른 출처 칸 안 비밀번호 칸(합성 값 `SYNTHPW…`, 칸 쪽이 `value` 로 가진 것, `/xpw2`)을 엔진 길 원문(앱 응답 관문 앞, `cond-b.mjs`)으로 읽으면 `frame @iframe` 뒤 snapshot 에서 **합성 값 없음, 칸 줄의 점(•) 8개 고정**. 대조(임시로 가림 끄기 `T07_NOMASK`, 끝나고 되돌림): 점 **16개**(값 길이 그대로) — 즉 가림이 자식 세션 답에도 실제로 걸리고 길이도 숨긴다. (AX 값이 원래 점으로만 오므로 "값 글자"는 두 판 모두 없다.)
+- **c. 칸 안 글도 응답 관문(maskPolicy)을 지남**: 통과. 다른 출처 칸 안 글에 합성 쿠키 `SYNTHCOOKIE…`(localhost 쿠키로 `SameSite=None; Secure` 로 심은 것)와 표 꼴 `?token=SYNTHTICKET…` 를 두고 제품 앱 `mab --tab <id> snapshot` 으로 읽으면 쿠키는 `<쿠키 값 가림>`, 표는 `<표 가림>` 으로 나오고 값은 없음(`/xc` 칸 밖·`frame @ref` 로 칸 안에 들어간 snapshot 모두). 맨 위 쪽 대조(`/ctl`)와 같은 표시. 첫 시도에서 쿠키를 `SameSite` 없이 심었더니 크롬이 쿠키를 저장하지 않아(남의 사이트 칸의 Lax 쿠키) 값이 가려지지 않고 나왔다 — 관문은 **앱이 아는 쿠키 값만** 가리므로, 칸이 자기 사이트 쿠키를 앱 쿠키 목록에 못 올리는 경우의 "쿠키 꼴 글"은 가려지지 않는다는 한계를 이 시험이 보였다(저장된 쿠키는 가려짐). 이 한계는 칸을 잇기 전에도 같다(칸 글이 안 나왔을 뿐).
+- **d. 다른 출처 칸 안 비밀번호 칸 키보드 입력 거절**: 통과, 변화 없음. 고친 판 `node --test .rail/check/M7-15-open/m4-oopif-focus.test.mjs`: 10개 중 **7 통과·3 실패**, 실패 3개는 예고된 '같은 출처 iframe' 대조 세 시험 그대로이고, 다른 출처 쪽 시험(닫힌 shadow 3·열린 shadow 대조 3·일반 글 칸 참고 1)은 모두 통과. 고치기 전(이 레포 작업 트리)도 7·3 으로 같다 → 새는 길 없음. 앞 앱 시작 전·뒤 Orca.
+- **e. 엄격 탭**: 고치기 전·후 같다(쪽별 `mab tab list` strict, snapshot 두 번 뒤): `/same` false · `/many?n=4&x=0` false · `/cell` false · `/xo` true · `/xi` true · `/many?n=4&x=1` true. 까닭은 앱 기록 한 종류 `로그인한 탭: tN (까닭 probe)` 뿐(= 칸별 비밀번호 칸 탐침을 못 읽음). 엄격 탭 감지 코드(tabs passwordInfo·markStrict·strict.mjs)는 안 만졌다. 칸이 이제 엔진에 읽히는데도 다른 출처 칸 쪽 탭은 계속 strict 라는 점은 그대로 둔 것(조정자 보류 줄).
+
+### 다른 사실
+- 엔진 이은 뒤 첫 snapshot 의 "두 번 뜨기" 문제는 다리로 못 푼다(위 (다)). 엔진이 자식 세션 준비(`Page.enable`·`Runtime.enable`·`Accessibility.enable`)를 첫 명령이 끝난 뒤에야 하는 구조(기록으로 확인).
+- 같은 출처 쪽·다른 출처가 없는 쪽에는 `setAutoAttach` 답 뒤 알림이 없어 아무 일도 안 일어난다(`/same`·`/many x=0` 3/3, 첫 snapshot 에 칸 안이 이미 나옴).
+- 위험 점검: 쥔 알림은 클라이언트가 바뀌면 버려서 다른 엔진 연결로 새지 않는다. 엔진이 다음 명령을 영영 안 보내면 알림이 안 나가지만 엔진은 setAutoAttach 직후 항상 다음 명령을 보낸다(기록). 알림 내용은 안 바꿈. 가림(`password-ax-mask`)·Origin·토큰 코드는 안 만졌다.
+- 시험이 쉽게 통과하게 짜였나(리뷰용): P·R 판정은 "칸 안 글이 `CLICKED CROSS` 로 바뀜"을 새 snapshot 으로 읽어 본다(ref 만 보지 않음). 진짜 앱·진짜 엔진·진짜 크롬 탭 사용, 가짜 탭 없음. 건너뜀 없음. 한계: 합성 사이트(로컬)와 the-internet 한 곳뿐이고 실제 로그인 사이트의 다른 출처 칸은 못 봤다. 반복은 4회(최종 코드 완주 2회+부분 3회).
+
+### 파일
+`bridge-fix.diff`(고침, `src/vendor` 만), `second.mjs`·`second-server.mjs`(제품 앱 시험), `cond-b.mjs`/`cond-b.sh`(조건 b), `relay-trace.mjs`(엔진↔크롬 기록 중계, `T07_PRELOAD=1` 로 미리 띄운 쪽), `apply-trace.py`·`trace.sh`(다리 쪽 기록 끼우기), `relay-real-nonpreload.log`·`relay-real-preload.log`·`bridge-before-fix.log`(메시지 이름·sessionId 기록, 값·주소·토큰 없음). 환경: 시험 모드·조용·임시 MAB_HOME·/tmp 소켓 폴더, 엔진 자체 크롬 Chrome for Testing 147 headless 임시 프로필(주인 Chrome 안 씀). 앞 앱 이름은 모든 실행의 시작 전·중·뒤 Orca.
+
+### 기획서 T-07 줄 초안
+`- T-07 … — 시험: 통과(둘째 snapshot 부터) · 다리가 setAutoAttach 답보다 앞선 자식 세션 알림을 답 뒤로 미루면(2파일 36줄) 로컬 다른 출처 칸 ref 누르기 R·P 각 3/3×2쪽 안정(48/48), 같은 출처 9/9, nested_frames 3/3, 다리 약속·가림·관문·키보드 거절·strict 그대로 · 감수: 엔진 이은 뒤 첫 snapshot 은 칸 안이 안 나와(0/3) 둘째부터 나옴 → 검증기 T-07 은 snapshot 두 번으로 바꿔야 통과 · 검증기: T-07`

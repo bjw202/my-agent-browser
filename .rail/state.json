@@ -371,11 +371,11 @@
     "M7",
     "M8"
   ],
-  "updated": "2026-12-08T22:24:54.321Z",
+  "updated": "2026-12-08T22:25:53.916Z",
   "busy": {
-    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T22:24:16.733Z",
-    "cmd": "worker done M9-T07"
+    "who": "claude:163f688f-8b21-4a36-b4a8-02f9be6fcfab",
+    "at": "2026-12-08T22:25:41.535Z",
+    "cmd": "status"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
