@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M0",
-  "step": "M0-1",
+  "step": "M0-2",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -23,10 +23,11 @@
     }
   },
   "closed": [],
-  "updated": "2026-12-08T01:27:36.432Z",
+  "updated": "2026-12-08T01:34:09.554Z",
   "busy": {
     "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
-    "at": "2026-12-08T01:27:36.396Z",
-    "cmd": "answer 시작 (조정자가 전한 주인 답, 2026-12-08: 목록 그대로. 잘라 온 Orca 파일에 원래 경로와 기준판 v1.4.291, MIT 고지와 agent-browser Apache-2.0 NOTICE 를 넣고, HOW-TO-BUILD 에 9,200줄 중 1,357줄만으로 되는 까닭을 쉬운 말로)"
-  }
+    "at": "2026-12-08T01:34:09.492Z",
+    "cmd": "step-done M0-1"
+  },
+  "leader_session": "524bf083-b7aa-4566-b5d7-95b82861da80"
 }

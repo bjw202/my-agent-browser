@@ -17,3 +17,10 @@
 {"t":"2026-12-08T01:27:36.398Z","event":"human_answer","stage":"milestone","milestone":"M0","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve","text":"시작 (조정자가 전한 주인 답, 2026-12-08: 목록 그대로. 잘라 온 Orca 파일에 원래 경로와 기준판 v1.4.291, MIT 고지와 agent-browser Apache-2.0 NOTICE 를 넣고, HOW-TO-BUILD 에 9,200줄 중 1,357줄만으로 되는 까닭을 쉬운 말로)","wait_sec":31,"steps":["M0-1","M0-2","M0-3","M0-4"]}
 {"t":"2026-12-08T01:27:36.432Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-start","step":"M0-1"}
 {"t":"2026-12-08T01:27:36.432Z","event":"step_start","stage":"milestone","milestone":"M0","step":"M0-1","role":"기능"}
+{"t":"2026-12-08T01:32:27.849Z","event":"worker_start_failed","stage":"milestone","milestone":"M0","step":"M0-1-check","agent":"claude","role":"check","terminal":"term_417bf602-1f45-4373-9b68-047806a0bcb9","stage_failed":"trust","error":"agent-trust-workspace","pane_closed":false}
+{"t":"2026-12-08T01:33:03.521Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-start","step":"M0-2"}
+{"t":"2026-12-08T01:33:03.522Z","event":"step_start","stage":"milestone","milestone":"M0","step":"M0-2","role":"기능","alongside":["M0-1"]}
+{"t":"2026-12-08T01:33:03.523Z","event":"gate_warning","stage":"milestone","milestone":"M0","target":"step-start","step":"M0-2","warnings":["docs/plan/M0.md M0-1: 뒤 step M0-2 이 시작됐는데 이 step 의 \"상태\" 칸이 ✅ 가 아닙니다"]}
+{"t":"2026-12-08T01:34:09.553Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-1"}
+{"t":"2026-12-08T01:34:09.554Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"feature-check","step":"M0-1"}
+{"t":"2026-12-08T01:34:09.554Z","event":"step_done","stage":"milestone","milestone":"M0","step":"M0-1","role":"기능","note":"node --test 5개 통과, 실제 앱 탭 둘 제목 다름·숨은 탭 사진 확인, 확인 must 0 nice 4","commit":"8fab4b6"}
