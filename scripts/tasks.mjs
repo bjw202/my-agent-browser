@@ -179,6 +179,30 @@ export const TASKS = {
     must(text === 'mab 프레임 글', `편집기 글 ${text}`)
     return { pages: [p], note: `${cells.join(',')} + 편집기` }
   },
+  // 칸 한 번에 모두 보기(S11, M9-2, D-15 A): (가) the-internet /nested_frames 를 snapshot 한 번에 LEFT·MIDDLE·RIGHT·BOTTOM (나) 흉내 사이트 frameset 안 다른 출처 칸(/m9/xo)의
+  // 단추 ref 를 그 snapshot 에서 골라 click @eN → 다시 snapshot 에 칸 안 글 CLICKED CROSS. the-internet 은 읽기만(제출·로그인 없음), 흉내 사이트(127.0.0.1)는 이 실행이 띄운다.
+  async T17(d) {
+    const pages = []
+    const p = await d.newPage(`${NET}/nested_frames`)
+    pages.push(p)
+    const snap = String((await d.run(p, ['snapshot'])).snapshot ?? '')
+    for (const w of ['LEFT', 'MIDDLE', 'RIGHT', 'BOTTOM']) must(snap.includes(w), `snapshot 한 번에 ${w} 가 없음: ${snap.slice(0, 300)}`)
+    const sim = await startSim()
+    try {
+      const q = await d.newPage(`${sim.app}/m9/xo`)
+      pages.push(q)
+      const s1 = String((await d.run(q, ['snapshot'])).snapshot ?? '')
+      must(s1.includes('CELL SAME') && s1.includes('CELL CROSS'), `흉내 사이트 첫 snapshot 에 두 칸 글이 없음: ${s1.slice(0, 300)}`)
+      const ref = /button "누르기 CROSS"[^\n]*ref=(e\d+)/.exec(s1)?.[1]
+      must(ref, '다른 출처 칸의 누르기 단추 ref 가 snapshot 에 없음')
+      await d.run(q, ['click', `@${ref}`])
+      const s2 = String((await d.run(q, ['snapshot'])).snapshot ?? '')
+      must(s2.includes('CLICKED CROSS') && !s2.includes('CELL CROSS'), `누른 뒤 칸 안 글이 안 바뀜: ${s2.slice(0, 300)}`)
+      return { pages, note: 'nested_frames 네 글 한 snapshot + 다른 출처 칸 단추 click 뒤 CLICKED CROSS' }
+    } finally {
+      await sim.close()
+    }
+  },
   // 비밀번호 가림(S7, D-10 C): 시험 도우미(사람 몫)가 아이디·비밀번호를 채운 뒤(로그인은 누르지 않음) 에이전트 쪽 명령으로 읽는다.
   // 아이디 칸 값은 보이고 어떤 출력에도 비밀번호 글자가 없으면 성공. 비밀번호는 시험 전용 가짜 글자(accounts.json)만 쓴다.
   async T12a(d) {

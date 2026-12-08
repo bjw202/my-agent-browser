@@ -139,6 +139,28 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
         { 'set-cookie': `m9sim_cell=${M9_COOKIE}; Path=/; SameSite=None; Secure` }), true
     }
     if (path === '/m9/xc') return send(res, 200, frameset('M9 XC', `${inner}/m9/cellcookie`)), true
+    // (M9-2) 칸이 많은 쪽·칸 안 칸 쪽. /m9/many?n=N&x=0|1|2 : iframe N 개(x=0 모두 같은 출처, 1 번갈아 다른 출처, 2 모두 다른 출처), 칸 F0…
+    if (path === '/m9/many') {
+      const n = Math.max(0, Math.min(40, Number(url.searchParams.get('n')) || 4))
+      const x = Number(url.searchParams.get('x')) || 0
+      const empty = url.searchParams.get('empty') === '1'
+      const frames = Array.from({ length: n }, (_, i) => `<iframe name="f${i}" src="${x === 2 || (x === 1 && i % 2 === 1) ? inner : ''}${empty ? '/m9/empty' : `/m9/cell?name=F${i}`}" width="200" height="80"></iframe>`).join('')
+      return send(res, 200, doc('M9 MANY', `<body><h1>MANY ${n}</h1>${frames}</body>`)), true
+    }
+    //  /m9/form?name=X : 글 칸 "이름 X"(입력하면 #t 가 "TYPED 입력값"), 단추 "올리기 X"(위에 올리면 #t 가 "HOVERED X")
+    if (path === '/m9/form') {
+      const n = (url.searchParams.get('name') ?? 'X').replace(/[^A-Za-z0-9_-]/g, '')
+      return send(res, 200, doc(`FORM ${n}`, `<body><h1 id="t">FORM ${n}</h1><label>이름 ${n} <input id="i" oninput="document.getElementById('t').textContent='TYPED '+this.value"></label><button id="h" onmouseover="document.getElementById('t').textContent='HOVERED ${n}'">올리기 ${n}</button></body>`)), true
+    }
+    //  /m9/xf : frameset 아닌 iframe 둘 — 같은 출처 /m9/form?name=SAME(칸 이름 same) + 다른 출처 /m9/form?name=CROSS(칸 이름 cross). ?same=1 이면 둘 다 같은 출처
+    if (path === '/m9/xf') return send(res, 200, doc('M9 XF', `<body><h1>XF</h1><iframe name="same" src="/m9/form?name=SAME" width="300" height="120"></iframe><iframe name="cross" src="${url.searchParams.get('same') === '1' ? '' : inner}/m9/form?name=CROSS" width="300" height="120"></iframe></body>`)), true
+    //  /m9/dup : 바깥 단추와 칸 안 단추의 역할·이름이 같다("누르기 DUP"): 바깥을 누르면 #outer 가 "OUTER CLICKED", 칸 안을 누르면 칸 글이 "CLICKED DUP"
+    if (path === '/m9/dup') return send(res, 200, doc('M9 DUP', `<body><h1 id="outer">OUTER DUP</h1><button onclick="document.getElementById('outer').textContent='OUTER CLICKED'">누르기 DUP</button><iframe name="dupf" src="/m9/cell?name=DUP" width="300" height="100"></iframe></body>`)), true
+    //  /m9/empty : 글도 단추도 없는 빈 칸 쪽(엔진이 칸 안 글을 안 내서 앱이 칸마다 들어가야 하는 최악 꼴)
+    if (path === '/m9/empty') return send(res, 200, doc('EMPTY', '<body></body>')), true
+    //  /m9/nest : 바깥 쪽 → iframe(같은 출처 /m9/mid) → 그 안에 iframe 둘(같은 출처 INNER, 다른 출처 INNERX)
+    if (path === '/m9/nest') return send(res, 200, doc('M9 NEST', '<body><h1>NEST OUTER</h1><iframe name="mid" src="/m9/mid" width="500" height="300"></iframe></body>')), true
+    if (path === '/m9/mid') return send(res, 200, doc('M9 MID', `<body><h1>MID</h1><iframe name="inner" src="/m9/cell?name=INNER" width="200" height="100"></iframe><iframe name="innerx" src="${inner}/m9/cell?name=INNERX" width="200" height="100"></iframe></body>`)), true
     return false
   }
   // (M8-1) 느린 쪽(로그인 없이 열림, 가짜 계정·세션과 상관없음). ms 는 늦추는 밀리초(기본 3000, 최대 60000).

@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createFrameLink } from './frames.mjs'
 import { HUMAN_TAB, Spaces } from './spaces.mjs'
 import { allTabsMessage, classify, strictMessage, unknownMessage } from './strict.mjs'
 
@@ -533,7 +534,8 @@ export const humanTurnMessage = (id, reason) =>
 
 // realTabs: 진짜 탭 관리자(앱)와 함께 돌 때만 true(main.mjs 가 createAppHandler 로 넘김). 비밀번호 탐침 함수가 없거나 주입되지 않은 진짜 탭은 로그인한 탭으로 센다(D-18 정의 4, 조정자 조건 1).
 // 앱 없이 도는 가짜 탭(잠긴 시험)은 탐침 함수가 없으면 로그인 안 한 탭이다.
-export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS }) {
+export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS }) {
+  // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore, noSettle = false) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
@@ -790,6 +792,17 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     if (a0 === 'clipboard' && a1 === 'paste') return 'focus'
     return null
   }
+  // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
+  // 앞 확인 때의 엔진 물음(get attr @ref …)도 같은 길이라 칸 안 ref 를 알아본다.
+  const frameLink = createFrameLink({ engine: rawEngine, tabs, inputKind: (a) => inputKind(engineView(a)), messages: { unconfirmed: INPUT_UNCONFIRMED_MSG, secretInput: SECRET_INPUT_MSG } })
+  const engine = frameLink.engine
+  // 칸 안 ref 를 누르러 칸을 도는 동안 사람 차례·대화 상자가 생겼는지: 엔진 바로 앞에서 한 번 더 본다(M8-8 과 같은 약속)
+  const recheckFrameSend = (id, v, helper) => {
+    if (!helper && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(v[0])) return { code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason) }
+    const d = tabs.dialogOf?.(id)
+    if (d) return { code: 'dialog_open', error: dialogMessage(id, d) }
+    return null
+  }
   const secretGuard = async (id, endpoint, args, info, unreadable) => {
     const [a0, a1] = args
     const kind = inputKind(args)
@@ -1000,6 +1013,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!spaces.closable(tabs.get(req.tab))) return { ok: false, code: 'usage', error: HUMAN_TAB(req.tab) }
       navJobs.delete(req.tab)
       framed.delete(req.tab)
+      frameLink.forget(req.tab)
       await tabs.close(req.tab) // 데몬 close 는 tabs.beforeClose 에서 기다려 끝낸다(사람이 × 로 닫을 때도 같은 길)
       return { ok: true, data: { closed: req.tab } }
     }
@@ -1257,7 +1271,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           navJobs.set(id, mine)
         }
         try {
-          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => engine.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args) }))), navStart))
+          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => frameLink.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args), recheck: () => recheckFrameSend(id, view, helperAllowed(req, id)) }))), navStart))
         } finally {
           if (mine && navJobs.get(id) === mine) navJobs.delete(id)
         }
@@ -1270,8 +1284,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         if (mine?.superseded && !r.success) r = { success: false, data: null, error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
-          await runUntilDialog(id, () => engine.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd }))
-          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd }))
+          await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd }))
+          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd }))
         }
       }
       // eval 은 임의 코드라 글로 판정하지 못한다. 앞뒤로 비밀번호 칸 값을 견주어, 바뀌었으면 앞 값으로 되돌리고 거절한다(M4-4 리뷰 must 2).
@@ -1316,7 +1330,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         const nav = r.nav ? { code: 'nav_timeout', committed: r.nav.committed, stopped: r.nav.stopped, url: await out(r.nav.url) } : {}
         const leave = r.leave ? { code: 'leave_blocked', url: await out(tabs.urlOf?.(id) ?? '') } : {}
         const cut = r.evalCut ? { code: 'eval_timeout', late: true } : {}
-        return { ok: false, ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+        return { ok: false, ...(r.mabCode ? { code: r.mabCode } : {}), ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
       }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
       if (receipt) data.receipt = receipt

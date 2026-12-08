@@ -742,6 +742,37 @@ export class TabManager extends EventEmitter {
       .catch(() => false)
     return Promise.race([run, limit]).finally(() => clearTimeout(timer))
   }
+  // M9-2: 칸 머리 줄에 쓸 이름·출처. 탭의 프레임 목록(다른 출처 칸 포함)을 위에서 아래로 읽고, 값은 읽기만 한다(쪽 스크립트를 돌리지 않음). 출처는 주소의 출처(경로·질의 없음)만.
+  frameHeadsOf(id) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed()) return null
+    const originOf = (u) => {
+      try {
+        const x = new URL(String(u))
+        return x.origin && x.origin !== 'null' ? x.origin : x.protocol
+      } catch {
+        return ''
+      }
+    }
+    const kidsOf = (f, depth) => {
+      let kids = []
+      try {
+        kids = f.frames
+      } catch {}
+      return kids.map((c) => {
+        let name = ''
+        try {
+          name = String(c.name ?? '')
+        } catch {}
+        return { name, origin: originOf(c.url), kids: depth < 6 ? kidsOf(c, depth + 1) : [] }
+      })
+    }
+    try {
+      return kidsOf(wc.mainFrame, 0)
+    } catch {
+      return null
+    }
+  }
   strictOf(id) {
     const tab = this.#tabs.get(id)
     if (!tab) return false
