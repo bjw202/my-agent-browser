@@ -1,2 +1,26 @@
-{"must":[{"what":"handoff 로 연 사람 차례 중에 기본 인증 요구가 오면 HumanTurns.open 이 false 라 까닭이 handoff 로 남고(tabs.mjs #holdBasicAuth 는 note 만 null 로 지움), takeover 가 이를 곧바로 풀어 기본 인증 사람 차례를 비껴간다. 풀린 뒤에는 띠가 사라지고 wait-human 은 waited:false 라 에이전트 동작은 '기본 인증 사람 차례 … wait-human' 거절만 되풀이한다(완료 기준·D-13: 기본 인증 차례는 사람의 다 했음만)","repro":".rail/check/M7-5/handoff-bypass.test.mjs (node --test '.rail/check/M7-5/*.test.mjs', 지금 실패)"}],
-"nice":[{"what":"실제 앱 확인(띠 사진·도우미 done·takeover 거절)은 시간 때문에 못 했다. 가짜 탭 시험·코드 읽기만 함"},{"what":"handoff 메모에 길이 한도가 없다(띠 글자 넘침 가능). 한도(예 200자)·줄바꿈 정리를 권함"},{"what":"알림 문구 humanTurnNotifier 가 handoff 에도 '로그인한 뒤'로 나옴(M7-6 예정)"},{"what":"mab skill 8181바이트로 한도 11바이트 앞. 줄일 곳: '아끼기'의 마지막 줄과 사람 차례 첫 항목의 중복 설명"},{"what":"takeover 는 onRelease(id,null) 로 로그인 셈 기준을 새로 잡지 않음(done 은 잡음). 다음 동작의 늦은 풀림 검사가 메우므로 지금 어기지는 않음"}]}
+{
+  "must": [
+    {
+      "what": "handoff 로 연 사람 차례 중에 기본 인증 요구가 오면 HumanTurns.open 이 false 라 까닭이 handoff 로 남고(tabs.mjs #holdBasicAuth 는 note 만 null 로 지움), takeover 가 이를 곧바로 풀어 기본 인증 사람 차례를 비껴간다. 풀린 뒤에는 띠가 사라지고 wait-human 은 waited:false 라 에이전트 동작은 '기본 인증 사람 차례 … wait-human' 거절만 되풀이한다(완료 기준·D-13: 기본 인증 차례는 사람의 다 했음만)",
+      "repro": ".rail/check/M7-5/handoff-bypass.test.mjs (node --test '.rail/check/M7-5/*.test.mjs', 지금 실패)",
+      "fixed": "M7-5 c8ee2b9"
+    }
+  ],
+  "nice": [
+    {
+      "what": "실제 앱 확인(띠 사진·도우미 done·takeover 거절)은 시간 때문에 못 했다. 가짜 탭 시험·코드 읽기만 함"
+    },
+    {
+      "what": "handoff 메모에 길이 한도가 없다(띠 글자 넘침 가능). 한도(예 200자)·줄바꿈 정리를 권함"
+    },
+    {
+      "what": "알림 문구 humanTurnNotifier 가 handoff 에도 '로그인한 뒤'로 나옴(M7-6 예정)"
+    },
+    {
+      "what": "mab skill 8181바이트로 한도 11바이트 앞. 줄일 곳: '아끼기'의 마지막 줄과 사람 차례 첫 항목의 중복 설명"
+    },
+    {
+      "what": "takeover 는 onRelease(id,null) 로 로그인 셈 기준을 새로 잡지 않음(done 은 잡음). 다음 동작의 늦은 풀림 검사가 메우므로 지금 어기지는 않음"
+    }
+  ]
+}
