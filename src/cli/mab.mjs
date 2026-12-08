@@ -110,6 +110,7 @@ export function parseArgs(argv, env = process.env) {
   const args = [...rest]
   const at = PATH_ARG[args[0]]
   if (at && args[at] && !args[at].startsWith('-')) args[at] = path.resolve(args[at])
+  if (args[0] === 'upload' && args.slice(2).some((f) => f === '')) return { error: '올릴 파일 이름이 빈 문자열입니다: mab --tab <id> upload <칸> <파일>' }
   if (args[0] === 'upload') for (let i = 3; i < args.length && !args[i].startsWith('-'); i++) args[i] = path.resolve(args[i]) // 올릴 파일 여럿
   return { req: { op: 'run', tab, args, session, cwd: process.cwd() } }
 }

@@ -232,6 +232,9 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       }
       // 없는 파일 올리기: 엔진을 부르기 전에 어느 파일인지 알려 거절한다(G8). 상대 경로는 부른 쪽 폴더(cwd) 기준.
       if (args[0] === 'upload' && args.length > 2) {
+        if (args.slice(2).some((f) => f === '')) return { ok: false, code: 'usage', error: '올릴 파일 이름이 빈 문자열입니다', tab: id }
+        const isFolder = args.slice(2).filter((f) => !f.startsWith('-')).map((f) => path.resolve(req.cwd ?? '/', f)).find((f) => isDir(f))
+        if (isFolder) return { ok: false, code: 'usage', error: `올릴 것은 파일이어야 합니다 (폴더임: ${isFolder})`, tab: id }
         const missing = args.slice(2).filter((f) => !f.startsWith('-')).find((f) => !fs.existsSync(path.resolve(req.cwd ?? '/', f)))
         if (missing) return { ok: false, code: 'usage', error: `올릴 파일이 없습니다: ${path.resolve(req.cwd ?? '/', missing)}`, tab: id }
       }
