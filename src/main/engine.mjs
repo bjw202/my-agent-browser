@@ -81,12 +81,12 @@ export class Engine {
     return `mab-${this.runId}-${tabId}`
   }
 
-  async run(tabId, endpoint, args, { cwd } = {}) {
+  async run(tabId, endpoint, args, { cwd, timeoutMs } = {}) {
     // 다리 없는 탭에 엔진을 부르면 그 탭 이름의 데몬만 생기고 아무 일도 못 한다. 부르지 않는다.
     if (!endpoint) return { success: false, data: null, error: `탭 ${tabId} 의 다리가 아직 없습니다` }
     const session = this.sessionOf(tabId)
     const inv = buildInvocation({ session, endpoint, args, env: this.env })
-    const r = await exec(inv.file, inv.args, { env: inv.env, timeout: commandTimeout(args), ...(cwd && fs.existsSync(cwd) ? { cwd } : {}) })
+    const r = await exec(inv.file, inv.args, { env: inv.env, timeout: timeoutMs ?? commandTimeout(args), ...(cwd && fs.existsSync(cwd) ? { cwd } : {}) })
     const off = await this.closeStream(session, endpoint)
     if (off === false) {
       // 송출을 끄지 못했으면 열린 채 두지 않는다: 그 데몬을 닫고, 원래 명령 결과는 그대로 두되 답에 한 줄을 붙인다(M7-11)

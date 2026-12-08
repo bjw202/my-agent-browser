@@ -325,20 +325,33 @@ export const EVAL_DEFAULT_LIMIT_MS = 10_000
 const EVAL_MAX_LIMIT_MS = 60_000
 const WAIT_FN_DEFAULT_LIMIT_MS = 30_000
 // eval 은 엔진이 --timeout 을 모르고 코드 글자로 읽는다: 앱이 그 옵션을 안전 시간으로 가져가고 엔진에는 넘기지 않는다(wait --fn 은 엔진이 알아서 읽으므로 그대로).
+// `--timeout 500` 과 `--timeout=500` 두 꼴을 같은 옵션으로 읽는다.
+function timeoutOpt(args) {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--timeout') return { at: i, len: 2, value: Number(args[i + 1]) }
+    if (typeof args[i] === 'string' && args[i].startsWith('--timeout=')) return { at: i, len: 1, value: Number(args[i].slice(10)) }
+  }
+  return null
+}
 export function engineArgsOf(args) {
   if (args[0] !== 'eval') return args
-  const i = args.indexOf('--timeout')
-  return i >= 0 && Number.isFinite(Number(args[i + 1])) ? [...args.slice(0, i), ...args.slice(i + 2)] : args
+  const o = timeoutOpt(args)
+  return o && Number.isFinite(o.value) ? [...args.slice(0, o.at), ...args.slice(o.at + o.len)] : args
 }
 export function evalLimitMs(args) {
   const isEval = args[0] === 'eval'
   const isWaitFn = args[0] === 'wait' && args.some((a) => a === '--fn' || String(a).startsWith('--fn='))
   if (!isEval && !isWaitFn) return null
-  const i = args.indexOf('--timeout')
-  const asked = i >= 0 ? Number(args[i + 1]) : NaN
+  const o = timeoutOpt(args)
+  const asked = o ? o.value : NaN
   const ok = Number.isFinite(asked) && asked > 0
   if (isEval) return ok ? Math.min(asked, EVAL_MAX_LIMIT_MS) : EVAL_DEFAULT_LIMIT_MS
   return ok ? Math.min(asked + 1_500, EVAL_MAX_LIMIT_MS) : WAIT_FN_DEFAULT_LIMIT_MS
+}
+// 쪽 코드 명령의 엔진 시간 상한: 앱 한도보다 늘 5초 길게(앱이 먼저 끊는다). 아니면 엔진 기본 상한을 따른다.
+export const engineCapMs = (args) => {
+  const l = evalLimitMs(args)
+  return l === null ? undefined : l + 5_000
 }
 export const NAV_DEFAULT_LIMIT_MS = 30_000
 const NAV_START_MS = 150 // 누른 뒤 이동이 시작되기를 기다리는 시간
@@ -573,7 +586,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     const expired = new Promise((r) => (timer = setTimeout(() => r('expired'), limit)))
     const first = await Promise.race([job.then(() => 'done', () => 'done'), expired])
     clearTimeout(timer)
-    if (first === 'done') return job
+    // 엔진이 먼저 시간 초과로 끝났어도(상한이 한도보다 짧은 길) 쪽 코드는 아직 돌 수 있다: 같은 끊기 길로 보낸다.
+    if (first === 'done' && !(await job.catch(() => null))?.timedOut) return job
     const ended = await tabs.terminateScript?.(id)
     const settled = await Promise.race([job.then(() => true, () => true), sleep(NAV_SETTLE_MS).then(() => false)])
     if (!settled) await engine.killDaemon?.(id)
@@ -1167,7 +1181,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           navJobs.set(id, mine)
         }
         try {
-          r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => engine.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd }))))
+          r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => engine.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args) }))))
         } finally {
           if (mine && navJobs.get(id) === mine) navJobs.delete(id)
         }
