@@ -24,3 +24,11 @@
 {"t":"2026-12-08T01:34:09.553Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-1"}
 {"t":"2026-12-08T01:34:09.554Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"feature-check","step":"M0-1"}
 {"t":"2026-12-08T01:34:09.554Z","event":"step_done","stage":"milestone","milestone":"M0","step":"M0-1","role":"기능","note":"node --test 5개 통과, 실제 앱 탭 둘 제목 다름·숨은 탭 사진 확인, 확인 must 0 nice 4","commit":"8fab4b6"}
+{"t":"2026-12-08T01:36:14.793Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-start","step":"M0-3"}
+{"t":"2026-12-08T01:36:14.793Z","event":"step_start","stage":"milestone","milestone":"M0","step":"M0-3","role":"기능","alongside":["M0-2"]}
+{"t":"2026-12-08T01:36:14.794Z","event":"gate_warning","stage":"milestone","milestone":"M0","target":"step-start","step":"M0-3","warnings":["docs/plan/M0.md M0-2: 뒤 step M0-3 이 시작됐는데 이 step 의 \"상태\" 칸이 ✅ 가 아닙니다"]}
+{"t":"2026-12-08T01:40:03.872Z","event":"worker_start","stage":"milestone","milestone":"M0","step":"M0-2-fix","role":"fix","via":"leader","note":"주인 지시(만들기는 리더가 직접)로 리더가 고침, 작업자 창 없음"}
+{"t":"2026-12-08T01:40:03.904Z","event":"worker_closed","stage":"milestone","milestone":"M0","step":"M0-2-fix","via":"leader","note":"리더 직접 고침 끝, 재현 시험 tests/stray-daemon.test.mjs 통과, 커밋 위 줄"}
+{"t":"2026-12-08T01:40:09.021Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-2"}
+{"t":"2026-12-08T01:40:09.022Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"feature-check","step":"M0-2"}
+{"t":"2026-12-08T01:40:09.023Z","event":"step_done","stage":"milestone","milestone":"M0","step":"M0-2","role":"기능","note":"node --test 13개 통과, 앱에서 get title·탭 닫은 뒤 데몬 0·죽은 뒤 재시작 정리 확인, 확인 must 1 고침(28abd67) nice 3 반영","commit":"4ca4997"}

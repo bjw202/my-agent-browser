@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M0",
-  "step": "M0-2",
+  "step": "M0-3",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -23,11 +23,11 @@
     }
   },
   "closed": [],
-  "updated": "2026-12-08T01:34:09.554Z",
+  "updated": "2026-12-08T01:40:09.022Z",
   "busy": {
     "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
-    "at": "2026-12-08T01:34:09.492Z",
-    "cmd": "step-done M0-1"
+    "at": "2026-12-08T01:40:03.871Z",
+    "cmd": "log worker_start {\"step\":\"M0-2-fix\",\"role\":\"fix\",\"via\":\"leader\",\"note\":\"주인 지시(만들기는 리더가 직접)로 리더가 고침, 작업자 창 없음\"}"
   },
-  "leader_session": "524bf083-b7aa-4566-b5d7-95b82861da80"
+  "leader_session": "9dfb0b7a-79d4-4262-a3a0-421d624366f6"
 }
