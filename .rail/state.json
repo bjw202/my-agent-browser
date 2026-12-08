@@ -1,8 +1,8 @@
 {
   "project": "timingila",
-  "stage": "decide",
+  "stage": "milestone",
   "milestone": "M0",
-  "step": null,
+  "step": "M0-1",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -10,13 +10,23 @@
   },
   "gates": {
     "scene_checked": {},
-    "rehearsed": {}
+    "rehearsed": {},
+    "plan_marks": {
+      "M0": [
+        "D-01",
+        "D-02",
+        "D-03",
+        "D-04",
+        "T-01",
+        "T-02"
+      ]
+    }
   },
   "closed": [],
-  "updated": "2026-12-08T01:23:29.492Z",
+  "updated": "2026-12-08T01:27:36.432Z",
   "busy": {
     "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
-    "at": "2026-12-08T01:23:12.524Z",
-    "cmd": "status"
+    "at": "2026-12-08T01:27:36.396Z",
+    "cmd": "answer 시작 (조정자가 전한 주인 답, 2026-12-08: 목록 그대로. 잘라 온 Orca 파일에 원래 경로와 기준판 v1.4.291, MIT 고지와 agent-browser Apache-2.0 NOTICE 를 넣고, HOW-TO-BUILD 에 9,200줄 중 1,357줄만으로 되는 까닭을 쉬운 말로)"
   }
 }

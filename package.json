@@ -1,0 +1,22 @@
+{
+  "name": "my-agent-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "에이전트가 명령줄 mab 로 조종하는 맥용 작은 브라우저",
+  "type": "module",
+  "main": "src/main/main.mjs",
+  "bin": {
+    "mab": "bin/mab.mjs"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@agent-browser/cli-darwin-arm64": "0.43.0",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "electron": "45.3.2"
+  }
+}

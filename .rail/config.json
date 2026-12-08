@@ -3,9 +3,27 @@
   "commitPolicy": "auto-local",
   "appStart": "",
   "verify": [],
-  "codexRoles": ["final-review"],
-  "autonomy": { "mode": "off" },
-  "sizeKB": { "CLAUDE.md": 6, "살아 있는 세 줄": 2 },
-  "insurance": ["guard-tests", "stop-check", "gate:close", "stop:same_failure", "stop:human"],
-  "disabled": []
+  "codexRoles": [],
+  "autonomy": {
+    "mode": "off"
+  },
+  "sizeKB": {
+    "CLAUDE.md": 6,
+    "살아 있는 세 줄": 2
+  },
+  "insurance": [
+    "guard-tests",
+    "stop-check",
+    "gate:close",
+    "stop:same_failure",
+    "stop:human"
+  ],
+  "disabled": [],
+  "workerModels": {
+    "check": "claude-sonnet-5-5",
+    "rehearsal": "claude-sonnet-5-5",
+    "final-review": "claude-fable-5-2",
+    "stale": "claude-sonnet-5-5",
+    "default": "claude-sonnet-5-5"
+  }
 }

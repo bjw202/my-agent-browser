@@ -11,3 +11,9 @@
 {"t":"2026-12-08T01:18:35.139Z","event":"human_answer","stage":"plan","milestone":null,"q":"이 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve","text":"(조정자가 전한 주인 답, 2026-12-08) 기획서(docs/PLAN.md) 그대로 진행한다.","wait_sec":345}
 {"t":"2026-12-08T01:23:29.492Z","event":"gate_passed","stage":"plan","milestone":null,"target":"decide","via":"advance"}
 {"t":"2026-12-08T01:23:29.492Z","event":"stage_advance","stage":"decide","milestone":"M0","from":"plan","to":"decide"}
+{"t":"2026-12-08T01:26:19.585Z","event":"gate_passed","stage":"decide","milestone":"M0","target":"milestone","via":"advance"}
+{"t":"2026-12-08T01:26:19.585Z","event":"stage_advance","stage":"milestone","milestone":"M0","from":"decide","to":"milestone"}
+{"t":"2026-12-08T01:27:05.544Z","event":"human_ask","stage":"milestone","milestone":"M0","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve"}
+{"t":"2026-12-08T01:27:36.398Z","event":"human_answer","stage":"milestone","milestone":"M0","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve","text":"시작 (조정자가 전한 주인 답, 2026-12-08: 목록 그대로. 잘라 온 Orca 파일에 원래 경로와 기준판 v1.4.291, MIT 고지와 agent-browser Apache-2.0 NOTICE 를 넣고, HOW-TO-BUILD 에 9,200줄 중 1,357줄만으로 되는 까닭을 쉬운 말로)","wait_sec":31,"steps":["M0-1","M0-2","M0-3","M0-4"]}
+{"t":"2026-12-08T01:27:36.432Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-start","step":"M0-1"}
+{"t":"2026-12-08T01:27:36.432Z","event":"step_start","stage":"milestone","milestone":"M0","step":"M0-1","role":"기능"}

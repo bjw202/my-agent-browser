@@ -4,3 +4,4 @@
 # 시제품 결과와 가정 시험의 버리는 코드는 git 에 넣지 않는다. 틀(.rail/proto/template.md, .rail/trial/template.md)만 넣는다.
 .rail/proto/*/
 .rail/trial/*/
+node_modules/
