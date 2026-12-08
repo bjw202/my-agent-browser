@@ -115,6 +115,25 @@ export class Engine {
     return exec(inv.file, inv.args, { env: inv.env, timeout: 10_000 })
   }
 
+  // 멈춘 이동 뒤(M8-1): 엔진이 끝나지 않을 "적재 끝" 신호를 기다리며 그 탭 데몬을 붙들고 있으면 `close` 도 줄을 선다(10초). 그 탭 데몬 프로세스만 끝낸다.
+  // 이 앱 소켓 폴더의 <세션>.pid 만 읽고, 그 프로세스가 agent-browser 일 때만 끝낸다. 남은 소켓·표지 파일도 치운다(다음 명령이 데몬을 새로 띄운다).
+  async killDaemon(tabId) {
+    const session = this.sessionOf(tabId)
+    let killed = false
+    try {
+      const pid = Number(fs.readFileSync(path.join(this.socketDir, `${session}.pid`), 'utf8').trim())
+      if (Number.isInteger(pid) && pid > 1) {
+        const cmd = await new Promise((res) => execFile('ps', ['-p', String(pid), '-o', 'command='], { timeout: 3000 }, (_e, out) => res(String(out ?? ''))))
+        if (/agent-browser/.test(cmd)) {
+          process.kill(pid, 'SIGKILL')
+          killed = true
+        }
+      }
+    } catch {}
+    for (const ext of ['pid', 'sock', 'stream', 'target', 'version', 'config']) fs.rmSync(path.join(this.socketDir, `${session}.${ext}`), { force: true })
+    return killed
+  }
+
   // 앱 시작·끝 때: 이 앱 소켓 폴더의 데몬을 이름과 상관없이 모두 닫는다. 이 폴더는 이 앱만 쓰므로 남의 세션은 건드리지 않는다.
   async sweep() {
     const list = await exec(engineBinary(), ['session', 'list', '--json'], { env: this.env, timeout: 10_000 })

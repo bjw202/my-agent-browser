@@ -112,7 +112,30 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
   }
   // (M9) frameset·다른 출처 iframe 쪽: routeExtraPages 에 경로를 더한다.
   const routeExtraPages = (_req, _res, _path) => false
-  // (M6~) 느린 쪽: 응답을 늦추는 경로를 routeExtraPages 에 더한다.
+  // (M8-1) 느린 쪽(로그인 없이 열림, 가짜 계정·세션과 상관없음). ms 는 늦추는 밀리초(기본 3000, 최대 60000).
+  //  /slow/head?ms=n : 머리 응답이 n 밀리초 늦게 온다(새 문서가 아직 안 섬). 제목 SLOWHEAD
+  //  /slow/body?ms=n : 머리·앞 조각은 곧 오고 나머지 본문이 n 밀리초 동안 천천히 온다(새 문서가 이미 섬). 제목 SLOWBODY, 단추 #b
+  //  /slow/fast      : 빠른 앞 쪽(제목 FAST, 단추 #b)
+  const routeSlowPages = (url, res, path) => {
+    if (!path.startsWith('/slow/')) return false
+    const ms = Math.min(60_000, Math.max(0, Number(url.searchParams.get('ms') ?? 3000) || 0))
+    const html = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
+    res.on('error', () => {})
+    if (path === '/slow/fast') { res.writeHead(200, html); res.end(page('FAST', '<h1>앞 쪽</h1><button id="b" onclick="document.title=\'FAST-clicked\'">누르기</button>')); return true }
+    if (path === '/slow/head') {
+      const t = setTimeout(() => { res.writeHead(200, html); res.end(page('SLOWHEAD', '<h1>머리 늦은 쪽</h1>')) }, ms)
+      res.on('close', () => clearTimeout(t))
+      return true
+    }
+    if (path === '/slow/body') {
+      res.writeHead(200, html)
+      res.write('<!doctype html><html><head><meta charset="utf-8"><title>SLOWBODY</title></head><body><h1>본문 늦은 쪽</h1><button id="b" onclick="document.title=\'SLOWBODY-clicked\'">누르기</button><!-- ' + 'x'.repeat(2048) + ' -->')
+      const t = setTimeout(() => res.end('<p>끝</p></body></html>'), ms)
+      res.on('close', () => clearTimeout(t))
+      return true
+    }
+    return false
+  }
 
   const appServer = http.createServer((req, res) => {
     const url = new URL(req.url, appOrigin)
@@ -128,6 +151,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
       // 만료 없는 쿠키: Expires·Max-Age 를 일부러 쓰지 않는다
       return redirect(res, next, { 'set-cookie': `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax` })
     }
+    if (routeSlowPages(url, res, path)) return
     if (path === '/basic' || path === '/basic/') {
       const m = /^Basic (.+)$/.exec(req.headers.authorization ?? '')
       const [u, ...pw] = m ? Buffer.from(m[1], 'base64').toString('utf8').split(':') : []

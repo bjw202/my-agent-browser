@@ -348,7 +348,54 @@ export const TASKS = {
     } finally {
       await sim.close()
     }
+  },
+  // S10 느린 쪽으로의 이동(M8-1, D-14 A): 한도 1초로 열면 1.5초 안에 실패 답(nav_timeout), 답 한 줄에 committed·stopped·지금 주소, 곧바로 get title 이 1초 안에 성공.
+  // T19s 는 흉내 사이트(127.0.0.1) 두 꼴(머리 늦음·본문 늦음), T19 는 기획서 그대로 httpbin /delay/3(머리 늦음)만. 판정은 같다.
+  async T19s(d) {
+    const sim = await startSim()
+    try {
+      const notes = []
+      const pages = []
+      for (const form of [
+        { name: '머리 늦음', slow: `${sim.app}/slow/head?ms=3000`, committed: false },
+        { name: '본문 늦음', slow: `${sim.app}/slow/body?ms=3000`, committed: true },
+      ]) notes.push(await slowScene(d, { fast: `${sim.app}/slow/fast`, ...form }, pages))
+      return { pages, note: notes.join(' / ') }
+    } finally {
+      await sim.close()
+    }
+  },
+  async T19(d) {
+    const pages = []
+    const note = await slowScene(d, { name: 'httpbin /delay/3', fast: `${FORM}`, slow: 'https://httpbin.org/delay/3', committed: false }, pages)
+    return { pages, note }
   }
+}
+
+// S10 한 장면: 앞 쪽을 연 탭에서 느린 쪽으로 `open --timeout 1000`. 판정은 답 한 줄(mab 가 실패로 돌려준 첫 줄)과 시간으로 한다.
+async function slowScene(d, { name, fast, slow, committed }, pages) {
+  const p = await d.newPage(fast)
+  pages.push(p)
+  const before = (await d.run(p, ['get', 'title'])).title
+  const t0 = performance.now()
+  let line = null
+  try {
+    await d.run(p, ['open', slow, '--timeout', '1000'])
+  } catch (e) {
+    line = e.message
+  }
+  const answerMs = Math.round(performance.now() - t0)
+  must(line !== null, `${name}: open 이 실패 답이 아님`)
+  must(answerMs <= 1500, `${name}: 답이 ${answerMs}ms 뒤에 옴(1500ms 안이어야 함)`)
+  must(line.includes(`committed:${committed}`) && line.includes('stopped:true'), `${name}: 답에 committed:${committed} stopped:true 가 없음: ${line.slice(0, 200)}`)
+  const nowUrl = committed ? slow : fast
+  must(line.includes(nowUrl), `${name}: 답에 지금 주소 ${nowUrl} 가 없음`)
+  const t1 = performance.now()
+  const g = await d.run(p, ['get', 'title'])
+  const getMs = Math.round(performance.now() - t1)
+  must(getMs <= 1000, `${name}: get title 이 ${getMs}ms 걸림`)
+  must(committed ? g.title === 'SLOWBODY' : g.title === before, `${name}: 제목 ${JSON.stringify(g.title)}(앞 ${JSON.stringify(before)})`)
+  return `${name} 답 ${answerMs}ms get ${getMs}ms committed:${committed}`
 }
 
 // 과제를 runs 번 돌린다. 각 과제 시간은 newPage 포함 명령 시간 합(과제 끝 탭 닫기는 뺌).

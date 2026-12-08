@@ -315,6 +315,20 @@ const VALUE_ATTR_SELECTOR = /\[\s*value\s*(?:[~|^$*]?=|\])/i
 const SCROLL_RETRY = new Set(['click', 'dblclick', 'hover', 'check', 'uncheck', 'fill', 'type', 'focus', 'select'])
 const NAVIGATIONS = new Set(['open', 'back', 'forward', 'reload', 'pushstate'])
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+// 멈춘 이동 살리기(M8-1, D-14 A): 이동 명령이 한도를 넘기면 앱이 그 탭 이동을 멈추고 실패 답(nav_timeout)에 committed·stopped·지금 주소를 싣는다.
+// 기본 한도 30초: 사내 느린 화면(보통 10~20초)은 기다려 주고, 60초 넘게 멈춘 명령이 없게 한다(엔진의 명령 상한과 같은 값). 더 필요하면 --timeout <ms>.
+export const NAV_DEFAULT_LIMIT_MS = 30_000
+const NAV_SETTLE_MS = 100 // 멈춘 뒤 엔진 명령이 스스로 끝나기를 기다리는 시간
+// 이동을 일으킬 수 있는 동작 중 --timeout 을 준 것도 같은 한도를 건다(적재 중일 때만 끊는다)
+const NAV_MAYBE = new Set(['click', 'dblclick', 'press', 'key', 'select', 'check', 'uncheck'])
+export function navLimitMs(args) {
+  const i = args.indexOf('--timeout')
+  const asked = i >= 0 ? Number(args[i + 1]) : NaN
+  const given = Number.isFinite(asked) && asked > 0
+  if (NAVIGATIONS.has(args[0])) return given ? asked : NAV_DEFAULT_LIMIT_MS
+  if (NAV_MAYBE.has(args[0]) && given) return asked
+  return null
+}
 
 // 주소 무늬: ** 는 아무 글자, * 는 / 를 뺀 글자. 무늬가 없으면 주소 전체가 같아야 한다.
 export function urlMatcher(pattern) {
@@ -446,10 +460,10 @@ export const humanTurnMessage = (id, reason) =>
 // 앱 없이 도는 가짜 탭(잠긴 시험)은 탐침 함수가 없으면 로그인 안 한 탭이다.
 export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false }) {
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
-  const receiptOf = async (id, args, urlBefore) => {
+  const receiptOf = async (id, args, urlBefore, noSettle = false) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
     if (args[0] === 'dialog' && args[1] === 'status') return null // 읽기: 답에 이미 대화 상자가 있다(M2-2 확인 nice)
-    if (args[0] !== 'dialog') await sleep(settleMs) // 누른 직후 열리는 새 창 신호를 기다린다
+    if (args[0] !== 'dialog' && !noSettle) await sleep(settleMs) // 누른 직후 열리는 새 창 신호를 기다린다
     const { popups = [], downloads = [] } = tabs.takeReceipt(id)
     const r = {}
     if (popups.length) r.popups = popups
@@ -476,6 +490,48 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       return { success: false, error: '기본 인증을 기다리는 중 — 사람 차례입니다. 사람이 앱 창에서 넣을 때까지 이 탭은 열리지 않습니다. mab --tab ' + id + ' wait-human 으로 기다리세요' }
     })()
     return (await Promise.race([job, seen])) ?? job
+  }
+
+  // 이동을 멈추고(webContents.stop) 답에 실을 것을 모은다. committed: 이 명령 뒤 새 문서가 확정됐나(없으면 주소가 달라졌나로).
+  const navStarts = new Map()
+  const navCut = (id, limitMs) => {
+    const start = navStarts.get(id) ?? { commits: 0, url: undefined }
+    const stopped = !!tabs.stopLoading?.(id)
+    const url = tabs.urlOf?.(id) ?? ''
+    const committed = typeof tabs.commitCountOf === 'function' ? tabs.commitCountOf(id) > start.commits : start.url !== undefined && url !== start.url
+    const sec = limitMs % 1000 === 0 ? `${limitMs / 1000}` : `${(limitMs / 1000).toFixed(1)}`
+    const where = committed ? '새 쪽이 이미 열렸으나 다 오지 않아 받은 만큼만 남았습니다' : '새 쪽이 열리기 전이라 앞 쪽 그대로입니다'
+    return { committed, stopped, url, message: `${sec}초 안에 이동이 끝나지 않아 멈췄습니다(committed:${committed} stopped:${stopped}) — ${where}. 지금 탭 ${id}: ${url} — 이어서 쓰거나 mab --tab ${id} snapshot -i 로 보세요` }
+  }
+  // 이동 명령에 한도를 건다: 한도(요청이 앱에 닿은 때부터)를 넘기고도 탭이 적재 중이면 이동을 멈추고 기다리지 않고 돌아온다. 남은 엔진 명령은 뒤에서 끝나게 둔다(답은 버림).
+  const runWithNavLimit = async (id, endpoint, args, t0, run) => {
+    const limit = navLimitMs(args)
+    if (limit === null || typeof tabs.stopLoading !== 'function') return run()
+    const job = run()
+    job.catch(() => {})
+    let done = false
+    job.finally(() => (done = true)).catch(() => {})
+    const deadline = t0 + limit
+    for (;;) {
+      const left = deadline - Date.now()
+      if (left <= 0) {
+        if (done) break
+        if (tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) break // 대화 상자·기본 인증은 runUntilDialog 가 돌려보낸다
+        if (tabs.isLoading?.(id) ?? NAVIGATIONS.has(args[0])) {
+          const nav = navCut(id, limit)
+          // 멈춘 뒤에도 엔진이 "적재 끝" 신호를 기다리며 그 탭 데몬을 붙들고 있으면(본문이 오다 멈춘 꼴) 다음 명령이 줄을 선다.
+          // 잠깐 기다려 풀리지 않으면 그 탭 데몬만 끝낸다(탭·다리는 그대로, 다음 명령이 데몬을 새로 띄운다).
+          const settled = await Promise.race([job.then(() => true, () => true), sleep(NAV_SETTLE_MS).then(() => false)])
+          if (!settled) await engine.killDaemon?.(id)
+          return { success: false, data: null, error: '', nav }
+        }
+        // 적재 중이 아니면 끊지 않고 엔진 답을 기다린다
+        break
+      }
+      const hit = await Promise.race([job.then(() => true, () => true), sleep(Math.min(left, 50)).then(() => false)])
+      if (hit) break
+    }
+    return job
   }
 
   const tabOrError = (id) => {
@@ -719,6 +775,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       return { ok: true, data: { closed: req.tab } }
     }
     if (op === 'run') {
+      const t0 = Date.now() // 이동 한도는 요청이 앱에 닿은 때부터 잰다
       if (!Array.isArray(req.args) || req.args.length === 0 || req.args.some((a) => typeof a !== 'string'))
         return { ok: false, code: 'usage', error: '명령이 비었습니다 (예: mab --tab t1 get title)' }
       // 시험 도우미 표지는 시험 모드 앱만 받는다. 아니면 무엇이든 한 줄로 거절한다(M4-4 리뷰 must 4).
@@ -793,6 +850,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         return { ok: false, code: 'human_turn', error: `${note}입니다. 이 탭은 기본 인증 입력을 기다리는 동안 쪽이 열리지 않아 ${view[0]} 는 할 수 없습니다. get url·title·text·count, snapshot, screenshot 만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
       }
       const urlBefore = tabs.urlOf?.(id)
+      navStarts.set(id, { commits: tabs.commitCountOf?.(id) ?? 0, url: urlBefore })
       const watch = LOGIN_WATCH.has(args[0]) && !(args[0] === 'dialog' && args[1] === 'status') && typeof tabs.loginBegin === 'function' && typeof tabs.loginCheck === 'function'
       const loginBegin = watch ? await tabs.loginBegin(id) : null
       // 답이 나간 뒤 같은 문서에 로그인 칸이 새로 생긴 것(늦은 풀림): 이 동작은 엔진에 보내지 않고 사람 차례로 거절한다(M6-7)
@@ -901,7 +959,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         const d = tabs.dialogOf?.(id)
         r = match(url) ? { success: true, data: { url } } : d ? { success: false, error: dialogMessage(id, d) } : { success: false, error: `${timeout / 1000}초 동안 주소가 ${args[2]} 이 되지 않았습니다. 지금 탭 ${id}: ${url}` }
       } else {
-        r = await runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd }))
+        r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd })))
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
           await runUntilDialog(id, () => engine.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd }))
@@ -918,11 +976,16 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         }
       }
       if (!r.success && r.timedOut) {
-        // 멈춘 이동 끊기: 지금 어느 문서인지와 다음에 할 일을 알려 준다.
-        const stopped = tabs.stopLoading?.(id)
+        // 엔진이 스스로 시간 초과로 끊긴 경우도 같은 꼴로: 멈추고 지금 어느 문서인지와 다음에 할 일을 알려 준다.
         const d = tabs.dialogOf?.(id)
-        r.error = d ? dialogMessage(id, d) : `${r.timedOut / 1000}초 안에 끝나지 않았습니다${stopped ? '(멈춘 이동을 끊음)' : ''}. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''} — 다시 하기 전에 mab --tab ${id} get url 이나 snapshot -i 로 보세요`
+        if (d) r.error = dialogMessage(id, d)
+        else {
+          // 옛 문구는 그대로 두고(잠긴 시험) committed·stopped 만 덧붙인다
+          r.nav = navCut(id, r.timedOut)
+          r.error = `${r.timedOut / 1000}초 안에 끝나지 않았습니다${r.nav.stopped ? '(멈춘 이동을 끊음)' : ''}. 지금 탭 ${id}: ${r.nav.url} (committed:${r.nav.committed} stopped:${r.nav.stopped}) — 다시 하기 전에 mab --tab ${id} get url 이나 snapshot -i 로 보세요`
+        }
       }
+      if (r.nav && !r.error) r.error = r.nav.message
       // 쿠키·저장소 읽기는 이름·키만 남긴다. 쓰기(set)·지우기는 지금 규칙 그대로(전체 지우기는 위에서 거절).
       if (r.success && view[0] === 'cookies' && view[1] !== 'set' && view[1] !== 'clear') r.data = maskCookieAnswer(r.data)
       if (r.success && view[0] === 'storage' && (view[1] === 'local' || view[1] === 'session') && view[2] !== 'set' && view[2] !== 'clear') {
@@ -931,13 +994,17 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         r.data = maskStorageAnswer(r.data, { list: !keyed })
       }
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
-      const [receipt0, loggedOut] = await Promise.all([receiptOf(id, args, urlBefore), loginBegin ? tabs.loginCheck(id, loginBegin) : null])
+      const [receipt0, loggedOut] = await Promise.all([receiptOf(id, args, urlBefore, !!r.nav), loginBegin ? tabs.loginCheck(id, loginBegin) : null])
       const receipt = loggedOut ? { ...(receipt0 ?? {}), loggedOut } : receipt0
       // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
       const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? []), ...(tabs.lastSecretsOf?.(id) ?? [])] : []
       // 출력 관문: 명령이 끝난 지금의 쿠키·저장소 값(이 명령이 새로 받은 것 포함)을 새로 읽어 가린다
       const out = (v) => gate(v, { id, endpoint, secrets, fresh: true })
-      if (!r.success) return { ok: false, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+      if (!r.success) {
+        // 멈춘 이동 답: 지금 주소도 다른 출력과 같은 관문을 거친다(표·토큰 가림)
+        const nav = r.nav ? { code: 'nav_timeout', committed: r.nav.committed, stopped: r.nav.stopped, url: await out(r.nav.url) } : {}
+        return { ok: false, ...nav, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+      }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
       if (receipt) data.receipt = receipt
       return { ok: true, data: await out(data), tab: id }

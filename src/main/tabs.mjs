@@ -166,6 +166,9 @@ export class TabManager extends EventEmitter {
     // 문서 세대(M7-13 must 5): 이동·프레임 교체·적재가 있으면 올라간다. 판정과 실행이 같은 세대인지 commands 가 견준다.
     tab.docGen = 0
     for (const ev of ['did-start-navigation', 'did-frame-navigate', 'did-navigate', 'did-navigate-in-page', 'did-frame-finish-load', 'render-process-gone']) wc.on(ev, () => tab.docGen++)
+    // 새 문서 확정 수(M8-1): 주 프레임 이동이 확정(커밋)되면 올라간다. 멈춘 이동 답의 committed 가 이것으로 정해진다.
+    tab.commitCount = 0
+    wc.on('did-navigate', () => tab.commitCount++)
     for (const ev of ['did-frame-navigate', 'did-navigate', 'did-navigate-in-page', 'did-frame-finish-load']) wc.on(ev, () => this.#siteCheck(tab))
     for (const ev of ['did-frame-finish-load', 'did-navigate', 'did-navigate-in-page']) {
       wc.on(ev, () => {
@@ -594,6 +597,9 @@ export class TabManager extends EventEmitter {
     this.log?.(`로그인한 탭: ${id} (까닭 ${tab.strict})`) // 까닭 낱말만(주소·값 없음)
     this.#changed()
     return true
+  }
+  commitCountOf(id) {
+    return this.#tabs.get(id)?.commitCount ?? 0
   }
   docGenOf(id) {
     return this.#tabs.get(id)?.docGen ?? 0
