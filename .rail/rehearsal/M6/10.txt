@@ -1,0 +1,5 @@
+단계 3: tab create APP/ → 영수증 loggedOut=newPasswordField, tab list 에 humanTurn. 로그인·다 했음 뒤 list/item/1 읽기 → "시험용 내용 1" 맞음
+단계 4~5: expire → open item/2 영수증 loggedOut, click body rc=1 "사람 차례입니다 … wait-human", get title 은 됨(rc=0) 맞음
+단계 6: wait-human 은 다 했음 뒤 돌아옴, 답 waited=true before=.../item/1 now=.../item/2 맞음(풀리기 전 주소가 튕기기 직전 item/1 이라 안내의 "풀리기 전 주소"와 같음)
+단계 7: open item/2 → "시험용 내용 2" 맞음
+안내 글과 다른 곳: (a) 안내는 탭 번호를 t2 로 적지만 이번엔 t5(번호는 매번 다름, 문제 아님). (b) 안내 "기본 인증... 읽기 명령은 '기본 인증을 기다리는 중 — 사람 차례'로 곧바로 답한다"는 snapshot 만 그렇고 get title·get count 는 rc=1 "사람 차례입니다(로그인 필요)… 읽기(snapshot, get, screenshot)만 됩니다" 로 거절됨(항목 8). 거절 문구가 get 도 된다고 말해 모순. (c) 안내는 `mab` 를 쓰지만 레포 밖 PATH 에 mab 가 있는지는 확인 안 함(이번엔 node bin/mab.mjs). 키 입력·클릭은 앱 창에 보내지 않고 도우미로 대신함

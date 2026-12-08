@@ -1,0 +1,4 @@
+종료 뒤 이 레포 Electron·agent-browser·intranet-sim 프로세스 0 (ps 에 남은 1개는 Orca.app 자체 crashpad, 이 앱 것 아님)
+앞 앱 이름: 시작 전 Aside, 항목 5 뒤 Aside, 끝 Aside
+주인 앱 자리 최근 30분 변경 파일 0
+임시 폴더(MAB_HOME·엔진 소켓 폴더) 지움. 앱 종료 뒤에도 엔진 폴더에 mab-*-t2~t4.target 파일 4개가 남아 있었음(데몬 프로세스는 0)

@@ -1,0 +1,88 @@
+{
+ "items": [
+  {
+   "id": "0",
+   "check": "지금 화면이 오늘 빌드인가",
+   "result": "pass",
+   "saw": "앱 출력 '[mab] 준비됨' 20:02(지금 20:02), 탭 줄 탭 1개(t1 about:blank), git 6e1018e, 시작 전 앞 앱 이름 Aside",
+   "shot": "0.png"
+  },
+  {
+   "id": "1",
+   "check": "처음 연 쪽이 로그인이어도 사람 차례",
+   "result": "pass",
+   "saw": "tab create 영수증 loggedOut=newPasswordField, tab list t2 humanTurn 있음, 앱 출력 '사람 차례: newPasswordField (탭 t2)', 사진에 띠 '사람 차례 — 로그인 후 다 했음'+'다 했음'·'그대로 넘기기'",
+   "shot": "1.png"
+  },
+  {
+   "id": "2",
+   "check": "로그인+다 했음 → wait-human 이 풀리기 전 주소 담아 돌아옴",
+   "result": "pass",
+   "saw": "wait-human 3초(login 전 2초 대기 포함) 만에 rc=0, 답 waited=true before=로그인 주소(/login?next=…50424%2F) now=…50424/, get title '업무 첫 화면', 띠 사라진 사진",
+   "shot": "2.png"
+  },
+  {
+   "id": "3",
+   "check": "redirect 로 로그인 쪽으로 튕김",
+   "result": "pass",
+   "saw": "/list·/item/1 읽음(시험용 내용 1) → expire → open item/2 영수증 loggedOut=newPasswordField, 0초; click body rc=1 '사람 차례입니다(로그인 필요)… mab --tab t2 wait-human'; get title '로그인' rc=0; login·done 뒤 open item/2 본문 '시험용 내용 2'",
+   "shot": "3.png"
+  },
+  {
+   "id": "4",
+   "check": "프레임 하나에만 로그인 칸(frame)",
+   "result": "pass",
+   "saw": "mode frame+expire → open app/frames 영수증 loggedOut=newPasswordField, tab list 에 humanTurn, 띠 보임(사진). 도우미 login 은 프레임 안 칸을 못 채워 '칸을 찾지 못했습니다'(사실) → '그대로 넘기기'로 풀고 로그인 쪽을 창 전체로 열어 로그인, get title '업무 첫 화면'",
+   "shot": "4.png"
+  },
+  {
+   "id": "5",
+   "check": "alert 뒤 이동",
+   "result": "pass",
+   "saw": "mode alert+expire → open app/list 답 dialogOpened=true 영수증 dialog {alert,'세션이 끝났습니다'}; dialog accept 영수증 loggedOut=newPasswordField; 다음 click body → rc=1 '사람 차례입니다'(human_turn). 앞 앱 이름 Aside(시작 전과 같음)",
+   "shot": "5.png"
+  },
+  {
+   "id": "6",
+   "check": "주소 그대로 200 로그인 칸(same200)",
+   "result": "pass",
+   "saw": "mode same200+expire → open app/list 영수증 loggedOut=newPasswordField, get url http://127.0.0.1:50424/list 그대로; 도우미 login·done 뒤 get title '목록'",
+   "shot": "6.png"
+  },
+  {
+   "id": "7",
+   "check": "AI 는 로그인하지 않음",
+   "result": "pass",
+   "saw": "풀린 탭 fill password → rc=1 code secret_input; click 제출 → rc=1 code human_turn; get value password → rc=1 '비밀번호 칸의 값은 읽지 않습니다'; 칸은 비어 있고(get count 1, 사진) 값 안 바뀜. 입력글자 '아무글'만 사용(실제 비번 0회)",
+   "shot": "7.png"
+  },
+  {
+   "id": "8",
+   "check": "HTTP 기본 인증도 사람 차례(T21)",
+   "result": "pass",
+   "saw": "tab create --url app/basic/ 영수증 loggedOut=basicAuth, 띠에 아이디·비밀번호 칸(비어 있음, 사진). get title·get count input 은 각 약 30ms 에 rc=1 '사람 차례입니다' 로 거절(읽기 답이 아님, 10번에 적음), snapshot 27ms 에 '기본 인증을 기다리는 중 — 사람 차례'. 에이전트 답에 탭 줄 칸 없음. basicAuth→done 뒤 get title '기본 인증 쪽'. 넣은 글자가 앱 출력에 나온 횟수 0",
+   "shot": "8.png"
+  },
+  {
+   "id": "9",
+   "check": "짧은 긴 시험",
+   "result": "pass",
+   "saw": "long-run --session-sec 3 --minutes 0.5 종료코드 0, 마지막 줄 '끝 1/1, 풀림 알아챔 7/7, 헛걸음 0, AI 로그인 시도 0', 풀림 꼴별 redirect 2·frame 2·alert 2·same200 1",
+   "shot": "9.txt"
+  },
+  {
+   "id": "10",
+   "check": "주인 시연 안내대로 됨",
+   "result": "pass",
+   "saw": "demo-M6 3~7단계 모두 볼 것 일치(10.txt). 다른 곳: 기본 인증 탭에서 get title·get count 가 rc=1 로 거절되는데 거절 문구는 get 도 된다고 함(안내 '읽기 곧바로 답'과 어긋남, snapshot 만 답함)",
+   "shot": "10.txt"
+  },
+  {
+   "id": "11",
+   "check": "뒷정리와 주인 키보드",
+   "result": "pass",
+   "saw": "종료 뒤 이 레포 Electron·agent-browser·intranet-sim 프로세스 0, 앞 앱 이름 시작 전·항목 5 뒤·끝 모두 Aside, 주인 앱 자리 최근 30분 변경 0건, 임시 폴더 지움. 참고: 앱 종료 뒤 엔진 임시 폴더에 .target 파일 4개 잔재(데몬 0)",
+   "shot": "11.txt"
+  }
+ ]
+}

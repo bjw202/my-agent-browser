@@ -459,3 +459,6 @@
 {"t":"2026-12-08T11:01:30.826Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"check","via":"advance"}
 {"t":"2026-12-08T11:01:30.828Z","event":"stage_advance","stage":"check","milestone":"M6","from":"milestone","to":"check","living":"1149735568de"}
 {"t":"2026-12-08T11:02:23.952Z","event":"worker_start","stage":"check","milestone":"M6","step":"M6-rehearsal","agent":"claude","role":"rehearsal","terminal":"structworker_3ea75d45-b71c-47b8-a5b2-54119d8bb430","dispatch":"ctx_7199bbaced0a","name":"M6-rehearsal M6 장면 리허설","spec":".orchestration/M6-rehearsal-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T11:02:56.590Z","event":"hook_passed","stage":"check","milestone":"M6","hook":"stop-check","reason":"worker-busy","workers":["M6-rehearsal"]}
+{"t":"2026-12-08T11:06:01.455Z","event":"gate_passed","stage":"check","milestone":"M6","target":"rehearsal-record"}
+{"t":"2026-12-08T11:06:01.456Z","event":"rehearsal_recorded","stage":"check","milestone":"M6","file":".rail/rehearsal/M6/result.json","total":12,"pass":12,"failed":[]}
