@@ -751,3 +751,6 @@
 {"t":"2026-12-08T20:06:31.467Z","event":"step_done","stage":"milestone","milestone":"M8","step":"M8-3","role":"기능","note":"확인 must 1 고침(ca0d03e, 시험 하나 조정자 허락으로 둘로 나눔): 재현 통과, 새 iframe 비밀번호 칸 시험 3번 되풀이 통과, node --test 421, 재현 120, 시험 모드 앱 T19s·T20s 6/6(없는 요소 답 2.06~2.07초, 다음 명령 50ms, 늦은 요소 성공 2.24~2.28초), 앞 앱 Orca 그대로, 남은 앱·데몬 0","commit":"ca0d03e"}
 {"t":"2026-12-08T20:07:16.598Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-4"}
 {"t":"2026-12-08T20:07:16.599Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-4","role":"기능"}
+{"t":"2026-12-08T20:07:20.214Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-4","agent":"claude","role":"feature","terminal":"structworker_5abd7a92-d8c9-46e8-aea2-4cad033cb3e3","dispatch":"ctx_f8475c76020c","name":"M8-4 페이지 코드 안전 시간 (G22, 장면 S10)","spec":".orchestration/M8-4-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T20:16:26.685Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-4","result":"ok","dispatch":"ctx_f8475c76020c","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T20:16:26.685Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-4","terminal":"structworker_5abd7a92-d8c9-46e8-aea2-4cad033cb3e3","dispatch":"ctx_f8475c76020c"}
