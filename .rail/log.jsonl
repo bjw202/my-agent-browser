@@ -377,3 +377,5 @@
 {"t":"2026-12-08T08:54:13.115Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-start","step":"M6-1"}
 {"t":"2026-12-08T08:54:13.116Z","event":"step_start","stage":"milestone","milestone":"M6","step":"M6-1","role":"기능"}
 {"t":"2026-12-08T08:54:45.192Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-1","agent":"claude","role":"feature","terminal":"structworker_3db38c53-52fe-4704-8186-c1ffa1862026","dispatch":"ctx_f62e07b6ef49","name":"M6-1 사내 흉내 사이트: 풀림 꼴 넷·기본 인증 쪽·도는 중 바꾸기","spec":".orchestration/M6-1-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T08:56:08.439Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-1","result":"ok","dispatch":"ctx_f62e07b6ef49","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T08:56:08.439Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-1","terminal":"structworker_3db38c53-52fe-4704-8186-c1ffa1862026","dispatch":"ctx_f62e07b6ef49"}

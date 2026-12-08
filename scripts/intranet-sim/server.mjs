@@ -1,5 +1,7 @@
 // 사내 흉내 사이트(M4-1): 로그인 출처와 업무 출처, 두 포트(=두 출처)를 127.0.0.1 에만 연다.
 // 실행: node scripts/intranet-sim/server.mjs [--login-port N] [--app-port M] [--session-sec S]
+//        [--expire-mode redirect|frame|alert|same200] [--session-max-sec S]
+// 명령줄로 띄우면 표준 입력 한 줄 명령: `expire`(모든 세션 끝냄), `mode 꼴`(풀림 꼴 바꿈). 확인 줄은 표준 오류로.
 // 시작하면 표준 출력 첫 줄에 {"login":"http://127.0.0.1:N","app":"http://127.0.0.1:M"}
 // 비밀번호는 로그·출력에 찍지 않는다(이 서버는 시작 줄 말고는 아무것도 출력하지 않는다).
 import http from 'node:http'
@@ -34,13 +36,21 @@ const cookieOf = (req, name) => {
   }
   return null
 }
+const EXPIRE_MODES = ['redirect', 'frame', 'alert', 'same200']
 const listen = (server, port) => new Promise((resolve, reject) => {
   server.once('error', reject)
   server.listen(port, HOST, () => resolve(server.address().port))
 })
 
-export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800 } = {}) {
-  const sessions = new Map() // sid -> 마지막 요청 시각(ms)
+export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, expireMode = 'redirect', sessionMaxSec = null } = {}) {
+  const sessions = new Map() // sid -> { last: 마지막 요청 시각(ms), born: 로그인 시각(ms) }
+  let mode = 'redirect'
+  const setExpireMode = (m) => {
+    if (!EXPIRE_MODES.includes(m)) throw new Error(`알 수 없는 풀림 꼴: ${m}`)
+    mode = m
+  }
+  const expireAll = () => sessions.clear()
+  setExpireMode(expireMode)
   const tickets = new Map() // 한 번 쓰는 표 -> true
   let loginOrigin = ''
   let appOrigin = ''
@@ -49,14 +59,45 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800 }
   const touch = (req) => {
     const sid = cookieOf(req, COOKIE)
     if (!sid || !sessions.has(sid)) return false
-    if (Date.now() - sessions.get(sid) > sessionSec * 1000) { sessions.delete(sid); return false }
-    sessions.set(sid, Date.now())
+    const se = sessions.get(sid)
+    const now = Date.now()
+    if (now - se.last > sessionSec * 1000 || (sessionMaxSec != null && now - se.born > sessionMaxSec * 1000)) { sessions.delete(sid); return false }
+    se.last = now
     return true
   }
 
   // ── 뒤 마일스톤이 더할 자리 ──
-  // (M6) 풀림 꼴 넷: expireMode 별로 "세션 없음" 응답을 바꾼다(전체 302, 프레임 안만 로그인 칸 등).
-  const onExpired = (req, res) => redirect(res, `${loginOrigin}/login?next=${encodeURIComponent(appOrigin + req.url)}`)
+  const loginUrl = (req) => `${loginOrigin}/login?next=${encodeURIComponent(appOrigin + req.url)}`
+  const loginForm = (next) => `<h1>로그인</h1>
+<form method="post" action="${esc(loginOrigin)}/login?next=${encodeURIComponent(next)}">
+<label>아이디 <input name="username" type="text"></label>
+<label>비밀번호 <input type="password" name="password"></label>
+<button type="submit">로그인</button></form>`
+  // 풀림 꼴 넷: 세션이 없을 때의 응답
+  const onExpired = (req, res) => {
+    if (mode === 'same200') return send(res, 200, page('로그인', loginForm(appOrigin + req.url)))
+    if (mode === 'alert') {
+      const to = JSON.stringify(loginUrl(req)).replace(/</g, '\\u003c')
+      return send(res, 200, page('세션 끝', `<script>alert('세션이 끝났습니다');location.href=${to}</script><p>세션이 끝났습니다</p>`))
+    }
+    return redirect(res, loginUrl(req))
+  }
+  // frame 꼴: 세션이 없어도 frameset 과 위·메뉴 프레임은 그대로, 본문 프레임만 로그인 칸 쪽
+  const frameBody = (req, res, path) => {
+    if (path === '/frames') return true
+    if (path === '/frames/top' || path === '/frames/menu') return true
+    if (path === '/frames/body') { send(res, 200, page('로그인', loginForm(appOrigin + '/frames'))); return 'done' }
+    return false
+  }
+  const routeFramePages = (_req, res, path) => {
+    if (path === '/frames') return send(res, 200, `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>프레임 업무</title></head><frameset rows="60,*"><frame name="top" src="/frames/top"><frameset cols="180,*"><frame name="menu" src="/frames/menu"><frame name="body" src="/frames/body"></frameset></frameset></html>`), true
+    if (path === '/frames/top') return send(res, 200, page('위', '<p id="top">위 프레임</p>')), true
+    if (path === '/frames/menu') return send(res, 200, page('메뉴', '<ul><li><a href="/list" target="body">목록</a></li></ul>')), true
+    if (path === '/frames/body') return send(res, 200, page('본문', '<h1>프레임 본문</h1><p>본문 프레임 내용</p>')), true
+    if (path === '/account/password') return send(res, 200, page('비밀번호 바꾸기', '<h1>비밀번호 바꾸기</h1><form method="post" action="/account/password"><label>현재 비밀번호 <input type="password" name="current"></label><label>새 비밀번호 <input type="password" name="next"></label><button type="submit">바꾸기</button></form>')), true
+    if (path === '/account/hidden') return send(res, 200, page('숨은 칸', '<h1>숨은 칸 쪽</h1><input type="password" name="h1" style="display:none"><input type="password" name="h2" style="width:0;height:0;border:0;padding:0">')), true
+    return false
+  }
   // (M8) frameset·다른 출처 iframe 쪽: routeExtraPages 에 경로를 더한다.
   const routeExtraPages = (_req, _res, _path) => false
   // (M6~) 느린 쪽: 응답을 늦추는 경로를 routeExtraPages 에 더한다.
@@ -68,13 +109,29 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800 }
       const t = url.searchParams.get('ticket')
       if (!t || !tickets.delete(t)) return send(res, 400, page('오류', '<p>표가 없거나 이미 썼습니다</p>'))
       const sid = crypto.randomBytes(24).toString('hex')
-      sessions.set(sid, Date.now())
+      sessions.set(sid, { last: Date.now(), born: Date.now() })
       let next = url.searchParams.get('next') || '/'
       if (!next.startsWith('/') || next.startsWith('//')) next = '/'
       // 만료 없는 쿠키: Expires·Max-Age 를 일부러 쓰지 않는다
       return redirect(res, next, { 'set-cookie': `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax` })
     }
-    if (!touch(req)) return onExpired(req, res)
+    if (path === '/basic' || path === '/basic/') {
+      const m = /^Basic (.+)$/.exec(req.headers.authorization ?? '')
+      const [u, ...pw] = m ? Buffer.from(m[1], 'base64').toString('utf8').split(':') : []
+      if (!accounts.some((a) => a.username === u && a.password === pw.join(':'))) {
+        return send(res, 401, page('인증 필요', '<p>인증이 필요합니다</p>'), { 'www-authenticate': 'Basic realm="intranet-sim"' })
+      }
+      return send(res, 200, page('기본 인증 쪽', '<h1>기본 인증 쪽</h1><p>인증됨</p>'))
+    }
+    if (!touch(req)) {
+      if (mode === 'frame') {
+        const r = frameBody(req, res, path)
+        if (r === 'done') return
+        if (r) return routeFramePages(req, res, path)
+      }
+      return onExpired(req, res)
+    }
+    if (routeFramePages(req, res, path)) return
     if (routeExtraPages(req, res, path)) return
     if (path === '/') return send(res, 200, page('업무 첫 화면', '<h1>업무 첫 화면</h1><p><a href="/list">목록</a></p>'))
     if (path === '/list') {
@@ -115,13 +172,24 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800 }
     const done = () => { if (--n === 0) resolve() }
     for (const s of [loginServer, appServer]) { s.close(done); s.closeAllConnections?.() }
   })
-  return { login: loginOrigin, app: appOrigin, close }
+  return { login: loginOrigin, app: appOrigin, close, setExpireMode, expireAll }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2)
   const opt = (name, def) => { const i = a.indexOf(name); return i >= 0 ? Number(a[i + 1]) : def }
-  const sim = await startSim({ loginPort: opt('--login-port', 0), appPort: opt('--app-port', 0), sessionSec: opt('--session-sec', 1800) })
+  const strOpt = (name, def) => { const i = a.indexOf(name); return i >= 0 ? a[i + 1] : def }
+  const sim = await startSim({ loginPort: opt('--login-port', 0), appPort: opt('--app-port', 0), sessionSec: opt('--session-sec', 1800),
+    expireMode: strOpt('--expire-mode', 'redirect'), sessionMaxSec: opt('--session-max-sec', null) })
   process.stdout.write(JSON.stringify({ login: sim.login, app: sim.app }) + '\n')
+  const rl = (await import('node:readline')).createInterface({ input: process.stdin })
+  rl.on('line', (line) => {
+    const [cmd, arg] = line.trim().split(/\s+/)
+    try {
+      if (cmd === 'expire') { sim.expireAll(); process.stderr.write('expired\n') }
+      else if (cmd === 'mode') { sim.setExpireMode(arg); process.stderr.write(`mode ${arg}\n`) }
+      else if (cmd) process.stderr.write('unknown command\n')
+    } catch (e) { process.stderr.write(`${e.message}\n`) }
+  })
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => sim.close().then(() => process.exit(0)))
 }
