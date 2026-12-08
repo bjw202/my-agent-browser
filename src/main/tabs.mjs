@@ -294,7 +294,11 @@ export class TabManager extends EventEmitter {
     // 다리를 닫기 전에 엔진 데몬을 닫고 끝날 때까지 기다린다(mab tab close 가 돌아온 뒤 데몬이 남지 않게)
     await Promise.resolve(this.beforeClose?.(id, tab.endpoint)).catch(() => {})
     await tab.proxy?.stop().catch(() => {})
-    this.#win.contentView.removeChildView(tab.view)
+    try {
+      if (!this.#win.isDestroyed() && !tab.view.webContents?.isDestroyed?.()) this.#win.contentView.removeChildView(tab.view)
+    } catch {
+      // 창·뷰가 이미 없어졌으면 넘어간다
+    }
     const wc = tab.view.webContents
     if (wc && !wc.isDestroyed()) wc.close()
     if (this.activeId === id) this.activeId = [...this.#tabs.keys()].at(-1) ?? null

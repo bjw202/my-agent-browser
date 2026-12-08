@@ -6,10 +6,11 @@ import path from 'node:path'
 
 const FORMAT = 1
 
-export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounceMs = 2000 }) {
+export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounceMs = 2000, maxWaitMs = 10000 }) {
   let forgotten = false
   let lastSaved = null // 마지막으로 파일에 쓴 내용(같으면 다시 안 씀)
   let timer = null
+  let maxTimer = null // 첫 변화 뒤 최대 기다림
   let pending = false // 쉬는 동안 뒤이어 온 변화가 있는지
   let chain = Promise.resolve() // 쓰기는 한 줄로 이어서 한다
   let warnedUnavailable = false
@@ -141,10 +142,24 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
     schedule() {
       if (forgotten) return
       if (timer === null) void enqueue()
-      else pending = true
+      else {
+        pending = true
+        if (maxTimer === null) {
+          maxTimer = setTimeout(() => {
+            maxTimer = null
+            if (pending) {
+              pending = false
+              void enqueue()
+            }
+          }, maxWaitMs)
+          maxTimer.unref?.()
+        }
+      }
       clearTimeout(timer)
       timer = setTimeout(() => {
         timer = null
+        clearTimeout(maxTimer)
+        maxTimer = null
         if (pending) {
           pending = false
           void enqueue()
@@ -155,20 +170,26 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
     // 끌 때: 모아 둔 것을 기다리지 않고 바로 남기고 끝날 때까지 기다린다.
     async flush() {
       clearTimeout(timer)
+      clearTimeout(maxTimer)
       timer = null
+      maxTimer = null
       pending = false
       return enqueue()
     },
-    // M5-2 가 부른다: 남긴 것을 지우고 이번 실행 동안 남기지 않는다. 지운 파일이 있었는지 돌려 준다.
+    // M5-2 가 부른다: 남긴 것을 지우고 이번 실행 동안 남기지 않는다. 지운 파일이 있었는지 돌려 주고, 파일이 남으면 던진다.
     async forget() {
       forgotten = true
       clearTimeout(timer)
+      clearTimeout(maxTimer)
       timer = null
+      maxTimer = null
       pending = false
       await chain.catch(() => {})
       const had = fs.existsSync(file)
       removeFile()
+      sweepTmp()
       lastSaved = null
+      if (fs.existsSync(file)) throw new Error('남긴 로그인 파일을 지우지 못함')
       return had
     },
   }

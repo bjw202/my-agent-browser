@@ -348,3 +348,5 @@
 {"t":"2026-12-08T08:27:01.506Z","event":"gate_passed","stage":"milestone","milestone":"M5","target":"step-start","step":"M5-4"}
 {"t":"2026-12-08T08:27:01.508Z","event":"step_start","stage":"milestone","milestone":"M5","step":"M5-4","role":"고침"}
 {"t":"2026-12-08T08:27:09.333Z","event":"worker_start","stage":"milestone","milestone":"M5","step":"M5-4","agent":"claude","role":"fix","terminal":"structworker_83b6d151-53e9-4318-9b52-e392bcfb89d5","dispatch":"ctx_af33ae5fb507","name":"M5-4 M5 리뷰 must 고침과 작은 셋","spec":".orchestration/M5-4-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T08:28:44.301Z","event":"worker_done","stage":"milestone","milestone":"M5","step":"M5-4","result":"ok","dispatch":"ctx_af33ae5fb507","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T08:28:44.301Z","event":"worker_closed","stage":"milestone","milestone":"M5","step":"M5-4","terminal":"structworker_83b6d151-53e9-4318-9b52-e392bcfb89d5","dispatch":"ctx_af33ae5fb507"}

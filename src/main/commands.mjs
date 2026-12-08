@@ -234,7 +234,12 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     // 사람이 남긴 로그인을 지운다(M5-2). 열린 탭의 쿠키는 건드리지 않는다. 답에는 쿠키 정보가 없다.
     if (op === 'login-forget') {
       if (typeof loginKeep?.forget !== 'function') return { ok: false, error: '로그인 유지가 켜져 있지 않아 지울 수 없습니다' }
-      const had = await loginKeep.forget()
+      let had
+      try {
+        had = await loginKeep.forget()
+      } catch {
+        return { ok: false, error: '남긴 로그인을 지우지 못했습니다. 이번 실행 동안은 남기지 않습니다. 파일 권한을 확인한 뒤 다시 시도하세요' }
+      }
       const tail = '이번 실행 동안은 다시 남기지 않습니다. 열린 탭의 로그인은 그대로입니다. 끝내려면 사이트에서 로그아웃하세요'
       return { ok: true, data: { forgot: !!had, message: had ? `남긴 로그인을 지웠습니다. ${tail}` : `남긴 로그인이 없습니다. ${tail.replace('다시 남기지', '남기지')}` } }
     }
