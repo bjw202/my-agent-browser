@@ -169,6 +169,23 @@ export class TabManager extends EventEmitter {
     // 새 문서 확정 수(M8-1): 주 프레임 이동이 확정(커밋)되면 올라간다. 멈춘 이동 답의 committed 가 이것으로 정해진다.
     tab.commitCount = 0
     wc.on('did-navigate', () => tab.commitCount++)
+    // 주 문서 이동 중 표지(M8-2): 주 프레임이 문서를 바꾸는 이동이 시작되면 서고, 주 문서가 DOMContentLoaded(dom-ready)에 닿거나 실패·적재 멈춤이면 선다.
+    // 이미지 같은 부속 적재는 표지에 안 든다(isLoading 은 부속까지 센다). 읽을 때 wc.isLoading() 도 같이 본다(표지가 못 내려와도 갇히지 않게).
+    tab.mainNav = false
+    tab.navStartCount = 0
+    wc.on('did-start-navigation', (ev, ...rest) => {
+      const isMain = ev?.isMainFrame !== undefined ? ev.isMainFrame : rest[1]
+      const same = ev?.isSameDocument !== undefined ? ev.isSameDocument : rest[0]
+      if (isMain && !same) {
+        tab.mainNav = true
+        tab.navStartCount++
+      }
+    })
+    wc.on('dom-ready', () => (tab.mainNav = false))
+    wc.on('did-fail-load', (ev, code, desc, url, isMain) => {
+      if (isMain !== false) tab.mainNav = false
+    })
+    wc.on('did-stop-loading', () => (tab.mainNav = false))
     for (const ev of ['did-frame-navigate', 'did-navigate', 'did-navigate-in-page', 'did-frame-finish-load']) wc.on(ev, () => this.#siteCheck(tab))
     for (const ev of ['did-frame-finish-load', 'did-navigate', 'did-navigate-in-page']) {
       wc.on(ev, () => {
@@ -597,6 +614,15 @@ export class TabManager extends EventEmitter {
     this.log?.(`로그인한 탭: ${id} (까닭 ${tab.strict})`) // 까닭 낱말만(주소·값 없음)
     this.#changed()
     return true
+  }
+  // 주 문서 이동이 아직 끝나지 않았나(M8-2): 부속 적재만 남았으면 false
+  mainNavigatingOf(id) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    return !!tab && !!wc && !wc.isDestroyed() && tab.mainNav === true && wc.isLoading()
+  }
+  navStartCountOf(id) {
+    return this.#tabs.get(id)?.navStartCount ?? 0
   }
   commitCountOf(id) {
     return this.#tabs.get(id)?.commitCount ?? 0

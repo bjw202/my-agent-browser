@@ -321,6 +321,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const NAV_DEFAULT_LIMIT_MS = 30_000
 const NAV_START_MS = 150 // 누른 뒤 이동이 시작되기를 기다리는 시간
 const NAV_SETTLE_MS = 100 // 멈춘 뒤 엔진 명령이 스스로 끝나기를 기다리는 시간
+// 이동 중 명령 한도(M8-2, G21): 주 문서 이동이 끝나지 않은 탭에 온 명령은 이 시간까지 이동이 끝나기를 기다리고, 넘기면 엔진에 보내지 않고 `navigating` 한 줄로 돌아온다.
+// 기본 5초: 에이전트가 답 한 줄을 보고 wait --load 로 더 기다릴지 reload·open 으로 다시 불러올지 곧바로 고르게 한다(느린 사내 화면은 wait --load 가 맡는다). --timeout 을 주면 그 값(60초를 넘기지 않게 30초까지).
+export const NAV_WAIT_DEFAULT_MS = 5_000
+const NAV_WAIT_MAX_MS = 30_000
+const NAV_GRACE_MS = 1_000 // 앞 이동 명령이 엔진에 갔는데 탭이 아직 이동을 시작하지 않은 틈
+export function navWaitMs(args) {
+  const i = args.indexOf('--timeout')
+  const asked = i >= 0 ? Number(args[i + 1]) : NaN
+  return Number.isFinite(asked) && asked > 0 ? Math.min(asked, NAV_WAIT_MAX_MS) : NAV_WAIT_DEFAULT_MS
+}
+// 이 한도에 걸리지 않는 명령: 새 이동(다시 불러오기 길), 기다리기 자체, 앱이 푸는 대화 상자
+const NAV_WAIT_EXEMPT = new Set([...NAVIGATIONS, 'wait', 'dialog'])
 // 이동을 일으킬 수 있는 동작 중 --timeout 을 준 것도 같은 한도를 건다(적재 중일 때만 끊는다)
 const NAV_MAYBE = new Set(['click', 'dblclick', 'press', 'key', 'select', 'check', 'uncheck'])
 export function navLimitMs(args) {
@@ -496,6 +508,14 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
 
   // 이동을 멈추고(webContents.stop) 답에 실을 것을 모은다. committed: 이 명령 뒤 새 문서가 확정됐나(없으면 주소가 달라졌나로).
   const navStarts = new Map()
+  // 엔진에서 돌고 있는 앞 이동 명령(M8-2): 탭 id → { t, starts, superseded }
+  const navJobs = new Map()
+  const isNavigating = (id) => {
+    if (typeof tabs.mainNavigatingOf !== 'function') return !!navJobs.get(id) && !navJobs.get(id).superseded
+    if (tabs.mainNavigatingOf(id)) return true
+    const j = navJobs.get(id)
+    return !!j && !j.superseded && tabs.navStartCountOf?.(id) === j.starts && Date.now() - j.t < NAV_GRACE_MS
+  }
   const navCut = (id, limitMs) => {
     const start = navStarts.get(id) ?? { commits: 0, url: undefined }
     const stopped = !!tabs.stopLoading?.(id)
@@ -516,6 +536,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     job.then((r) => ((done = true), (ok = !!r?.success)), () => (done = true))
     const deadline = t0 + limit
     const maybe = NAV_MAYBE.has(args[0])
+    // 누르기류는 주 문서 이동만 본다(M8-2, M8-1 확인 nice 3): 이미지 같은 부속 적재가 남았다고 이동 중으로 보고 멈추지 않는다. 표지를 못 주는 탭은 옛 적재 신호.
+    const busy = () => (maybe && typeof tabs.mainNavigatingOf === 'function' ? tabs.mainNavigatingOf(id) : tabs.isLoading?.(id))
     let watched = false // 누르기류: 엔진이 먼저 돌아와도 눌러서 시작된 이동을 한도까지 지켜봤는가
     const cut = async () => {
       const nav = navCut(id, limit)
@@ -535,7 +557,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           if (left > 0) await sleep(Math.min(left, NAV_START_MS)) // 눌린 뒤 이동이 시작될 틈
           continue
         }
-        if (!tabs.isLoading?.(id)) break
+        if (!busy()) break
         if (left > 0) {
           await sleep(Math.min(left, 50))
           continue
@@ -544,7 +566,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       }
       if (left <= 0) {
         if (tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) break // 대화 상자·기본 인증은 runUntilDialog 가 돌려보낸다
-        if (tabs.isLoading?.(id) ?? NAVIGATIONS.has(args[0])) return cut()
+        if (busy() ?? NAVIGATIONS.has(args[0])) return cut()
         // 누르기류는 이동이 늦게 시작할 수 있다: 엔진 답이 올 때까지 적재가 시작되는지 계속 본다
         if (maybe) {
           await Promise.race([job.then(() => true, () => true), sleep(50)])
@@ -561,6 +583,15 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     return r
   }
 
+  // 이동이 끝나기를 한도(요청이 앱에 닿은 때부터)까지 기다린다. 못 끝나면 엔진에 보내지 않는 `navigating` 답을, 끝났거나 기다릴 까닭이 없으면 null.
+  const waitNavigation = async (id, endpoint, args, t0) => {
+    const limit = navWaitMs(args)
+    while (isNavigating(id) && Date.now() < t0 + limit && !tabs.dialogOf?.(id) && !tabs.basicAuthOf?.(id)) await sleep(50)
+    if (!isNavigating(id) || tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) return null
+    const url = tabs.urlOf?.(id) ?? ''
+    const gated = (v) => gate(v, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
+    return { ok: false, code: 'navigating', error: await gated(`이 탭은 아직 이동 중입니다(지금 주소 ${url}). mab --tab ${id} wait --load 로 더 기다리거나 reload·open 으로 다시 불러오세요.`), url: await gated(url), tab: id }
+  }
   const tabOrError = (id) => {
     const tab = id && tabs.get(id)
     return tab ? null : { ok: false, code: 'no_tab', error: `탭 ${id} 가 없습니다 (${NO_TAB_HINT})` }
@@ -798,6 +829,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (miss) return miss
       if (op === 'tab-show') return { ok: true, data: { shown: tabs.activate(req.tab), tab: req.tab } }
       if (!spaces.closable(tabs.get(req.tab))) return { ok: false, code: 'usage', error: HUMAN_TAB(req.tab) }
+      navStarts.delete(req.tab)
+      navJobs.delete(req.tab)
       await tabs.close(req.tab) // 데몬 close 는 tabs.beforeClose 에서 기다려 끝낸다(사람이 × 로 닫을 때도 같은 길)
       return { ok: true, data: { closed: req.tab } }
     }
@@ -839,6 +872,11 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         const missing = view.slice(2).filter((f) => !f.startsWith('-')).find((f) => !fs.existsSync(path.resolve(req.cwd ?? '/', f)))
         if (missing) return { ok: false, code: 'usage', error: `올릴 파일이 없습니다: ${path.resolve(req.cwd ?? '/', missing)}`, tab: id }
       }
+      // 이동 중 명령 한도, 앞쪽(M8-2): 이동 중인 문서에서는 비밀번호 칸 훑기가 몇 초 걸려 한도를 넘기므로, 사람 차례·로그인한 탭으로 이미 알려진 탭이 아니면 훑기 전에 기다린다(끝난 뒤 새 문서를 훑는다). 알려진 탭은 아래 거절이 먼저다.
+      if (!NAV_WAIT_EXEMPT.has(args[0]) && !tabs.humanTurnOf?.(id) && !tabs.strictOf?.(id) && !localStrict.has(id) && isNavigating(id)) {
+        const stop = await waitNavigation(id, endpoint, args, t0)
+        if (stop) return stop
+      }
       const gen0 = tabs.docGenOf?.(id) // 문서 세대(M7-13 must 5): 이 판정과 엔진 실행이 같은 문서인지 실행 직전에 견준다
       const human0 = !!tabs.humanTurnOf?.(id) && tabs.humanTurnOf(id).reason !== 'handoff'
       const info = typeof tabs.passwordInfo === 'function' ? await tabs.passwordInfo(id) : null
@@ -877,6 +915,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         return { ok: false, code: 'human_turn', error: `${note}입니다. 이 탭은 기본 인증 입력을 기다리는 동안 쪽이 열리지 않아 ${view[0]} 는 할 수 없습니다. get url·title·text·count, snapshot, screenshot 만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
       }
       const urlBefore = tabs.urlOf?.(id)
+      for (const k of navStarts.keys()) if (!tabs.get(k)) navStarts.delete(k) // 닫힌 탭 기록 치우기(스스로 닫힌 탭 포함)
       navStarts.set(id, { commits: tabs.commitCountOf?.(id) ?? 0, url: urlBefore })
       const watch = LOGIN_WATCH.has(args[0]) && !(args[0] === 'dialog' && args[1] === 'status') && typeof tabs.loginBegin === 'function' && typeof tabs.loginCheck === 'function'
       const loginBegin = watch ? await tabs.loginBegin(id) : null
@@ -927,11 +966,33 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           }
         }
       }
+      // 이동 중 명령 한도(M8-2, G21): 위 엔진 전 거절을 다 지난 뒤, 엔진 바로 앞. 주 문서 이동이 끝나기를 한도까지 기다리고, 못 끝나면 엔진에 보내지 않는다.
+      let genNow = gen0
+      if (!NAV_WAIT_EXEMPT.has(args[0]) && isNavigating(id)) {
+        const stop = await waitNavigation(id, endpoint, args, t0)
+        if (stop) return stop
+        // 기다리는 사이 이동이 끝나 새 문서가 되었다: 위 판정은 앞 문서 것이므로 새 문서가 로그인한 탭·사람 차례가 됐는지 다시 보고, 그러면 보내지 않는다(같은 명령을 다시 하게 한다)
+        if (tabs.docGenOf && tabs.docGenOf(id) !== gen0 && !strict) {
+          const changed = { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
+          if (tabs.strictOf?.(id) || localStrict.has(id)) return changed
+          const h = tabs.humanTurnOf?.(id)
+          if (h && h.reason !== 'handoff' && !human0) return changed
+          if (typeof tabs.passwordInfo === 'function') {
+            const again = await tabs.passwordInfo(id)
+            if (!again) return changed
+            if (again.count > 0) {
+              noteStrict(id, 'password')
+              return changed
+            }
+          }
+          genNow = tabs.docGenOf(id)
+        }
+      }
       // 판정과 실행을 같은 문서 세대에 묶는다(M7-13 must 5): 저장소 조회·별도 엔진 실행(위)을 마친 지금, 문서가 바뀌었거나 보호 상태가 올랐으면 엔진에 보내지 않는다.
       // 로그인 안 한 탭에서만 되는 명령과 get value 만 본다(나머지는 로그인한 탭과 다르게 다뤄지지 않는다).
       if (classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value')) {
         const changed = { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
-        if (tabs.docGenOf && tabs.docGenOf(id) !== gen0) return changed
+        if (tabs.docGenOf && tabs.docGenOf(id) !== genNow) return changed
         if (!strict) {
           if (tabs.strictOf?.(id) || localStrict.has(id)) return changed
           const h = tabs.humanTurnOf?.(id)
@@ -944,7 +1005,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
               return changed
             }
           }
-          if (tabs.docGenOf && tabs.docGenOf(id) !== gen0) return changed
+          if (tabs.docGenOf && tabs.docGenOf(id) !== genNow) return changed
         }
       }
       let r
@@ -986,7 +1047,23 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         const d = tabs.dialogOf?.(id)
         r = match(url) ? { success: true, data: { url } } : d ? { success: false, error: dialogMessage(id, d) } : { success: false, error: `${timeout / 1000}초 동안 주소가 ${args[2]} 이 되지 않았습니다. 지금 탭 ${id}: ${url}` }
       } else {
-        r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd })))
+        // 새 이동 명령이 왔는데 앞 이동 명령이 엔진 줄에 남아 있으면 앞 것을 끊는다(이동 멈춤 + 그 탭 데몬 끝내기, M8-1 길): 다시 불러오기가 앞 이동 뒤에 줄 서지 않게
+        const mine = NAVIGATIONS.has(args[0]) ? { t: Date.now(), starts: tabs.navStartCountOf?.(id) ?? 0, superseded: false } : null
+        if (mine) {
+          const prev = navJobs.get(id)
+          if (prev) {
+            prev.superseded = true
+            tabs.stopLoading?.(id)
+            await engine.killDaemon?.(id)
+          }
+          navJobs.set(id, mine)
+        }
+        try {
+          r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd })))
+        } finally {
+          if (mine && navJobs.get(id) === mine) navJobs.delete(id)
+        }
+        if (mine?.superseded && !r.success) r = { success: false, data: null, error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
           await runUntilDialog(id, () => engine.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd }))
