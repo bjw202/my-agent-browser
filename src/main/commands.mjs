@@ -22,7 +22,7 @@ export const NEED_TAB = `어느 탭인지 --tab <id>로 적으세요 (${NO_TAB_H
 // 엔진에 넘기지 않는 옵션: 세션 이름·연결 대상·브라우저 띄우기를 바꾸면 이 탭이 아닌 곳에 붙거나,
 // 이 앱이 닫지 못하는 데몬이 생기거나, 주인의 Chrome 을 건드릴 수 있다(M0-4 리뷰).
 const BLOCKED_OPTIONS = new Set([
-  '--session', '--namespace', '--cdp', '--cdp-headers', '--auto-connect', '--no-auto-connect', '--profile', '--state',
+  '--session', '--namespace', '--cdp', '--cdp-headers', '--auto-connect', '--no-auto-connect', '--profile', '--state', '--session-name',
   '--headed', '--executable-path', '--extension', '--args', '--init-script', '--enable', '--allow-file-access',
   '-p', '--provider', '--device', '--engine', '--config', '--capture', '--proxy', '--proxy-bypass',
 ])
@@ -38,6 +38,7 @@ export function textSelector(args) {
   return m ? ['find', 'text', m[1].replace(/^"(.*)"$/s, '$1'), args[0], ...args.slice(2)] : args
 }
 
+const STATE_MSG = '쿠키·저장소 값이 든 파일을 만드는 state save·show 는 쓰지 않습니다(로그인 값이 새기 때문). 이름이 필요하면 mab --tab <id> cookies get / storage local 로 이름만 보세요'
 const CLEAR_MSG_COOKIES = '쿠키 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 쿠키 하나만 없애려면 mab --tab <id> cookies set <이름> "" --expires 1 (과거 시각) 로 하세요'
 const CLEAR_MSG_STORAGE = (t) => `저장소 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 키 하나만 지우려면 mab --tab <id> eval "${t === 'session' ? 'sessionStorage' : 'localStorage'}.removeItem('<키>')" 로 하세요`
 
@@ -86,6 +87,8 @@ export function blockedReason(raw) {
   // 쿠키 칸은 모든 탭이 같이 쓴다: 전체 지우기는 사람이 한 로그인까지 푼다(G38). 엔진에는 이름 하나만 지우는 명령이 없어 대신 할 길을 적는다.
   if (args[0] === 'cookies' && args[1] === 'clear') return CLEAR_MSG_COOKIES
   if (args[0] === 'storage' && args[2] === 'clear') return CLEAR_MSG_STORAGE(args[1])
+  // 엔진 state 는 쿠키·저장소 값을 파일로 내보내거나(save) 요약으로 보여 준다(show). 읽기 가림을 돌아가는 길이라 막는다.
+  if (args[0] === 'state' && (args[1] === 'save' || args[1] === 'show' || args[1] === undefined)) return STATE_MSG
   if (BLOCKED_COMMANDS.has(args[0])) return `mab 에서는 쓰지 않는 명령입니다: ${args[0]}`
   if (args[0] === 'get' && args[1] === 'cdp-url') return '조종 주소는 mab 밖으로 내보내지 않습니다'
   const bad = raw.find((a) => BLOCKED_OPTIONS.has(a.split('=')[0]))
@@ -122,15 +125,20 @@ export function maskSecrets(value, secrets, mask = SECRET_MASK) {
 export const COOKIE_MASK = '<쿠키 값 가림>'
 export const STORAGE_MASK = '<저장소 값 가림>'
 export const TICKET_MASK = '<표 가림>'
-// 쿠키 값을 글 안에서 찾아 가릴 기준: 4자 이상이고 흔한 낱말(true·none …)이 아니며 숫자만 5자 이하(1, 0, 2026 …)가 아닐 것.
-// 이보다 짧거나 흔한 값을 가리면 쪽 글과 답이 망가지는데 비해 값이 새도 얻는 것이 없다(추측할 수 있는 값). 이름·도메인 같은 메타는 늘 남긴다.
+// 쿠키 값을 글 안에서 찾아 가릴 기준(좁힘): 로그인 쿠키(httpOnly·이름이 session/sid/token/auth 꼴 — tabs 가 {value, sensitive:true} 로 알려 줌)는 4자 이상이면 늘 가린다.
+// 그 밖의 값은 모양이 무작위 꼴일 때만 가린다: 8자 이상 글자·숫자 섞임, 또는 20자 이상 한 덩어리. dashboard·dark 같은 평범한 낱말·짧은 값은 쪽 글이 망가지므로 가리지 않는다.
+// 이름·도메인 같은 메타는 늘 남긴다.
 const COMMON_COOKIE_VALUES = /^(true|false|null|undefined|none|yes|no|on|off|ko|en|ko-kr|en-us)$/i
 export const maskableCookieValue = (v) => typeof v === 'string' && v.length >= 4 && !COMMON_COOKIE_VALUES.test(v) && !/^\d{1,5}$/.test(v)
-// 쿠키 값은 글자 그대로 말고 주소 부호를 푼 꼴도 본다(document.cookie 와 쿠키 저장소가 다르게 보일 수 있다).
+export const randomLookingCookieValue = (v) => maskableCookieValue(v) && ((v.length >= 8 && /[a-z]/i.test(v) && /\d/.test(v)) || (v.length >= 20 && /^\S+$/.test(v)) || (v.length >= 8 && /[a-z]/.test(v) && /[A-Z]/.test(v) && /[-_.=+/]|\d/.test(v)))
+// 쿠키 값은 글자 그대로 말고 주소 부호를 푼 꼴도 본다(document.cookie 와 쿠키 저장소가 다르게 보일 수 있다). 항목은 글자 또는 { value, sensitive }.
 export const cookieSecretForms = (values) => {
   const out = new Set()
-  for (const v of values ?? []) {
-    if (!maskableCookieValue(v)) continue
+  for (const item of values ?? []) {
+    const always = item && typeof item === 'object' && item.sensitive === true
+    const v = item && typeof item === 'object' ? item.value : item
+    const ok = (x) => (always ? maskableCookieValue(x) : randomLookingCookieValue(x))
+    if (!ok(v)) continue
     out.add(v)
     try {
       const d = decodeURIComponent(v)
@@ -167,21 +175,24 @@ export function maskCookieAnswer(value) {
   }
   return walk(value)
 }
-// 엔진 storage 읽기 답: 키는 남기고 값만 가린다. { key, value } 꼴과 { 키: 값 } 꼴(data·entries 아래)을 모두 본다.
+// 엔진 storage 읽기 답: 키 이름에 기대지 않고 답의 모양으로 값 자리를 모두 가린다.
+// 목록 { data: { 키: 값 … } } 는 (data 아래) 항목 값 전부, 단일 { key, value } 는 value, 항목 배열 [{ key, value }] 은 각 value 를 가린다.
+// 키 이름이 key·value·data 여도 다른 항목 값이 새지 않는다: 항목 개체(값이 글자뿐인 개체)는 이름과 상관없이 모든 글자 값을 가린다.
 export function maskStorageAnswer(value) {
-  const walk = (v, mapMode) => {
-    if (Array.isArray(v)) return v.map((x) => walk(x, mapMode))
-    if (v && typeof v === 'object') {
-      if ('key' in v && 'value' in v) return { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'value' ? STORAGE_MASK : walk(x, false)])) }
-      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mapMode ? walk(x, true) : walk(x, /^(data|items|entries|values|storage)$/i.test(k))]))
-    }
-    if (mapMode && v !== null && v !== undefined) return STORAGE_MASK
-    return v
+  const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x)
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.map(walk)
+    if (!isObj(v)) return v
+    const prim = Object.keys(v).filter((k) => !(v[k] && typeof v[k] === 'object'))
+    // 단일 항목 { key, value }: 글자 값은 key·value 뿐일 때만(엔진이 lifecycle 같은 개체를 더 붙여도 같다). key 는 저장소 키 이름이라 남긴다.
+    const pair = prim.length === 2 && prim.includes('key') && prim.includes('value') && typeof v.key === 'string'
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => {
+      if (x && typeof x === 'object') return [k, walk(x)]
+      if (pair && k === 'key') return [k, x]
+      return [k, typeof x === 'string' ? STORAGE_MASK : x] // 글자 값은 이름이 무엇이든 모두 가린다(목록 { 키: 값 } 에서 키 이름이 key·value·data 여도 같다)
+    }))
   }
-  // 단일 값 답({ value: … } 만 있는 꼴)도 가린다
-  const out = walk(value, false)
-  if (out && typeof out === 'object' && !Array.isArray(out) && 'value' in out && !('key' in out)) out.value = STORAGE_MASK
-  return out
+  return walk(value)
 }
 // 글자를 넣는 키인가: 한 글자(Shift+a 의 a 포함)나 Space·KeyA·Digit1 꼴
 const isCharKey = (k) => {

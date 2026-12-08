@@ -20,7 +20,7 @@ EOF
 - 마지막 줄에 \`return 값\` 하면 JSON 한 줄로 찍힌다.
 - \`mab js -e '<코드>'\` 나 \`mab js 파일.mjs\` 도 된다. 전체 시간 한도: \`mab js --timeout-ms 60000 …\`(넘기면 멈추고 종료 코드 1, 연 탭은 남음).
 - 막힌 것: 쿠키·저장소 전체 지우기(\`cookies clear\`, \`storage local|session clear\`)는 사람의 로그인이 풀려 거절된다. 하나만 지우려면 \`cookies set <이름> "" --expires 1\` 나 \`eval\` 로 \`localStorage.removeItem\`. 없는 파일 \`upload\` 도 거절된다.
-- 쿠키·저장소는 이름(키)만 보이고 값은 \`<쿠키 값 가림>\`·\`<저장소 값 가림>\` 으로 가려진다. 주소의 ticket·token·session 같은 값도 \`<표 가림>\`. 로그인은 사람이 앱 창에서 한다.
+- 쿠키·저장소는 이름(키)만 보이고 값은 \`<쿠키 값 가림>\`·\`<저장소 값 가림>\` 으로 가려진다. 주소의 ticket·token·session 같은 값도 \`<표 가림>\`. 로그인은 사람이 앱 창에서 한다. \`state save|show\` 는 거절. 한계: \`eval\` 로 쿠키를 뒤집거나 인코딩하는 것은 못 막는다.
 
 ## 전역
 - \`await newSpace(이름, { url })\` → { id, tab, newTab(url), tabs(), adopt(탭id), finish({ keep }) }

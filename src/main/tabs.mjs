@@ -52,6 +52,7 @@ const QUIET_MIN_MS = 200
 const QUIET_GAP_MS = 150
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
+const LOGIN_COOKIE_NAME = /(sess|sid$|^sid|token|auth|jwt|login|ticket|^sso)/i
 export class TabManager extends EventEmitter {
   #win
   #tabs = new Map()
@@ -569,14 +570,28 @@ export class TabManager extends EventEmitter {
     if (!tab || !wc || wc.isDestroyed()) return []
     if (!fresh && tab.cookieCache && Date.now() - tab.cookieCache.at < 1000) return tab.cookieCache.values
     const urls = new Set()
+    const hosts = new Set()
     try {
-      for (const u of [wc.getURL(), ...wc.mainFrame.framesInSubtree.map((f) => f.url)]) if (/^https?:/i.test(u ?? '')) urls.add(u)
+      for (const u of [wc.getURL(), ...wc.mainFrame.framesInSubtree.map((f) => f.url)]) {
+        if (!/^https?:/i.test(u ?? '')) continue
+        urls.add(u)
+        hosts.add(new URL(u).hostname)
+      }
     } catch {}
-    const values = new Set(tab.cookieCache?.values ?? []) // 읽지 못한 때도 앞서 안 값은 계속 가린다
+    // 값 하나가 늘 가릴 만한가(로그인 쿠키)는 쿠키 메타로 정한다: httpOnly 이거나 이름이 session·sid·token·auth 꼴. 아니면 값 모양으로 commands 가 가린다.
+    const values = new Map((tab.cookieCache?.values ?? []).map((x) => [typeof x === 'string' ? x : x.value, x])) // 읽지 못한 때도 앞서 안 값은 계속 가린다
     try {
-      for (const list of await Promise.all([...urls].map((url) => wc.session.cookies.get({ url }).catch(() => [])))) for (const c of list) if (typeof c.value === 'string') values.add(c.value)
+      const lists = await Promise.all([
+        ...[...urls].map((url) => wc.session.cookies.get({ url }).catch(() => [])),
+        ...[...hosts].map((domain) => wc.session.cookies.get({ domain }).catch(() => [])), // 경로가 다른 쿠키(Path=/admin)도 같은 출처면 넣는다
+      ])
+      for (const list of lists) for (const c of list) {
+        if (typeof c.value !== 'string') continue
+        const sensitive = c.httpOnly === true || LOGIN_COOKIE_NAME.test(String(c.name))
+        if (sensitive || !values.has(c.value)) values.set(c.value, sensitive ? { value: c.value, sensitive: true } : c.value)
+      }
     } catch {}
-    tab.cookieCache = { at: Date.now(), values: [...values] }
+    tab.cookieCache = { at: Date.now(), values: [...values.values()] }
     return tab.cookieCache.values
   }
 

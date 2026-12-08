@@ -9,7 +9,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import test, { after, before } from 'node:test'
-import { COOKIE_MASK, STORAGE_MASK, TICKET_MASK, createHandler, maskTickets, maskableCookieValue } from '../src/main/commands.mjs'
+import { COOKIE_MASK, STORAGE_MASK, TICKET_MASK, createHandler, cookieSecretForms, maskTickets, maskableCookieValue } from '../src/main/commands.mjs'
 
 const repo = path.resolve(import.meta.dirname, '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -122,6 +122,9 @@ test('표 꼴 질의 이름·사용자 정보 가림 기준', () => {
   // 값 기준: 4자 미만·흔한 값은 가리지 않는다
   for (const v of ['1', 'true', 'abc', '2026', 'none']) assert.equal(maskableCookieValue(v), false, v)
   for (const v of ['abcd', 'a1b2c3d4', 'FAKE-cookie-VALUE']) assert.equal(maskableCookieValue(v), true, v)
+  // 좁힘: 평범한 낱말은 모양 기준에서 빠지고, 로그인 쿠키({sensitive})는 4자 이상이면 늘 가림
+  assert.deepEqual(cookieSecretForms(['dashboard', 'dark', 'a1b2c3d4e5']), ['a1b2c3d4e5'])
+  assert.deepEqual(cookieSecretForms([{ value: 'dashboard', sensitive: true }]), ['dashboard'])
 })
 
 test('가짜 엔진: 쿠키 값이 짧거나 흔하면 답을 망가뜨리지 않는다', async () => {
