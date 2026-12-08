@@ -57,12 +57,17 @@ test('사람 차례 탭: click·eval·open·fill(아이디 칸)은 엔진에 닿
 
 test('사람 차례 탭: snapshot·get·screenshot 은 되고, 답은 비밀번호 가림을 거친다', async () => {
   const f = fake({ engineData: { snapshot: `textbox value="${PW}"`, title: PW } })
-  for (const args of [['snapshot'], ['get', 'title'], ['get', 'url'], ['get', 'text', 'body'], ['get', 'count', 'li'], ['get', 'html', 'body'], ['screenshot', '/tmp/x.png']]) {
+  for (const args of [['snapshot'], ['get', 'title'], ['get', 'url'], ['get', 'text', 'body'], ['get', 'count', 'li'], ['get', 'box', 'body'], ['screenshot', '/tmp/x.png']]) {
     const r = await run(f.handle, args)
     assert.equal(r.ok, true, args.join(' '))
     assert.equal(JSON.stringify(r).split(PW).length - 1, 0, `${args.join(' ')}: 비밀번호 노출`)
   }
   assert.equal(f.reached().length, 7)
+  // D-18(M7-8, 조정자 허락 2026-12-08): 사람 차례 탭은 로그인한 탭이라 get html 은 허용 목록 밖 — 엔진 전 거절
+  const html = await run(f.handle, ['get', 'html', 'body'])
+  assert.equal(html.ok, false, 'get html body 가 거절되지 않음')
+  assert.ok(['strict_tab', 'human_turn'].includes(html.code), `get html body 코드 ${html.code}`)
+  assert.equal(f.reached().length, 7, 'get html body 가 엔진에 닿음')
 })
 
 test('비밀번호 칸 입력 거절(secret_input)이 human_turn 보다 먼저', async () => {
@@ -263,7 +268,14 @@ test('앱: 풀림 → 사람 차례 거절 → wait-human 이 도우미의 다 �
   assert.equal(w.data.before, sim.app + '/list', '풀리기 전 주소')
   assert.ok(typeof w.data.now === 'string' && w.data.now.length > 0)
   assert.equal((await arun(t, ['get', 'title'])).ok, true)
-  assert.equal((await arun(t, ['eval', '1+1'])).ok, true)
+  // D-18(M7-8, 조정자 허락 2026-12-08): 풀린 뒤 동작은 되지만, 로그인한 탭이라 eval 은 닫힐 때까지 엔진 전 strict_tab
+  assert.equal((await arun(t, ['click', 'body'])).ok, true, '풀린 뒤에는 동작이 된다')
+  const titleOf = async () => { const r = await arun(t, ['get', 'title']); return r.data?.title ?? r.title }
+  const title0 = await titleOf()
+  assert.ok(typeof title0 === 'string' && title0.length > 0 && title0 !== 'm78-ran', `제목을 못 읽음: ${title0}`)
+  const ev = await arun(t, ['eval', 'document.title="m78-ran";1'])
+  assert.equal(ev.code, 'strict_tab', JSON.stringify(ev).slice(0, 200))
+  assert.equal(await titleOf(), title0, 'eval 이 엔진에 닿아 실행됨')
   assert.deepEqual((await send({ op: 'wait-human', tab: t })).data, { waited: false })
   await send({ op: 'tab-close', tab: t })
 })

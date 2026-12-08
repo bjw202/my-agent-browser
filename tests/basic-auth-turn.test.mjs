@@ -134,7 +134,12 @@ test('틀리면 다시 칸 → 맞게 넣고 다 했음 → wait-human 이 풀�
   const title = await arun(t, ['get', 'title'])
   assert.equal(title.data?.title ?? title.title, '기본 인증 쪽')
   assert.ok(JSON.stringify(await arun(t, ['get', 'text', 'body'])).includes('인증됨'))
-  assert.equal((await arun(t, ['eval', '1+1'])).ok, true, '풀린 뒤에는 동작이 된다')
+  // D-18(M7-8, 조정자 허락 2026-12-08): 풀린 뒤 동작은 되지만, 로그인한 탭이라 eval 은 닫힐 때까지 엔진 전 strict_tab
+  assert.equal((await arun(t, ['click', 'body'])).ok, true, '풀린 뒤에는 동작이 된다')
+  const ev = await arun(t, ['eval', 'document.title="m78-ran";1'])
+  assert.equal(ev.code, 'strict_tab', JSON.stringify(ev).slice(0, 200))
+  const title2 = await arun(t, ['get', 'title'])
+  assert.equal(title2.data?.title ?? title2.title, '기본 인증 쪽', 'eval 이 엔진에 닿아 실행됨')
   await send({ op: 'tab-close', tab: t })
 })
 

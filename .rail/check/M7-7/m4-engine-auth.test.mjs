@@ -48,7 +48,7 @@ for (const [name, args] of CASES) {
   test(`must 4: ${name} 는 엔진에 닿지 않는다`, async () => {
     const s = setup()
     const r = await s.run(args)
-    assert.equal(s.calls.length, 0, `엔진이 ${s.calls.length}번 불림: ${JSON.stringify(s.calls[0]).replace(PW, '<합성>')}`)
+    assert.equal(s.calls.length, 0, `엔진이 ${s.calls.length}번 불림: ${JSON.stringify(s.calls[0] ?? null).replace(PW, '<합성>')}`)
     assert.equal(r.ok, false)
   })
 }
