@@ -593,3 +593,7 @@
 {"t":"2026-12-08T13:14:41.296Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-11","agent":"claude","role":"fix","terminal":"structworker_6f53f4c6-3b93-4abc-b7dc-fda2fcecd47b","dispatch":"ctx_44344349195d","name":"M7-11 리뷰 must 10·12·13 고침 (긴 시험 셈, 송출 끄기 실패) + …","spec":".orchestration/M7-11-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T13:20:58.745Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-11","result":"ok","dispatch":"ctx_44344349195d","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T13:20:58.745Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-11","terminal":"structworker_6f53f4c6-3b93-4abc-b7dc-fda2fcecd47b","dispatch":"ctx_44344349195d"}
+{"t":"2026-12-08T13:20:58.978Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-11"}
+{"t":"2026-12-08T13:20:58.980Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-11","role":"고침","note":"리뷰 must 10·12·13 고침, 재현 3/3, node --test 237(직접), long-run 11/11 우회 0(서버 기록), secret-scan .rail 0회(직접), 앱·데몬 0","commit":"08699cc"}
+{"t":"2026-12-08T14:15:06.213Z","event":"compact_started","stage":"milestone","milestone":"M7","trigger":"auto","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00"}
+{"t":"2026-12-08T14:16:26.464Z","event":"compact_resumed","stage":"milestone","milestone":"M7","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00","source":"compact"}
