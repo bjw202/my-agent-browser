@@ -852,3 +852,8 @@
 {"t":"2026-12-08T23:17:03.579Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"step-done","step":"M9-1"}
 {"t":"2026-12-08T23:17:03.580Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"feature-check","step":"M9-1"}
 {"t":"2026-12-08T23:17:03.581Z","event":"step_done","stage":"milestone","milestone":"M9","step":"M9-1","role":"기능","note":"다른 출처 칸 ref 누르기 0/3→3/3(시험 모드 앱), bridge 5/5, 확인 must 0·nice 4(쥔 알림 순서 셋 재현 hold-order), m4-oopif-focus 7·3(M9-5 전)","commit":"f54e894"}
+{"t":"2026-12-08T23:17:14.944Z","event":"hook_passed","stage":"milestone","milestone":"M9","hook":"stop-check","reason":"worker-busy","workers":["M9-5"]}
+{"t":"2026-12-08T23:24:15.916Z","event":"worker_done","stage":"milestone","milestone":"M9","step":"M9-5","result":"ok","note":"1efbab8","dispatch":"ctx_a5cf600660ba","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T23:24:15.916Z","event":"worker_closed","stage":"milestone","milestone":"M9","step":"M9-5","terminal":"structworker_9d24fc45-b604-4f84-b868-704666e574b7","dispatch":"ctx_a5cf600660ba"}
+{"t":"2026-12-08T23:25:32.020Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"step-done","step":"M9-5"}
+{"t":"2026-12-08T23:25:32.020Z","event":"step_done","stage":"milestone","milestone":"M9","step":"M9-5","role":"고침","note":"넣는 순간 확인: 재현 late-password 5/5·m4-oopif-focus 10/10(리더 직접 15/15), 표지 이동·새로 고침 뒤 유지 단언(조정자 조건), markStrict 표지 한 줄 조정자 승인","commit":"1efbab8"}
