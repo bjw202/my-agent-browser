@@ -46,6 +46,9 @@ export function makeApi({ send, session = null }) {
     goto(url) { return this.run('open', url) }
     // 사람 차례(로그인 필요)면 사람이 "다 했음"을 누를 때까지 기다린다 → { waited, before, now }. 사람 차례가 아니면 { waited: false }.
     waitHuman({ timeoutMs } = {}) { return call({ op: 'wait-human', tab: this.id, ...(timeoutMs ? { timeoutMs } : {}) }) }
+    // 사람에게 넘기기·되찾기(M7-5): handoff 뒤 waitHuman() 으로 기다리고, takeover() 는 스스로 넘긴 탭만 되찾는다
+    handoff(note) { return call({ op: 'handoff', tab: this.id, ...(note !== undefined ? { note } : {}) }) }
+    takeover() { return call({ op: 'takeover', tab: this.id }) }
     reload() { return this.run('reload') }
     back() { return this.run('back') }
     click(sel) { return this.act('click', sel) }

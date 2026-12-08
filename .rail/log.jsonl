@@ -544,3 +544,5 @@
 {"t":"2026-12-08T12:15:17.161Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-5"}
 {"t":"2026-12-08T12:15:17.162Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-5","role":"기능"}
 {"t":"2026-12-08T12:15:24.580Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-5","agent":"claude","role":"feature","terminal":"structworker_422b20ad-5f1c-4cd3-9c58-5ce3491b1b1a","dispatch":"ctx_bd5273756ef1","name":"M7-5 손으로 넘기기·되찾기 (handoff / takeover)","spec":".orchestration/M7-5-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T12:18:07.239Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-5","result":"ok","dispatch":"ctx_bd5273756ef1","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T12:18:07.239Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-5","terminal":"structworker_422b20ad-5f1c-4cd3-9c58-5ce3491b1b1a","dispatch":"ctx_bd5273756ef1"}

@@ -70,7 +70,7 @@ export class TabManager extends EventEmitter {
       count: (id) => this.visiblePasswordCount(id, 800),
       urlOf: (id) => this.urlOf(id),
       onOpen: (id, st) => {
-        this.log(`사람 차례: ${st.reason} (탭 ${id})`)
+        this.log(`사람 차례: ${st.reason} (탭 ${id})${st.note ? ` 메모 ${st.note.length}자` : ''}`)
         this.activateQuiet(id)
         this.emit('human-turn', id, st)
       },
@@ -437,6 +437,16 @@ export class TabManager extends EventEmitter {
     return this.human.turnOf(id)
   }
 
+  // 에이전트가 넘기기·되찾기(M7-5)
+  humanHandoff(id, note) {
+    if (!this.#tabs.has(id)) return false
+    return this.human.open(id, 'handoff', this.urlOf(id) || '', note)
+  }
+
+  humanTakeover(id) {
+    return this.human.takeover(id)
+  }
+
   waitHuman(id, timeoutMs) {
     return this.human.wait(id, timeoutMs)
   }
@@ -726,7 +736,7 @@ export class TabManager extends EventEmitter {
   info(tab) {
     const wc = tab.view.webContents
     const dead = !wc || wc.isDestroyed()
-    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
+    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { reason: this.human.turnOf(tab.id).reason, note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
   }
 
   list() {

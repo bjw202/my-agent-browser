@@ -28,7 +28,7 @@ window.mabTabs.onTabs((tabs) => {
   band.classList.toggle('show', !!turn)
   band.classList.toggle('authing', !!auth)
   if (!auth) clearFields()
-  band.querySelector('.msg').textContent = turn ? (turn.humanTurn.note || (auth ? authText(auth) : '사람 차례 — 로그인 후 다 했음')) : ''
+  band.querySelector('.msg').textContent = turn ? (turn.humanTurn.note || (auth ? authText(auth) : (turn.humanTurn.reason === 'handoff' ? '사람 차례 — 할 일을 마친 뒤 다 했음' : '사람 차례 — 로그인 후 다 했음'))) : ''
   root.replaceChildren(
     ...tabs.map((t) => {
       const el = document.createElement('div')

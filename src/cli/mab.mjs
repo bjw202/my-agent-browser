@@ -13,6 +13,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
           wait --url "**/done" | wait --text "끝" | eval "document.title" | screenshot a.png
           upload "#file" a.txt | download "a.pdf-link" 저장.pdf | dialog accept [글] | dialog dismiss
   mab --tab <id> wait-human [--timeout-ms ms]  사람 차례(로그인 필요)인 탭에서 사람이 "다 했음"을 누를 때까지 기다림
+  mab --tab <id> handoff [메모] | takeover  이 탭을 사람에게 넘김(띠에 메모) | 스스로 넘긴 탭을 되찾음
   mab login forget                      (사람용) 앱이 남긴 내 로그인을 지움. 열린 탭 로그인은 그대로
   mab js [--timeout-ms <ms>] [파일 | -e '<코드>' | 표준 입력]  스크립트 한 번에 여러 동작 (tab("t3"), newTab(주소), tabs())
 
@@ -126,6 +127,12 @@ export function parseArgs(argv, env = process.env) {
       timeoutMs = Math.min(timeoutMs, WAIT_HUMAN_MAX_MS) // 타이머 한도를 넘으면 곧바로 끝나므로 한도 안으로 자른다
     }
     return { req: { op: 'wait-human', tab, ...(timeoutMs ? { timeoutMs } : {}) }, sendTimeoutMs: (timeoutMs ?? WAIT_HUMAN_DEFAULT_MS) + 30_000 }
+  }
+  // 손으로 넘기기·되찾기(M7-5): mab --tab t3 handoff [메모] | takeover
+  if (rest[0] === 'handoff') return { req: { op: 'handoff', tab, ...(rest.length > 1 ? { note: rest.slice(1).join(' ') } : {}) } }
+  if (rest[0] === 'takeover') {
+    if (rest.length > 1) return { error: '쓰는 법: mab --tab <id> takeover (되찾기에는 다른 인자가 없습니다)' }
+    return { req: { op: 'takeover', tab } }
   }
   const args = [...rest]
   const at = PATH_ARG[args[0]]

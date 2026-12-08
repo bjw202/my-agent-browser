@@ -259,9 +259,10 @@ export class HumanTurns {
   turnOf(id) {
     return this.#turns.get(id) ?? null
   }
-  open(id, reason, before) {
+  // note: 띠에 보일 글(handoff 메모). 앱 기록에는 길이만 남긴다.
+  open(id, reason, before, note = null) {
     if (this.#turns.has(id)) return false
-    this.#turns.set(id, { before: before || this.urlOf(id) || '', reason, note: null, since: Date.now() })
+    this.#turns.set(id, { before: before || this.urlOf(id) || '', reason, note, since: Date.now() })
     this.onOpen?.(id, this.#turns.get(id))
     this.onChange?.(id)
     return true
@@ -291,19 +292,32 @@ export class HumanTurns {
   async done(id, { force = false } = {}) {
     const turn = this.#turns.get(id)
     if (!turn) return { released: false, none: true }
-    const n = force ? null : await this.count(id)
+    // 에이전트가 넘긴(handoff) 차례는 사람이 정한 것이라 보이는 칸 수와 상관없이 "다 했음"으로 푼다
+    const direct = force || turn.reason === 'handoff'
+    const n = direct ? null : await this.count(id)
     if (this.#turns.get(id) !== turn) return { released: true }
-    if (!force && n !== 0) {
+    if (!direct && n !== 0) {
       turn.note = BAND_NOTE_STILL
       this.onChange?.(id)
       return { released: false, remaining: typeof n === 'number' ? n : null }
     }
     this.#turns.delete(id)
-    const count = force ? await this.count(id) : n
+    const count = direct ? await this.count(id) : n
     this.onRelease?.(id, count)
     this.#settle(id, { status: 'released', before: turn.before, now: this.urlOf(id) })
     this.onChange?.(id)
     return { released: true, forced: force || undefined }
+  }
+  // 에이전트가 되찾기(M7-5): 스스로 넘긴(handoff) 차례만 곧바로 푼다. { released:true } | { none:true } | { refused:true, reason }
+  takeover(id) {
+    const turn = this.#turns.get(id)
+    if (!turn) return { none: true }
+    if (turn.reason !== 'handoff') return { refused: true, reason: turn.reason }
+    this.#turns.delete(id)
+    this.onRelease?.(id, null)
+    this.#settle(id, { status: 'released', before: turn.before, now: this.urlOf(id) })
+    this.onChange?.(id)
+    return { released: true }
   }
   // 탭이 닫힘
   drop(id) {
@@ -314,8 +328,10 @@ export class HumanTurns {
 
 // 사람 차례인 탭에서도 되는 읽기 명령(가림을 거친다). dialog 는 대화 상자 때문에 멈춘 탭을 풀 길이라 열어 둔다.
 const HUMAN_TURN_OK = new Set(['snapshot', 'screenshot', 'get', 'is', 'dialog'])
-export const humanTurnMessage = (id) =>
-  `사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`
+export const humanTurnMessage = (id, reason) =>
+  reason === 'handoff'
+    ? `사람 차례입니다(에이전트가 사람에게 넘김). 사람이 앱 창에서 할 일을 마치고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리거나 mab --tab ${id} takeover 로 되찾으세요`
+    : `사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`
 
 export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null }) {
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
@@ -481,7 +497,34 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       return r.error ? { ok: false, code: 'usage', error: r.error } : { ok: true, data: r }
     }
     if (op === 'space-handoff' || op === 'space-takeover')
-      return { ok: false, code: 'usage', error: '사람에게 넘기기·이어받기는 다음 판(로그인 유지와 함께)입니다. 지금은 사람에게 할 일을 말로 알리고 멈추세요' }
+      return { ok: false, code: 'usage', error: '작업 공간 단위 넘기기는 다음 판입니다. 탭 하나를 사람에게 넘기려면 mab --tab <id> handoff [메모], 되찾으려면 mab --tab <id> takeover 를 쓰세요' }
+    // 손으로 넘기기(M7-5): 그 탭을 사람 차례(까닭 handoff)로 연다. 메모는 띠에만(앱 기록에는 길이만).
+    if (op === 'handoff') {
+      const id = typeof req.tab === 'string' ? req.tab.trim() : ''
+      if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
+      const miss = tabOrError(id)
+      if (miss) return miss
+      if (typeof tabs.humanHandoff !== 'function') return { ok: false, error: '사람 차례를 지원하지 않는 탭 관리입니다', tab: id }
+      if (req.note !== undefined && typeof req.note !== 'string') return { ok: false, code: 'usage', error: '메모는 글이어야 합니다: mab --tab <id> handoff [메모]', tab: id }
+      const note = typeof req.note === 'string' && req.note.trim() ? req.note.trim() : null
+      const cur = tabs.humanTurnOf?.(id)
+      if (cur) return { ok: false, code: 'human_turn', error: `이미 사람 차례입니다(까닭 ${cur.reason}). mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
+      if (!tabs.humanHandoff(id, note)) return { ok: false, code: 'human_turn', error: `이미 사람 차례입니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
+      return { ok: true, data: await maskAll({ handedOff: true, reason: 'handoff', ...(note ? { note } : {}) }), tab: id }
+    }
+    // 되찾기: 에이전트가 스스로 넘긴 탭만. 풀림·기본 인증으로 생긴 사람 차례는 사람이 "다 했음"을 눌러야 풀린다.
+    if (op === 'takeover') {
+      const id = typeof req.tab === 'string' ? req.tab.trim() : ''
+      if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
+      const miss = tabOrError(id)
+      if (miss) return miss
+      const cur = tabs.humanTurnOf?.(id)
+      if (!cur) return { ok: false, code: 'usage', error: `탭 ${id} 는 사람 차례가 아닙니다. 되찾을 것이 없습니다 (넘기려면 mab --tab ${id} handoff [메모])`, tab: id }
+      if (cur.reason !== 'handoff') return { ok: false, code: 'human_turn', error: `탭 ${id} 의 사람 차례는 로그인 풀림·기본 인증 때문에 생겼습니다. 사람이 앱 창에서 "다 했음"을 눌러야 풀립니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
+      const r = tabs.humanTakeover?.(id)
+      if (!r?.released) return { ok: false, code: 'human_turn', error: `탭 ${id} 를 되찾지 못했습니다`, tab: id }
+      return { ok: true, data: await maskAll({ tookOver: true, now: tabs.urlOf?.(id) ?? '' }), tab: id }
+    }
     if (op === 'tab-close' || op === 'tab-show') {
       if (typeof req.tab !== 'string' || !req.tab.trim()) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(req.tab)
@@ -533,7 +576,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
       // 사람 차례인 탭: 읽기 말고는 엔진에 닿기 전에 거절한다(비밀번호 칸 입력 거절이 먼저, 시험 도우미는 지나간다)
-      if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
+      if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
       // 기본 인증 요구가 걸린 탭: 쪽이 적재 중이라 엔진이 붙지 못하고 16초 뒤 실패한다. 읽기는 앱이 직접 정직하게 답한다(M6-4).
       const authWait = tabs.basicAuthOf?.(id)
       if (authWait && args[0] !== 'dialog') {
@@ -565,7 +608,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const watch = LOGIN_WATCH.has(args[0]) && !(args[0] === 'dialog' && args[1] === 'status') && typeof tabs.loginBegin === 'function' && typeof tabs.loginCheck === 'function'
       const loginBegin = watch ? await tabs.loginBegin(id) : null
       // 답이 나간 뒤 같은 문서에 로그인 칸이 새로 생긴 것(늦은 풀림): 이 동작은 엔진에 보내지 않고 사람 차례로 거절한다(M6-7)
-      if (loginBegin?.late && !helperAllowed(req, id)) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
+      if (loginBegin?.late && !helperAllowed(req, id)) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
       // 쪽 안 스크립트: 어느 프레임에든 비밀번호 칸이 있거나(숨은 칸 포함) 사람 차례이면 실행 전에 거절, 칸 정보를 못 읽어도 거절(모르면 막는다, M7-2)
       if (isScriptCommand(view, args)) {
         if (unreadable) return { ok: false, code: 'secret_unreadable', error: '비밀번호 칸 정보를 지금 읽지 못했습니다. 잠시 뒤 다시 하세요', tab: id }
