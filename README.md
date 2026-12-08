@@ -15,3 +15,7 @@ node bin/mab.mjs --tab t2 get title                       # 그 탭에 명령. -
 ## 따라 만들기
 
 [docs/HOW-TO-BUILD.md](docs/HOW-TO-BUILD.md) — 비개발자도 따라 할 수 있는 순서와, 왜 이렇게 만들었는지.
+
+## 다음에 할 일
+
+[docs/NEXT.md](docs/NEXT.md) — Windows, 로그인 유지·프로필, 서명된 앱 만들기 같은 다음 판 후보.

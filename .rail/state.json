@@ -1,7 +1,7 @@
 {
   "project": "timingila",
-  "stage": "check",
-  "milestone": "M1",
+  "stage": "done",
+  "milestone": null,
   "step": null,
   "waiting_for": "none",
   "human_ask": null,
@@ -14,6 +14,15 @@
         "result": "pass",
         "note": "(조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: 최소판 M0 장면 S1 됨)",
         "at": "2026-12-08T02:41:25.430Z",
+        "rehearsal": {
+          "pass": 8,
+          "total": 8
+        }
+      },
+      "M1": {
+        "result": "pass",
+        "note": "(조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: M1 섞임 막기 장면 S2 됨)",
+        "at": "2026-12-08T03:40:51.536Z",
         "rehearsal": {
           "pass": 8,
           "total": 8
@@ -53,17 +62,19 @@
       ]
     },
     "unplanned": {
-      "M0": 0
+      "M0": 0,
+      "M1": 0
     }
   },
   "closed": [
-    "M0"
+    "M0",
+    "M1"
   ],
-  "updated": "2026-12-08T02:56:03.850Z",
+  "updated": "2026-12-08T03:41:16.269Z",
   "busy": {
-    "who": "claude:05e7685a-06b8-440f-8d3e-2356102e92aa",
-    "at": "2026-12-08T02:56:00.235Z",
-    "cmd": "rehearsal-record M1"
+    "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
+    "at": "2026-12-08T03:40:51.532Z",
+    "cmd": "answer 됨 (조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: M1 섞임 막기 장면 S2 됨)"
   },
   "leader_session": "135e526e-da0c-4023-a1c2-0a3431af4363"
 }
