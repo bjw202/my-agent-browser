@@ -433,3 +433,5 @@
 {"t":"2026-12-08T10:16:05.557Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-5","result":"ok","dispatch":"ctx_c4de4a8042d2","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T10:16:05.557Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-5","terminal":"structworker_6b1d8445-e760-45f2-8637-d0fc319dc8c0","dispatch":"ctx_c4de4a8042d2"}
 {"t":"2026-12-08T10:17:34.999Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-5-check","agent":"claude","role":"check","terminal":"structworker_672168e0-bf80-41c5-8700-16fc4570e8d6","dispatch":"ctx_97e27ff63f75","name":"M6-5-check S9 긴 시험과 과제 T13s 확인","spec":".orchestration/M6-5-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T10:32:13.580Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-5-check","result":"ok","dispatch":"ctx_97e27ff63f75","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T10:32:13.581Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-5-check","terminal":"structworker_672168e0-bf80-41c5-8700-16fc4570e8d6","dispatch":"ctx_97e27ff63f75"}
