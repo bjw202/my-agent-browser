@@ -552,3 +552,9 @@
 {"t":"2026-12-08T12:20:01.634Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-5-fix","agent":"claude","role":"fix","terminal":"structworker_fe6adb5b-4f3c-4029-ad6b-11bf40706897","dispatch":"ctx_522225573238","name":"M7-5-fix handoff 중 생긴 로그인 차례를 takeover 가 풀지 못하게","spec":".orchestration/M7-5-fix-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T12:24:27.869Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-5-fix","result":"ok","dispatch":"ctx_522225573238","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T12:24:27.869Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-5-fix","terminal":"structworker_fe6adb5b-4f3c-4029-ad6b-11bf40706897","dispatch":"ctx_522225573238"}
+{"t":"2026-12-08T12:24:28.057Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-5"}
+{"t":"2026-12-08T12:24:28.058Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"feature-check","step":"M7-5"}
+{"t":"2026-12-08T12:24:28.059Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-5","role":"기능","note":"확인 must 1(handoff 중 기본 인증을 takeover 가 풂) 고침(c8ee2b9), 재현 1/1, node --test 218(직접), 실제 앱 handoff·takeover·기본 인증 거절 확인, 앱·데몬 0 · 기능 커밋 28a1220","commit":"c8ee2b9"}
+{"t":"2026-12-08T12:24:50.398Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-6"}
+{"t":"2026-12-08T12:24:50.399Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-6","role":"기능"}
+{"t":"2026-12-08T12:24:58.043Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-6","agent":"claude","role":"feature","terminal":"structworker_c69460b6-0ee0-493b-8b6d-b128472b2c80","dispatch":"ctx_53e1ec26b4a9","name":"M7-6 작은 보강","spec":".orchestration/M7-6-spec.md","via":"orca-agent"}
