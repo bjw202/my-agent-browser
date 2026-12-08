@@ -11,7 +11,7 @@
 1. 그 탭 어느 프레임에든 비밀번호 칸이 있었던 적이 있다(보이든 숨든, 열린·닫힌 shadow root 안 포함).
 2. 그 탭에서 로그인 꼴 사람 차례(풀림·401·기본 인증)가 열린 적이 있다.
 3. 그 탭 어느 프레임이 "로그인 사이트"를 연 적이 있다. 로그인 사이트 = 사람이 로그인을 마친 사이트와 비밀번호 칸이 보인 사이트(호스트 이름만), 앱 자리에 0600 으로 남겨 껐다 켜도 이어지고 `mab login forget` 이 함께 지운다.
-4. 비밀번호 칸 탐침이 그 탭 어느 프레임에서든 실패했다(못 읽으면 엄격한 쪽).
+4. 비밀번호 칸 탐침이 그 탭 어느 프레임에서든 실패했다(못 읽으면 엄격한 쪽) 탐침 함수가 있는데 null·예외를 낸 경우다. 탭 관리 쪽에 탐침 함수가 아예 없는 가짜 탭(앱 없이 도는 잠긴 시험)은 로그인 안 한 탭으로 센다.
 
 로그인한 탭인지는 탭 목록에 한 낱말로 보인다(예: `strict`).
 
@@ -19,7 +19,7 @@
 - 읽기: snapshot, get text·title·url·count·box, 비밀번호 칸이 아닌 보이는 칸의 get value, screenshot, tab list, dialog status
 - 동작: open(이동)·back·forward·reload, click·dblclick·hover·focus·scroll·scrollintoview, 비밀번호 칸이 아닌 칸의 fill·type·press·select·check·uncheck, find(text·role·label 등)와 그 동작, wait(선택자·시간·글·주소 — `--fn` 빼고), upload·download, dialog accept·dismiss
 - 앱 명령: wait-human, handoff·takeover, tab 명령, space 명령
-- 그 밖 모두 거절: eval(과 `mab js` 의 eval 걸음·eval 을 쓰는 프레임 도우미), get html·attr, 쿠키·저장소(이름 보기 포함), 네트워크·콘솔 기록, state save·show·load·`--restore` 류, 엔진 쪽 로그인·인증·HTTP 자격 증명, 표에 없는 새 명령과 공통 옵션. 거절은 엔진에 닿기 전, 코드 `strict_tab`, 종료 코드 1, 한 줄 안내(대신 할 길).
+- 그 밖 모두 거절: eval(과 `mab js` 의 eval 걸음·eval 을 쓰는 프레임 도우미), get html·attr, 쿠키·저장소(이름 보기 포함), 네트워크·콘솔 기록, state save·show·load·`--restore` 류, 엔진 쪽 로그인·인증·HTTP 자격 증명, 표에 없는 새 명령과 공통 옵션. 거절은 엔진에 닿기 전, 코드 `strict_tab`, 종료 코드 1, 한 줄 안내(대신 할 길). 거절 차례는 옛 코드가 먼저다: `secret_input`·`human_turn`·`secret_script`·`secret_unreadable`(탐침 실패) 에 걸리면 그 코드로, 그 밖이 `strict_tab` 이다(잠긴 시험과 과제가 기대하는 코드를 바꾸지 않는다).
 - 분류표는 엔진 0.43.0 도움말 전체(명령별 `--help` 포함)로 만들어 코드에 두고, 도움말에 있는데 분류표에 없는 명령·옵션이 있으면 시험이 실패한다(엔진 판을 올리면 다시 대조).
 - `mab js` 는 걸음마다 같은 관문을 지난다(걸음은 모두 같은 `run` 요청이다). 그래서 로그인한 탭에서 `mab js` 의 클릭·읽기 걸음은 되고 eval 걸음은 거절된다.
 
