@@ -1,7 +1,7 @@
 {
   "project": "timingila",
-  "stage": "milestone",
-  "milestone": "M7",
+  "stage": "decide",
+  "milestone": "M8",
   "step": null,
   "waiting_for": "none",
   "human_ask": null,
@@ -72,6 +72,15 @@
           "pass": 12,
           "total": 12
         }
+      },
+      "M7": {
+        "result": "pass",
+        "note": "rail/rehearsal/M7 을 직접 열었다. 파일 13개 가운데 사진은 5장(0·1·5·7·8.png, 모두 1200x800 앱 창만, 가짜 계정 test-user, 비밀번호 칸 점 표시)이고 나머지 8개는 글 출력이다 — 질문의 \"스크린샷 13장\"은 틀렸으니 장면 기록에는 사진 5장 + 글 8개로 적는다. 5.png 탭 줄에 \"로그인한 탭\" 표지. 리허설 폴더·log·review 에서 흉내 계정 비밀번호 0회(내가 검색). 실패 1건(2번)은 press Enter 의 거절 코드가 secret_input 이 아니라 human_turn 인 것뿐이고 입력은 모두 막혔다(칸 가린 글자 8 그대로) — D-18 의 거절 차례(사람 차례가 먼저)대로라 안전 결함이 아니다. 점검표 기대값을 \"거절(secret_input 또는 human_turn)\"으로 고친다. 미룬 5건은 주인 결정(2026-12-09 \"가로 해\", 리더 세션에서 주인이 직접)대로 받는다. 판정은 주인이 장면 판정을 맡긴 말(2026-12-08 \"그래 자율 진행해. 진짜 필요한 부분만 나에게 물어라.\")에 따라 codercoder 가 한다. M7 을 닫고, M8 승인을 묻기 전에 알려 달라(레일 재설치와 재감사).",
+        "at": "2026-12-08T17:06:06.881Z",
+        "rehearsal": {
+          "pass": 12,
+          "total": 13
+        }
       }
     },
     "rehearsed": {
@@ -132,6 +141,19 @@
         "pass": 12,
         "failed": [],
         "at": "2026-12-08T11:06:01.456Z"
+      },
+      "M7": {
+        "total": 13,
+        "pass": 12,
+        "failed": [
+          {
+            "id": "2",
+            "check": "(S7) AI 의 비밀번호 칸 입력 거절",
+            "saw": "fill·type 은 secret_input 종료 코드 1, press Enter 는 종료 코드 1 이지만 코드가 human_turn(점검표는 secret_input); 칸 값 안 바뀜(가린 글자 8 그대로). 입력은 모두 막힘",
+            "judge": "taste"
+          }
+        ],
+        "at": "2026-12-08T17:04:59.917Z"
       }
     },
     "plan_marks": {
@@ -291,7 +313,8 @@
       "M3": 0,
       "M4": 0,
       "M5": 0,
-      "M6": 0
+      "M6": 0,
+      "M7": 1
     }
   },
   "closed": [
@@ -301,13 +324,14 @@
     "M3",
     "M4",
     "M5",
-    "M6"
+    "M6",
+    "M7"
   ],
-  "updated": "2026-12-08T16:55:24.402Z",
+  "updated": "2026-12-08T17:07:40.079Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T16:55:24.395Z",
-    "cmd": "answer 가로 해"
+    "at": "2026-12-08T17:07:40.016Z",
+    "cmd": "advance close"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
