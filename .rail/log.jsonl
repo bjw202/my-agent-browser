@@ -621,3 +621,6 @@
 {"t":"2026-12-08T15:05:05.295Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-9","terminal":"structworker_4336d485-5a95-4cdb-9e0d-9fe5bed4e59b","dispatch":"ctx_612bcc06a0bb"}
 {"t":"2026-12-08T15:06:22.081Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-9"}
 {"t":"2026-12-08T15:06:22.082Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-9","role":"고침","note":"닫힌 shadow 칸 셈: 재현 49/49, node --test 375/375(리더 직접), run-tasks 3/3 건너뜀 0, snapshot +22ms","commit":"639725b"}
+{"t":"2026-12-08T15:06:27.033Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-12"}
+{"t":"2026-12-08T15:06:27.036Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-12","role":"마지막 리뷰"}
+{"t":"2026-12-08T15:07:13.068Z","event":"worker_start","stage":"milestone","milestone":"M7","note":"M7-12"}
