@@ -7,6 +7,11 @@
       "name": "T-03",
       "command": "node scripts/run-tasks.mjs --runs 1 --only T6-T11",
       "why": "다리 너머 대화 상자·새 창·내려받기·올리기·여러 쪽·프레임(앱이 꺼져 있으면 3 건너뜀)"
+    },
+    {
+      "name": "T-04",
+      "command": "node checks/T-04.mjs",
+      "why": "S8: 흉내 사이트에 사람 몫 로그인 → 앱 끄기·켜기 → 로그인 없이 업무 첫 화면(앱 창이 잠깐 두 번 뜸, 임시 앱 자리)"
     }
   ],
   "codexRoles": [
