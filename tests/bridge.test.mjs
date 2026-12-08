@@ -101,16 +101,33 @@ test('토큰이 맞으면 명령이 그 탭 디버거로만 간다(탭 둘이 �
 })
 
 test('소스 어디에도 앱 전체를 여는 원격 디버깅 스위치가 없다', () => {
+  // 예외는 이름으로 하나뿐(D-18, 조정자 허락 2026-12-08): src/main/strict.mjs 의 "모든 탭에서 거절" 칸, 엔진 connect 명령의 거절 옵션 목록 한 자리.
+  // 그 밖의 파일이나 같은 파일의 다른 자리에 나오면 실패한다. 글자를 쪼개거나 이어 붙여 비켜 가지 않는다.
+  const WORD = 'remote-debugging-port'
+  const ALLOWED = path.join('src', 'main', 'strict.mjs')
   const hits = []
+  const allowedLines = []
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name)
       if (e.isDirectory()) walk(p)
-      else if (/\.(mjs|cjs|js|json|html)$/.test(e.name) && fs.readFileSync(p, 'utf8').includes('remote-debugging-port')) hits.push(path.relative(ROOT, p))
+      else if (/\.(mjs|cjs|js|json|html)$/.test(e.name)) {
+        const text = fs.readFileSync(p, 'utf8')
+        if (!text.includes(WORD)) continue
+        const rel = path.relative(ROOT, p)
+        if (rel !== ALLOWED) hits.push(rel)
+        else for (const line of text.split('\n')) if (line.includes(WORD)) allowedLines.push(line)
+      }
     }
   }
   for (const d of ['src', 'bin', 'scripts']) if (fs.existsSync(path.join(ROOT, d))) walk(path.join(ROOT, d))
   const pkg = fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')
-  if (pkg.includes('remote-debugging-port')) hits.push('package.json')
+  if (pkg.includes(WORD)) hits.push('package.json')
   assert.deepEqual(hits, [])
+  // 거절 목록 한 자리에만: 한 줄, 그 줄에 한 번, 그 줄은 connect 의 모든 탭 거절(X) 칸
+  assert.ok(allowedLines.length <= 1, `${ALLOWED} 에 ${allowedLines.length}줄`)
+  for (const line of allowedLines) {
+    assert.equal(line.split(WORD).length - 1, 1, `${ALLOWED} 한 줄에 여러 번`)
+    assert.match(line, /^\s*connect:\s*\{\s*t:\s*X\s*,\s*opts:\s*\[\s*'--remote-debugging-port'\s*\]\s*\}/, `${ALLOWED}: 거절 목록 자리 밖`)
+  }
 })
