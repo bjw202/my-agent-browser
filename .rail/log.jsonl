@@ -67,3 +67,9 @@
 {"t":"2026-12-08T02:42:35.209Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"step-start","step":"M1-2"}
 {"t":"2026-12-08T02:42:35.210Z","event":"step_start","stage":"milestone","milestone":"M1","step":"M1-2","role":"기능","alongside":["M1-1"]}
 {"t":"2026-12-08T02:42:35.210Z","event":"gate_warning","stage":"milestone","milestone":"M1","target":"step-start","step":"M1-2","warnings":["docs/plan/M1.md M1-1: 뒤 step M1-2 이 시작됐는데 이 step 의 \"상태\" 칸이 ✅ 가 아닙니다"]}
+{"t":"2026-12-08T02:48:17.745Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"step-done","step":"M1-1"}
+{"t":"2026-12-08T02:48:17.745Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"feature-check","step":"M1-1"}
+{"t":"2026-12-08T02:48:17.746Z","event":"step_done","stage":"milestone","milestone":"M1","step":"M1-1","role":"기능","note":"확인 must 0(Sonnet), node --test 22개 통과, 숨긴 앱 mix-test 20회 섞임 0 실패 0 남은 데몬 0, 같은 양식 탭을 쓰게 한 사본은 섞임 2 를 잡음","commit":"c7adaea"}
+{"t":"2026-12-08T02:48:17.825Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"step-done","step":"M1-2"}
+{"t":"2026-12-08T02:48:17.825Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"feature-check","step":"M1-2"}
+{"t":"2026-12-08T02:48:17.826Z","event":"step_done","stage":"milestone","milestone":"M1","step":"M1-2","role":"기능","note":"확인 must 0(Sonnet), node --test 22개 통과, 숨긴 앱 mix-test 20회 섞임 0 실패 0 남은 데몬 0, 같은 양식 탭을 쓰게 한 사본은 섞임 2 를 잡음","commit":"8a3fee2"}
