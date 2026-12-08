@@ -3,7 +3,7 @@
     {
       "what": "시험 모드 앱에서 127.0.0.1 밖 쪽(예: the-internet)의 사람 차례 탭도 helper:true 요청(click 등)이 사람 차례 거절을 통과해 엔진까지 가고, human-done helper 도 출처를 안 본다. 출처 검사(isLocalOrigin)는 fill 한 길에만 걸려 있어 '사람 차례 통과는 시험 전용 자리+127.0.0.1 쪽에서만'을 어긴다 (commands.mjs 533·565행 testMode&&helper 통과, human-done 432행)",
       "repro": ".rail/check/M7-3/human-turn-origin.test.mjs (지금 실패)",
-      "fixed": "M7-3-fix"
+      "fixed": "M7-3 bd1178f"
     }
   ],
   "nice": [
