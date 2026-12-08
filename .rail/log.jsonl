@@ -399,3 +399,8 @@
 {"t":"2026-12-08T09:09:05.342Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-start","step":"M6-3"}
 {"t":"2026-12-08T09:09:05.343Z","event":"step_start","stage":"milestone","milestone":"M6","step":"M6-3","role":"기능"}
 {"t":"2026-12-08T09:09:43.226Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-3","agent":"claude","role":"feature","terminal":"structworker_a7386422-8abd-47b0-a85a-ebba36f07151","dispatch":"ctx_8b826ecbaccb","name":"M6-3 사람 차례 (G32, D-13 B)","spec":".orchestration/M6-3-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T09:14:44.842Z","event":"hook_blocked","stage":"milestone","milestone":"M6","hook":"guard-tests","file":"tests/logout-detect.test.mjs","tool":"Bash"}
+{"t":"2026-12-08T09:14:49.367Z","event":"hook_blocked","stage":"milestone","milestone":"M6","hook":"guard-tests","file":"tests/logout-detect.test.mjs","tool":"Edit"}
+{"t":"2026-12-08T09:18:17.746Z","event":"hook_passed","stage":"milestone","milestone":"M6","hook":"stop-check","reason":"worker-busy","workers":["M6-3"]}
+{"t":"2026-12-08T09:21:39.033Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-3","result":"ok","dispatch":"ctx_8b826ecbaccb","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T09:21:39.033Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-3","terminal":"structworker_a7386422-8abd-47b0-a85a-ebba36f07151","dispatch":"ctx_8b826ecbaccb"}

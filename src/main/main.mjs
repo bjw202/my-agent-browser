@@ -1,6 +1,6 @@
 // 앱 시작점: 창 하나, 위에 탭 줄, 아래에 지금 탭. 조종 길은 탭마다 다리(tabs.mjs)뿐이고,
 // 앱 전체를 여는 원격 디버깅 포트 스위치는 쓰지 않는다(판정 보고 위험 2).
-import { app, BaseWindow, ipcMain, safeStorage, session, WebContentsView } from 'electron'
+import { app, BaseWindow, ipcMain, Notification, safeStorage, session, WebContentsView } from 'electron'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,33 @@ import { Engine } from './engine.mjs'
 import { createLoginKeep } from './login-keep.mjs'
 import { APP_NAME, engineSocketDir, loginKeepFile, mabHome, socketPath } from './paths.mjs'
 import { startServer } from './server.mjs'
-import { TAB_BAR_HEIGHT, TabManager } from './tabs.mjs'
+import { TabManager } from './tabs.mjs'
+
+// 사람 차례 알림(창 앞으로·운영체제 알림·독 튕기기)은 이 함수들로만 한다. MAB_QUIET=1 이면 하지 않는다(시험·확인이 주인 화면을 건드리지 않게).
+// 조용함 = MAB_QUIET=1 또는 시험 모드(MAB_TEST_MODE=1): 시험·확인이 주인의 키보드 포커스를 뺏지 않게 창을 앞으로 올리지도 알리지도 않는다.
+export const isQuiet = (env = process.env) => env.MAB_QUIET === '1' || env.MAB_TEST_MODE === '1'
+export function humanTurnNotifier({ win, quiet = isQuiet(), log = (m) => console.log(`[mab] ${m}`), bounce = () => app.dock?.bounce('critical'), notify = (o) => new Notification(o), supported = () => Notification.isSupported(), front = () => (win.show(), win.focus(), app.focus({ steal: true })) } = {}) {
+  return (id) => {
+    if (quiet) return
+    try {
+      front()
+    } catch {}
+    const fallback = (why) => {
+      log(`사람 차례 알림을 못 띄웠습니다(${why}): 탭 ${id}`)
+      try {
+        bounce()
+      } catch {}
+    }
+    try {
+      if (!supported()) return fallback('지원 안 함')
+      const n = notify({ title: '사람 차례', body: `탭 ${id}: 로그인한 뒤 앱의 "다 했음"을 누르세요` })
+      n.once?.('failed', () => fallback('실패'))
+      n.show()
+    } catch {
+      fallback('오류')
+    }
+  }
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 app.setName(APP_NAME)
@@ -26,19 +52,25 @@ app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling')
 
 export async function startApp() {
   await app.whenReady()
-  const win = new BaseWindow({ width: 1200, height: 800, title: 'my-agent-browser', titleBarStyle: 'hiddenInset' })
+  // 조용하면 숨긴 채 만들어 포커스를 가져가지 않는 showInactive 로만 보인다(앞 앱이 그대로 앞에 남는다)
+  const quiet = isQuiet()
+  const win = new BaseWindow({ width: 1200, height: 800, title: 'my-agent-browser', titleBarStyle: 'hiddenInset', show: !quiet })
+  if (quiet) win.showInactive()
   const bar = new WebContentsView({ webPreferences: { preload: path.join(here, 'tabbar-preload.cjs'), sandbox: true, contextIsolation: true } })
   win.contentView.addChildView(bar)
-  const placeBar = () => bar.setBounds({ x: 0, y: 0, width: win.getContentBounds().width, height: TAB_BAR_HEIGHT })
+  const tabs = new TabManager(win)
+  const placeBar = () => bar.setBounds({ x: 0, y: 0, width: win.getContentBounds().width, height: tabs.barHeight() })
   placeBar()
   win.on('resize', placeBar)
+  tabs.on('layout', placeBar)
+  tabs.on('human-turn', humanTurnNotifier({ win }))
   await bar.webContents.loadFile(path.join(here, 'tabbar.html'))
-
-  const tabs = new TabManager(win)
   tabs.on('changed', (list) => {
     if (!bar.webContents.isDestroyed()) bar.webContents.send('mab:tabs', list)
   })
   ipcMain.on('mab:activate', (e, id) => e.sender === bar.webContents && tabs.activate(id))
+  // 띠의 "다 했음"(force=false)·"그대로 넘기기"(force=true): 탭 줄 화면에서만 받는다
+  ipcMain.on('mab:human-done', (e, id, force) => e.sender === bar.webContents && void tabs.humanDone(String(id), { force: force === true }))
   ipcMain.on('mab:close', (e, id) => e.sender === bar.webContents && void tabs.close(id))
   win.on('closed', () => app.quit())
   return { win, tabs }

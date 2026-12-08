@@ -2,7 +2,7 @@
 // 종료 코드: 0 성공, 1 명령 실패, 2 쓰는 법 잘못, 3 앱이 꺼져 있음.
 import net from 'node:net'
 import path from 'node:path'
-import { NEED_TAB, USE_UPLOAD, engineView } from '../main/commands.mjs'
+import { NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView } from '../main/commands.mjs'
 import { socketPath } from '../main/paths.mjs'
 
 export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요). 자세한 안내: mab skill
@@ -12,6 +12,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
       예) get title | snapshot -i | click "li.next a" | fill "#q" "글자" | open <주소>
           wait --url "**/done" | wait --text "끝" | eval "document.title" | screenshot a.png
           upload "#file" a.txt | download "a.pdf-link" 저장.pdf | dialog accept [글] | dialog dismiss
+  mab --tab <id> wait-human [--timeout-ms ms]  사람 차례(로그인 필요)인 탭에서 사람이 "다 했음"을 누를 때까지 기다림
   mab login forget                      (사람용) 앱이 남긴 내 로그인을 지움. 열린 탭 로그인은 그대로
   mab js [--timeout-ms <ms>] [파일 | -e '<코드>' | 표준 입력]  스크립트 한 번에 여러 동작 (tab("t3"), newTab(주소), tabs())
 
@@ -112,6 +113,18 @@ export function parseArgs(argv, env = process.env) {
   }
   // D-03(A): 탭 명령에는 --tab 이 꼭 있어야 한다(앱 쪽도 같은 문구로 거절한다)
   if (!tab) return { error: NEED_TAB }
+  // 사람 차례 기다리기: mab --tab t3 wait-human [--timeout-ms ms]
+  if (rest[0] === 'wait-human') {
+    let timeoutMs
+    for (let k = 1; k < rest.length; k++) {
+      const a = rest[k]
+      if (a !== '--timeout-ms' && !a.startsWith('--timeout-ms=')) return { error: '쓰는 법: mab --tab <id> wait-human [--timeout-ms <밀리초>]' }
+      const raw = a.includes('=') ? a.slice(a.indexOf('=') + 1) : rest[++k]
+      timeoutMs = Number(raw)
+      if (raw === undefined || String(raw).trim() === '' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return { error: '쓰는 법: mab --tab <id> wait-human [--timeout-ms <0보다 큰 밀리초>]' }
+    }
+    return { req: { op: 'wait-human', tab, ...(timeoutMs ? { timeoutMs } : {}) }, sendTimeoutMs: (timeoutMs ?? WAIT_HUMAN_DEFAULT_MS) + 30_000 }
+  }
   const args = [...rest]
   const at = PATH_ARG[args[0]]
   if (at && args[at] && !args[at].startsWith('-')) args[at] = path.resolve(args[at])
@@ -164,7 +177,9 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
       return err.write(`mab js: 스크립트를 읽지 못했습니다 (${e.message})\n`), 2
     }
     try {
-      await runScript(code, { send, session: p.session, out, timeoutMs: p.timeoutMs })
+      // 사람을 기다리는 걸음은 소켓 시간 한도를 그 기다림에 맞춘다
+      const stepSend = (req) => send(req, req?.op === 'wait-human' ? { timeoutMs: (req.timeoutMs ?? WAIT_HUMAN_DEFAULT_MS) + 30_000 } : undefined)
+      await runScript(code, { send: stepSend, session: p.session, out, timeoutMs: p.timeoutMs })
       return 0
     } catch (e) {
       err.write(`mab js: ${String(e?.message ?? e).split('\n')[0]}\n`)
@@ -172,7 +187,7 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
       return e?.code === 'app_down' ? 3 : e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1
     }
   }
-  const res = await send(p.req)
+  const res = await send(p.req, p.sendTimeoutMs ? { timeoutMs: p.sendTimeoutMs } : undefined)
   if (res.down) {
     err.write('mab: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요.\n')
     return 3

@@ -84,6 +84,8 @@ const reasonOf = (r) => {
   const lo = r?.data?.receipt?.loggedOut ?? r?.receipt?.loggedOut
   return lo ?? null
 }
+// 사람 차례(M6-3)가 열리면 에이전트 동작이 거절되므로, 시험 도우미가 "그대로 넘기기"를 눌러 다음 걸음으로 간다
+const free = (tab) => send({ op: 'human-done', tab, helper: true, passOn: true })
 const openTab = async (url) => {
   const c = await send({ op: 'tab-create', url })
   assert.ok(c.ok, JSON.stringify(c))
@@ -92,6 +94,7 @@ const openTab = async (url) => {
 // 사람 몫(시험 도우미): 흉내 사이트에 로그인해 앱 쿠키 통에 세션을 만든다
 async function login(tab) {
   await run(tab, ['open', `${sim.login}/login?next=${encodeURIComponent(sim.app + '/list')}`])
+  await free(tab) // 로그인 쪽을 열면 사람 차례가 열리므로(사람이 로그인하는 중), 도우미가 사람 몫을 하는 동안은 풀어 둔다
   await run(tab, ['fill', 'input[name=username]', accounts.username], { helper: true })
   await run(tab, ['fill', 'input[type=password]', accounts.password], { helper: true })
   const r = await run(tab, ['click', 'button[type=submit]'])
@@ -146,6 +149,7 @@ test('흉내 사이트 꼴 넷: 풀린 쪽을 열면 newPasswordField', async ()
     sim.expireAll()
     const r = await run(t, ['open', sim.app + url])
     assert.equal(reasonOf(r), 'newPasswordField', `${mode}: ${JSON.stringify(r).slice(0, 200)}`)
+    await free(t)
   }
   // alert 꼴: 열기 답엔 대화 상자, 풀기 답에 loggedOut
   sim.setExpireMode('redirect')
@@ -158,6 +162,7 @@ test('흉내 사이트 꼴 넷: 풀린 쪽을 열면 newPasswordField', async ()
   assert.ok(dlg, '대화 상자가 안 뜸')
   const d = await run(t, ['dialog', 'accept'])
   assert.equal(reasonOf(d), 'newPasswordField', JSON.stringify(d).slice(0, 200))
+  await free(t)
   // 로그인 칸이 이미 보이는 쪽에서 한 동작(다시 읽기·채우기·새로고침)은 다시 알리지 않는다
   for (const args of [['reload'], ['fill', 'input[name=username]', 'x'], ['eval', '1+1']]) {
     const again = await run(t, args)
@@ -170,6 +175,7 @@ test('기본 인증과 401: 까닭 basicAuth, 401', async () => {
   const t = (await openTab('about:blank')).data.id
   const b = await run(t, ['open', sim.app + '/basic/'])
   assert.equal(reasonOf(b), 'basicAuth', JSON.stringify(b).slice(0, 200))
+  await free(t)
   const p = await run(t, ['open', side.url + '/p401'])
   assert.equal(reasonOf(p), '401', JSON.stringify(p).slice(0, 200))
   await send({ op: 'tab-close', tab: t })
@@ -178,6 +184,7 @@ test('기본 인증과 401: 까닭 basicAuth, 401', async () => {
 test('탭 만들기: 처음 연 쪽이 곧바로 로그인 쪽이면 풀림, 숨은 칸·0×0 프레임·보통 쪽은 아님', async () => {
   const first = await openTab(`${sim.login}/login`)
   assert.equal(first.data.receipt?.loggedOut, 'newPasswordField')
+  assert.ok((await send({ op: 'tab-list' })).data.tabs.find((x) => x.id === first.data.id)?.humanTurn, '처음 연 로그인 쪽은 사람 차례')
   await send({ op: 'tab-close', tab: first.data.id })
   const t = (await openTab('about:blank')).data.id
   sim.setExpireMode('redirect')

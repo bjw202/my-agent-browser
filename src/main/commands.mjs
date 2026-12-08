@@ -149,6 +149,81 @@ export function urlMatcher(pattern) {
   return (u) => re.test(u)
 }
 
+// 사람 차례(M6-3, D-13 B): 풀림을 알아챈 탭을 "사람이 로그인할 차례"로 두고, 기다리는 명령(wait-human)과 "다 했음"을 이어 준다.
+// 이 클래스는 Electron 을 모른다(탭 관리가 셈·주소 읽기 함수를 넣어 준다). 시험은 가짜 함수로 돈다.
+export const WAIT_HUMAN_DEFAULT_MS = 30 * 60 * 1000
+export const BAND_NOTE_STILL = '아직 로그인 화면이 보입니다 — 로그인한 뒤 다시 누르세요'
+export class HumanTurns {
+  #turns = new Map()
+  #waiters = new Map()
+  constructor({ count, urlOf, onOpen, onChange, onRelease } = {}) {
+    this.count = count ?? (async () => null)
+    this.urlOf = urlOf ?? (() => '')
+    this.onOpen = onOpen
+    this.onChange = onChange
+    this.onRelease = onRelease
+  }
+  // { before, reason, note } 또는 null
+  turnOf(id) {
+    return this.#turns.get(id) ?? null
+  }
+  open(id, reason, before) {
+    if (this.#turns.has(id)) return false
+    this.#turns.set(id, { before: before || this.urlOf(id) || '', reason, note: null, since: Date.now() })
+    this.onOpen?.(id, this.#turns.get(id))
+    this.onChange?.(id)
+    return true
+  }
+  // 풀리면 기다리던 쪽에 { status: 'released'|'timeout'|'gone'|'none', before, now } 를 준다
+  wait(id, timeoutMs = WAIT_HUMAN_DEFAULT_MS) {
+    const turn = this.#turns.get(id)
+    if (!turn) return Promise.resolve({ status: 'none' })
+    return new Promise((resolve) => {
+      const w = { resolve, timer: null }
+      w.timer = setTimeout(() => {
+        this.#waiters.set(id, (this.#waiters.get(id) ?? []).filter((x) => x !== w))
+        resolve({ status: 'timeout', before: turn.before })
+      }, timeoutMs)
+      this.#waiters.set(id, [...(this.#waiters.get(id) ?? []), w])
+    })
+  }
+  #settle(id, out) {
+    for (const w of this.#waiters.get(id) ?? []) {
+      clearTimeout(w.timer)
+      w.resolve(out)
+    }
+    this.#waiters.delete(id)
+  }
+  // "다 했음": 보이는 비밀번호 칸을 다시 세어 0 이면 풀고, 남으면 풀지 않고 띠 글만 바꾼다. force("그대로 넘기기")는 사람이 고른 것이라 칸이 보여도 푼다.
+  async done(id, { force = false } = {}) {
+    const turn = this.#turns.get(id)
+    if (!turn) return { released: false, none: true }
+    const n = force ? null : await this.count(id)
+    if (this.#turns.get(id) !== turn) return { released: true }
+    if (!force && n !== 0) {
+      turn.note = BAND_NOTE_STILL
+      this.onChange?.(id)
+      return { released: false, remaining: typeof n === 'number' ? n : null }
+    }
+    this.#turns.delete(id)
+    const count = force ? await this.count(id) : n
+    this.onRelease?.(id, count)
+    this.#settle(id, { status: 'released', before: turn.before, now: this.urlOf(id) })
+    this.onChange?.(id)
+    return { released: true, forced: force || undefined }
+  }
+  // 탭이 닫힘
+  drop(id) {
+    if (!this.#turns.delete(id)) return
+    this.#settle(id, { status: 'gone' })
+  }
+}
+
+// 사람 차례인 탭에서도 되는 읽기 명령(가림을 거친다). dialog 는 대화 상자 때문에 멈춘 탭을 풀 길이라 열어 둔다.
+const HUMAN_TURN_OK = new Set(['snapshot', 'screenshot', 'get', 'is', 'dialog'])
+export const humanTurnMessage = (id) =>
+  `사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`
+
 export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = process.env.MAB_TEST_MODE === '1', loginKeep = null }) {
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore) => {
@@ -232,6 +307,30 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
   }
   return async function handle(req) {
     const op = req?.op
+    // 사람이 "다 했음"을 눌러 풀릴 때까지 기다린다. 사람 차례가 아니면 곧바로 { waited: false }.
+    if (op === 'wait-human') {
+      const id = typeof req.tab === 'string' ? req.tab.trim() : ''
+      if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
+      const miss = tabOrError(id)
+      if (miss) return miss
+      if (!tabs.humanTurnOf?.(id)) return { ok: true, data: { waited: false } }
+      const ms = Number(req.timeoutMs) > 0 ? Number(req.timeoutMs) : WAIT_HUMAN_DEFAULT_MS
+      const r = await tabs.waitHuman(id, ms)
+      if (r.status === 'timeout') return { ok: false, code: 'wait_timeout', error: `${Math.round(ms / 1000)}초 안에 사람이 "다 했음"을 누르지 않았습니다. 다시 기다리려면 mab --tab ${id} wait-human`, tab: id }
+      if (r.status === 'gone') return { ok: false, error: `탭 ${id} 가 닫혔습니다`, tab: id }
+      if (r.status === 'none') return { ok: true, data: { waited: false } }
+      return { ok: true, data: await maskAll({ waited: true, before: r.before, now: tabs.urlOf?.(id) ?? '' }) }
+    }
+    // 시험 도우미 전용(시험 모드만): 사람이 "다 했음"(passOn 이면 "그대로 넘기기")을 누른 것을 대신한다
+    if (op === 'human-done') {
+      if (!(testMode && req.helper === true)) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG }
+      const id = typeof req.tab === 'string' ? req.tab.trim() : ''
+      if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
+      const miss = tabOrError(id)
+      if (miss) return miss
+      if (typeof tabs.humanDone !== 'function') return { ok: false, error: '사람 차례를 지원하지 않는 탭 관리입니다', tab: id }
+      return { ok: true, data: await tabs.humanDone(id, { force: req.passOn === true }), tab: id }
+    }
     if (op === 'tab-list') return { ok: true, data: await maskAll({ tabs: tabs.list() }) }
     if (op === 'tab-create') {
       const url = typeof req.url === 'string' && req.url ? req.url : 'about:blank'
@@ -318,6 +417,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const unreadable = typeof tabs.passwordInfo === 'function' && !info
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
+      // 사람 차례인 탭: 읽기 말고는 엔진에 닿기 전에 거절한다(비밀번호 칸 입력 거절이 먼저, 시험 도우미는 지나간다)
+      if (!(testMode && req.helper === true) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
       const urlBefore = tabs.urlOf?.(id)
       const watch = LOGIN_WATCH.has(args[0]) && !(args[0] === 'dialog' && args[1] === 'status') && typeof tabs.loginBegin === 'function' && typeof tabs.loginCheck === 'function'
       const loginBegin = watch ? await tabs.loginBegin(id) : null

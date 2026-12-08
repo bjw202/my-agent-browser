@@ -44,6 +44,8 @@ export function makeApi({ send, session = null }) {
       return m ? this.run('find', 'text', m[1].replace(/^"(.*)"$/s, '$1'), action, ...extra) : this.run(action, sel, ...extra)
     }
     goto(url) { return this.run('open', url) }
+    // 사람 차례(로그인 필요)면 사람이 "다 했음"을 누를 때까지 기다린다 → { waited, before, now }. 사람 차례가 아니면 { waited: false }.
+    waitHuman({ timeoutMs } = {}) { return call({ op: 'wait-human', tab: this.id, ...(timeoutMs ? { timeoutMs } : {}) }) }
     reload() { return this.run('reload') }
     back() { return this.run('back') }
     click(sel) { return this.act('click', sel) }

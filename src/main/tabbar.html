@@ -7,18 +7,25 @@
 <style>
   :root { color-scheme: light dark; --bg: #ececec; --tab: #dcdcdc; --on: #ffffff; --fg: #222; --tag: #5b6cff; }
   @media (prefers-color-scheme: dark) { :root { --bg: #26262a; --tab: #34343a; --on: #4a4a52; --fg: #eee; --tag: #8b98ff; } }
-  html, body { margin: 0; height: 36px; overflow: hidden; background: var(--bg); color: var(--fg); font: 12px -apple-system, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 12px -apple-system, sans-serif; }
   #tabs { display: flex; gap: 4px; padding: 5px 6px 0 80px; height: 31px; -webkit-app-region: drag; }
   .tab { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 6px; max-width: 220px; min-width: 80px; padding: 0 8px; background: var(--tab); border-radius: 6px 6px 0 0; cursor: default; }
   .tab.on { background: var(--on); }
   .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
   .id { opacity: .6; font-variant-numeric: tabular-nums; }
   .owner { color: var(--tag); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 80px; }
+  .tab.human { background: #ffb347; color: #222; }
+  .tab.human.on { background: #ffd08a; }
+  #band { display: none; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 80px; background: #ffd08a; color: #222; font-weight: 600; }
+  #band.show { display: flex; }
+  #band .msg { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #band button { border: 1px solid #b46a00; background: #fff; color: #222; border-radius: 4px; padding: 3px 10px; cursor: pointer; font: inherit; }
   .x { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 13px; }
 </style>
 </head>
 <body>
 <div id="tabs"></div>
+<div id="band"><span class="msg"></span><button id="done">다 했음</button><button id="pass" title="로그인 칸이 원래 있는 쪽이라면 그대로 넘깁니다">그대로 넘기기</button></div>
 <script src="tabbar.js"></script>
 </body>
 </html>

@@ -20,8 +20,25 @@ export async function login(tab, { username, password }, { submit = true, userSe
   await helperFill(tab, userSel, username, { sendFn })
   await helperFill(tab, passSel, password, { sendFn })
   if (submit) {
-    const res = await sendFn({ op: 'run', tab, args: ['click', buttonSel] })
+    const res = await sendFn({ op: 'run', tab, args: ['click', buttonSel], helper: true })
     if (!res.ok) throw new Error(String(res.error ?? '로그인 단추 실패').split('\n')[0])
   }
   return true
+}
+
+// "다 했음" 누르기(시험 모드만): 앱이 그 탭의 보이는 비밀번호 칸을 다시 세어 0 이면 사람 차례를 풀고, 남아 있으면 풀지 않는다.
+// 답 { released, remaining? }. 시험 모드가 아니면 HelperRefused.
+export async function done(tab, { sendFn = send } = {}) {
+  const res = await sendFn({ op: 'human-done', tab, helper: true })
+  if (res.ok) return res.data
+  if (res.code === 'secret_input') throw new HelperRefused('앱이 시험 모드가 아닙니다')
+  throw new Error(String(res.error ?? '시험 도우미 실패').split('\n')[0])
+}
+
+// "그대로 넘기기": 비밀번호 칸이 원래 있는 업무 쪽에서 사람이 칸이 보여도 풀기로 고른 것을 대신한다.
+export async function passOn(tab, { sendFn = send } = {}) {
+  const res = await sendFn({ op: 'human-done', tab, helper: true, passOn: true })
+  if (res.ok) return res.data
+  if (res.code === 'secret_input') throw new HelperRefused('앱이 시험 모드가 아닙니다')
+  throw new Error(String(res.error ?? '시험 도우미 실패').split('\n')[0])
 }

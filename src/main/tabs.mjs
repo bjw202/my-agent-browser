@@ -2,10 +2,12 @@
 // 다리 주소(토큰 포함)는 이 파일 밖으로 내보내지 않고 engine 이 환경 변수로만 쓴다.
 import { EventEmitter } from 'node:events'
 import { WebContentsView } from 'electron'
-import { countGrew, pickReason } from './commands.mjs'
+import { HumanTurns, countGrew, pickReason } from './commands.mjs'
 import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
+export const BAND_HEIGHT = 32 // 사람 차례 띠(그 탭이 지금 탭일 때만 탭 줄이 이만큼 늘어난다)
+const LATE_CHECK_MS = 200
 const TIMED_OUT = Symbol('timed-out')
 
 // 한 프레임 안의 비밀번호 칸을 읽는 글(열린 shadow root 안까지 돈다)
@@ -52,6 +54,28 @@ export class TabManager extends EventEmitter {
     super()
     this.#win = win
     this.log = (m) => console.log(`[mab] ${m}`)
+    // 사람 차례(M6-3): 상태·기다림은 HumanTurns, 여기서는 셈·주소·화면을 잇는다. 열리면 그 탭을 지금 탭으로 하고 main 이 알림 등을 한다('human-turn').
+    this.human = new HumanTurns({
+      count: (id) => this.visiblePasswordCount(id, 800),
+      urlOf: (id) => this.urlOf(id),
+      onOpen: (id, st) => {
+        this.log(`사람 차례: ${st.reason} (탭 ${id})`)
+        this.activateQuiet(id)
+        this.emit('human-turn', id, st)
+      },
+      onChange: () => {
+        this.layout()
+        this.#changed()
+      },
+      onRelease: (id, n) => {
+        const tab = this.#tabs.get(id)
+        if (!tab) return
+        if (typeof n === 'number') tab.lastVisible = n
+        tab.lastLoginCheckAt = Date.now()
+        if (n === 0) tab.workUrl = this.urlOf(id)
+        this.log(`사람 차례 끝 (탭 ${id})`)
+      },
+    })
     win.on('resize', () => this.layout())
   }
 
@@ -122,8 +146,37 @@ export class TabManager extends EventEmitter {
       wc.on(ev, () => {
         tab.lastSignalAt = Date.now()
         tab.wake?.()
+        this.#scheduleLate(tab)
       })
     }
+  }
+
+  // 답이 나간 뒤 늦게 오는 풀림(느린 이동 등): 적재·이동 신호 뒤 잠깐 있다가 훑어, 풀림이면 그 탭을 사람 차례로 연다.
+  // 에이전트가 한 번이라도 동작한 탭(lastVisible 을 아는 탭)만 본다: 사람이 혼자 쓰는 탭의 로그인 쪽은 알리지 않는다.
+  #scheduleLate(tab) {
+    if (tab.lateTimer || typeof tab.lastVisible !== 'number') return
+    tab.lateTimer = setTimeout(() => {
+      tab.lateTimer = null
+      void this.#lateCheck(tab).catch(() => {})
+    }, LATE_CHECK_MS)
+  }
+
+  async #lateCheck(tab) {
+    const id = tab.id
+    const wc = tab.view.webContents
+    if (this.#tabs.get(id) !== tab || wc.isDestroyed() || tab.dialog || tab.checking || this.human.turnOf(id) || typeof tab.lastVisible !== 'number') return
+    const since = tab.lastLoginCheckAt ?? 0
+    const found = tab.loginSignals.filter((x) => x.t > since).map((x) => x.kind)
+    const n = await this.visiblePasswordCount(id)
+    if (this.#tabs.get(id) !== tab || tab.checking || this.human.turnOf(id)) return
+    if (typeof n === 'number') {
+      if (countGrew(tab.lastVisible, n)) found.push('newPasswordField')
+      tab.lastVisible = n
+      if (n === 0) tab.workUrl = this.urlOf(id)
+    }
+    tab.lastLoginCheckAt = Date.now()
+    const reason = pickReason(found)
+    if (reason) this.human.open(id, reason, tab.workUrl)
   }
 
   #hooked = new WeakSet()
@@ -155,7 +208,9 @@ export class TabManager extends EventEmitter {
     if (!tab) return null
     const count = tab.dialog ? tab.lastVisible : await this.visiblePasswordCount(id)
     if (typeof count === 'number') tab.lastVisible = count
-    return { count: typeof count === 'number' ? count : null, t0: Date.now() }
+    const url = this.urlOf(id)
+    if (count === 0 && url) tab.workUrl = url // 로그인 칸이 없는 쪽 = 업무 쪽 주소(풀리기 전 주소)
+    return { count: typeof count === 'number' ? count : null, t0: Date.now(), url }
   }
 
   // 동작 뒤: 0.5초 동안 50ms 마다 셈을 본다(적재·이동 신호가 오면 바로 한 번 더, 적재가 끝나 조용하면 일찍 멈춤).
@@ -165,6 +220,22 @@ export class TabManager extends EventEmitter {
     if (!tab || !begin) return null
     const deadline = Date.now() + CHECK_MS
     const started = Date.now()
+    let reason = null
+    tab.checking = (tab.checking ?? 0) + 1
+    try {
+      reason = await this.#loginCheckLoop(tab, id, begin, deadline, started)
+    } finally {
+      tab.checking--
+      tab.lastLoginCheckAt = Date.now()
+    }
+    if (reason) {
+      this.log?.(`로그인 풀림: ${reason} (탭 ${id})`)
+      if (this.#tabs.has(id)) this.human.open(id, reason, tab.workUrl || begin.url)
+    }
+    return reason
+  }
+
+  async #loginCheckLoop(tab, id, begin, deadline, started) {
     let reason = null
     for (;;) {
       const found = []
@@ -185,8 +256,30 @@ export class TabManager extends EventEmitter {
       await Promise.race([wait(Math.min(POLL_MS, deadline - now)), new Promise((r) => (tab.wake = r))])
       tab.wake = null
     }
-    if (reason) this.log?.(`로그인 풀림: ${reason} (탭 ${id})`)
     return reason
+  }
+
+  // 사람 차례(M6-3)
+  humanTurnOf(id) {
+    return this.human.turnOf(id)
+  }
+
+  waitHuman(id, timeoutMs) {
+    return this.human.wait(id, timeoutMs)
+  }
+
+  humanDone(id, opts) {
+    return this.human.done(id, opts)
+  }
+
+  // 띠가 있으면 탭 줄이 그만큼 늘어난다(지금 탭이 사람 차례일 때만)
+  barHeight() {
+    return TAB_BAR_HEIGHT + (this.activeId && this.human.turnOf(this.activeId) ? BAND_HEIGHT : 0)
+  }
+
+  // 지금 탭만 바꾼다(창 앞으로·알림은 main 이 한다)
+  activateQuiet(id) {
+    if (this.#tabs.has(id)) this.activeId = id
   }
 
   // 다리가 디버거를 붙일 때 Page.enable 을 해 두므로, 같은 디버거의 신호로 대화 상자가 떴는지 안다(D-07 A).
@@ -363,7 +456,7 @@ export class TabManager extends EventEmitter {
   info(tab) {
     const wc = tab.view.webContents
     const dead = !wc || wc.isDestroyed()
-    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}) }
+    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { note: this.human.turnOf(tab.id).note } } : {}) }
   }
 
   list() {
@@ -400,6 +493,8 @@ export class TabManager extends EventEmitter {
     const tab = this.#tabs.get(id)
     if (!tab) return false
     this.#tabs.delete(id)
+    clearTimeout(tab.lateTimer)
+    this.human.drop(id)
     // 다리를 닫기 전에 엔진 데몬을 닫고 끝날 때까지 기다린다(mab tab close 가 돌아온 뒤 데몬이 남지 않게)
     await Promise.resolve(this.beforeClose?.(id, tab.endpoint)).catch(() => {})
     await tab.proxy?.stop().catch(() => {})
@@ -421,7 +516,9 @@ export class TabManager extends EventEmitter {
   layout() {
     if (this.#win.isDestroyed()) return
     const { width, height } = this.#win.getContentBounds()
-    for (const t of this.#tabs.values()) t.view.setBounds({ x: 0, y: TAB_BAR_HEIGHT, width, height: Math.max(0, height - TAB_BAR_HEIGHT) })
+    const top0 = this.barHeight()
+    for (const t of this.#tabs.values()) t.view.setBounds({ x: 0, y: top0, width, height: Math.max(0, height - top0) })
+    this.emit('layout')
     const top = this.#tabs.get(this.activeId)
     if (top) this.#win.contentView.addChildView(top.view) // 이미 있는 뷰를 다시 더하면 맨 위로 옮겨진다
   }

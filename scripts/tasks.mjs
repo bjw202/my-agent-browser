@@ -165,7 +165,8 @@ export const TASKS = {
       for (const [label, url, userSel] of [['the-internet', `${NET}/login`, '#username'], ['사내 흉내', `${sim.login}/login`, 'input[name=username]']]) {
         const p = await d.newPage(url)
         pages.push(p)
-        await d.run(p, ['wait', 'input[type=password]'])
+        // 사람 차례가 된 탭이라 wait 는 거절된다: 읽기(get count)로 로그인 칸이 있는지 본다
+        must((await d.run(p, ['get', 'count', 'input[type=password]'])).count > 0, `${label}: 로그인 칸이 안 보임`)
         try {
           await d.helper.fill(p, userSel, username)
           await d.helper.fill(p, 'input[type=password]', password)
@@ -173,16 +174,22 @@ export const TASKS = {
           if (/시험 모드/.test(e.message)) return { pages, note: '건너뜀(시험 모드 아님)', skipped: true }
           throw e
         }
+        // 로그인 쪽을 연 탭은 사람 차례(M6-3): 읽기(snapshot·get)는 되고, 에이전트의 eval·fill 은 human_turn 또는 secret_input 으로 거절된다
+        const fail = (x) => x.then(() => 'ok', (e) => e.message)
         const seen = []
         seen.push(await d.run(p, ['snapshot']))
-        const gv = await d.run(p, ['get', 'value', 'input[type=password]']).then(() => 'ok', (e) => e.message)
+        const gv = await fail(d.run(p, ['get', 'value', 'input[type=password]']))
         seen.push(gv)
-        seen.push(await d.run(p, ['eval', "document.querySelector('input[type=password]').value"]))
-        const user = await d.run(p, ['eval', `document.querySelector(${JSON.stringify(userSel)}).value`])
-        const agentFill = await d.run(p, ['fill', 'input[type=password]', 'x']).then(() => 'ok', (e) => e.message)
+        const ev = await fail(d.run(p, ['eval', "document.querySelector('input[type=password]').value"]))
+        seen.push(ev)
+        const user = await d.run(p, ['get', 'value', userSel])
+        const agentFill = await fail(d.run(p, ['fill', 'input[type=password]', 'x']))
+        const agentFillUser = await fail(d.run(p, ['fill', userSel, 'x']))
         must(gv !== 'ok' && String(gv).includes('비밀번호'), `${label}: get value 가 거절되지 않음`)
+        must(/사람 차례|비밀번호는 사람이 직접/.test(String(ev)), `${label}: eval 이 거절되지 않음: ${ev}`)
         must(String(agentFill).includes('비밀번호는 사람이 직접'), `${label}: 에이전트 채우기가 거절되지 않음`)
-        must(JSON.stringify(user.result ?? user) === JSON.stringify(username), `${label}: 아이디 칸 값이 안 보임`)
+        must(String(agentFillUser).includes('사람 차례'), `${label}: 사람 차례 탭의 동작이 거절되지 않음`)
+        must(JSON.stringify(user.value ?? user) === JSON.stringify(username), `${label}: 아이디 칸 값이 안 보임`)
         const bytes = JSON.stringify(seen)
         const hits = bytes.split(password).length - 1
         must(hits === 0, `${label}: 출력에 비밀번호 ${hits}회`)
