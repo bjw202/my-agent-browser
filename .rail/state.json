@@ -84,11 +84,11 @@
     "M0",
     "M1"
   ],
-  "updated": "2026-12-08T05:40:44.317Z",
+  "updated": "2026-12-08T05:42:55.755Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T05:40:23.589Z",
-    "cmd": "worker done M2-1-check"
+    "at": "2026-12-08T05:42:31.697Z",
+    "cmd": "worker done M2-3-check"
   },
-  "leader_session": "89b45f80-1cda-4e0f-8449-68f4c95fb72a"
+  "leader_session": "e332350b-a0d8-4912-8925-45e7478244b4"
 }
