@@ -1,0 +1,3 @@
+mab --tab t99 get title
+mab: 탭 t99 가 없습니다 (열린 탭 보기: mab tab list)
+종료 코드 1

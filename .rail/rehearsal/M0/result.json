@@ -1,0 +1,60 @@
+{
+ "items": [
+  {
+   "id": "0",
+   "check": "지금 화면이 오늘 빌드인가",
+   "result": "pass",
+   "saw": "로그에 시각이 안 찍혀 로그 파일 수정 시각 11:02:33 로 대신 봄(현재 11:02). '[mab] 준비됨' 출력됨, 탭 줄에 t1 about:blank 하나만, git 61d89d3",
+   "shot": "0.png"
+  },
+  {
+   "id": "1",
+   "check": "자동 확인",
+   "result": "pass",
+   "saw": "run-tasks --runs 3 마지막 두 줄: '남은 데몬 0', '성공 15/15'",
+   "shot": "1.txt"
+  },
+  {
+   "id": "2",
+   "check": "탭 줄에 에이전트 탭이 보인다",
+   "result": "pass",
+   "saw": "tab create → id t20. 탭 줄에 't20 Quotes to Scrape rehearsal' 표시",
+   "shot": "2.png"
+  },
+  {
+   "id": "3",
+   "check": "사람이 다른 탭을 눌러도 명령은 그 탭에서",
+   "result": "pass",
+   "saw": "t1 눌러 앞으로 옴(사진). --tab t20 get title → Quotes to Scrape, click li.next a 뒤 get url → https://quotes.toscrape.com/page/2/",
+   "shot": "3.png"
+  },
+  {
+   "id": "4",
+   "check": "없는 탭",
+   "result": "pass",
+   "saw": "'mab: 탭 t99 가 없습니다 (열린 탭 보기: mab tab list)' 종료 코드 1",
+   "shot": "4.txt"
+  },
+  {
+   "id": "5",
+   "check": "주소를 내보내지 않음",
+   "result": "pass",
+   "saw": "'mab: 조종 주소는 mab 밖으로 내보내지 않습니다' 종료 코드 2",
+   "shot": "5.txt"
+  },
+  {
+   "id": "6",
+   "check": "탭 줄 × 로 닫으면 데몬도 닫힘",
+   "result": "pass",
+   "saw": "× 눌러 닫은 뒤 tab list 에 t1 만 남음. agent-browser 프로세스 1 → 0",
+   "shot": "6.png"
+  },
+  {
+   "id": "7",
+   "check": "앱이 꺼져 있을 때",
+   "result": "pass",
+   "saw": "'mab: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요.' 종료 코드 3, agent-browser 0, Electron 0",
+   "shot": "7.txt"
+  }
+ ]
+}

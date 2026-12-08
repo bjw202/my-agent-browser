@@ -1,0 +1,3 @@
+node scripts/run-tasks.mjs --runs 3 마지막 줄:
+남은 데몬 0
+성공 15/15

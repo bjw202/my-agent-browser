@@ -1,0 +1,5 @@
+
+> my-agent-browser@0.1.0 start
+> electron .
+
+[mab] 준비됨. 소켓: ~/Library/Application Support/my-agent-browser/mab.sock

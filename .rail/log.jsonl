@@ -44,3 +44,8 @@
 {"t":"2026-12-08T01:50:57.246Z","event":"step_start","stage":"milestone","milestone":"M0","step":"M0-4","role":"마지막 리뷰"}
 {"t":"2026-12-08T02:01:43.358Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-4"}
 {"t":"2026-12-08T02:01:43.359Z","event":"step_done","stage":"milestone","milestone":"M0","step":"M0-4","role":"마지막 리뷰","note":"Fable 리뷰 must 3 모두 고침(ad8e1c1) nice 11 은 M1·나중에, node --test 17개 통과, 숨긴 앱 run-tasks 3회 15/15 남은 데몬 0, 앱 끈 뒤 데몬 0","commit":"ad8e1c1"}
+{"t":"2026-12-08T02:01:52.159Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"check","via":"advance"}
+{"t":"2026-12-08T02:01:52.160Z","event":"stage_advance","stage":"check","milestone":"M0","from":"milestone","to":"check","living":"48197f0d3398"}
+{"t":"2026-12-08T02:03:46.906Z","event":"gate_blocked","stage":"check","milestone":"M0","target":"rehearsal-record","problems":["항목 1: 스크린샷(shot) 파일이 .rail/rehearsal/M0/ 안에 없습니다","항목 4: 스크린샷(shot) 파일이 .rail/rehearsal/M0/ 안에 없습니다","항목 5: 스크린샷(shot) 파일이 .rail/rehearsal/M0/ 안에 없습니다","항목 7: 스크린샷(shot) 파일이 .rail/rehearsal/M0/ 안에 없습니다"],"back":"check"}
+{"t":"2026-12-08T02:03:50.769Z","event":"gate_passed","stage":"check","milestone":"M0","target":"rehearsal-record"}
+{"t":"2026-12-08T02:03:50.770Z","event":"rehearsal_recorded","stage":"check","milestone":"M0","file":".rail/rehearsal/M0/result.json","total":8,"pass":8,"failed":[]}
