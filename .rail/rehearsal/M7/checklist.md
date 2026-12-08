@@ -9,7 +9,7 @@
 |---|---|---|
 | 0 | 지금 화면이 오늘 빌드인가 | 앱 출력 "준비됨" 줄이 나온 시각(분)이 지금과 같음, `git log -1 --format=%h`, 탭 줄에 탭 하나, 시작 전 앞 앱 이름 |
 | 1 | (S7) 비밀번호 칸을 채운 뒤 무엇을 읽어도 글자 0 | 흉내 사이트 로그인 쪽 탭에서 도우미로 비밀번호 칸을 채운 뒤(시험 모드 길) `snapshot`·`get value 'input[type=password]'`·`tab list`·`eval document.title` 의 답: 비밀번호 글자 출현 0회, get value 와 eval 의 거절 코드 각각(코드 낱말 그대로), 칸에 든 글자 수(가린 글자 수). 앱 창 사진 |
-| 2 | (S7) AI 의 비밀번호 칸 입력 거절 | 같은 탭에서 `fill`·`type`·`press` 로 비밀번호 칸에 넣기 → 답 코드(`secret_input`)와 종료 코드(1), 칸 값이 바뀌지 않음 |
+| 2 | (S7) AI 의 비밀번호 칸 입력 거절 | 같은 탭에서 `fill`·`type`·`press` 로 비밀번호 칸에 넣기 → 거절(답 코드 `secret_input` 또는 사람 차례 탭이면 `human_turn`, D-18 거절 차례)과 종료 코드(1), 칸 값이 바뀌지 않음 |
 | 3 | (S7) 쿠키·저장소 전체 지우기 거절 | `cookies clear`, `storage local clear` 의 답 한 줄과 종료 코드(2) |
 | 4 | (S7 고침) 로그인 안 한 탭에서 쿠키·저장소는 이름만 | 흉내 사이트가 아닌 다른 로컬 쪽(예: `python3 -m http.server` 나 도우미가 띄운 평범한 쪽, localStorage 에 합성 값 하나) 탭에서 `cookies`·`storage local` 의 답: 이름은 보이고 값 자리는 가림 글자, 합성 값 출현 0회. 같은 탭 `eval 1+41` 은 42(평상시 쪽은 그대로 — 꼴이 다른 자료) |
 | 5 | (D-18) 로그인한 탭은 엄격 | 도우미 로그인 뒤 업무 쪽 탭: `tab list` 의 그 탭에 `strict` 표시, `eval 1+1`·`get html body`·`cookies` 의 답 코드(`strict_tab`)와 종료 코드(1), `snapshot`·`get text body`·`click` 은 성공. 탭 줄 사진(strict 표시가 보이면) |

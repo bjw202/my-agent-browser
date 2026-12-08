@@ -10,22 +10,23 @@
 - 시험·확인·리허설은 운영체제 창(키체인·권한·알림 허락)을 띄우지 않는다: HOME 을 바꾸지 않고, 시험 앱은 임시 `MAB_HOME` 과 `MAB_TEST_MODE=1`·`MAB_QUIET=1` 로(그때만 흉내 키체인, 기본 앱 자리면 안 켬). 창이 뜨면 단추를 누르지 말고 내 pid 를 닫고 보고
 - 비밀 키는 `.env` 에만 둔다. 커밋하지 않고, 값을 출력이나 다른 파일에 남기지 않는다.
 - 되돌리기 어려운 일(하기 전에 사람에게 묻는다): 원격 푸시, 웹 양식 제출·로그인, 주인의 Chrome 프로필이나 쿠키 건드리기
-- 이 파일은 모든 세션에 통째로 들어가므로 늘 읽힐 것(무엇·코드 지도·꼭 지킬 몇 줄)만 짧게 둔다(한도 `.rail/config.json` 의 `sizeKB`, 넘으면 닫기가 막힌다). 특정 파일을 만질 때만 필요한 규칙은 `.claude/rules/<이름>.md` 에 머리말 `paths:`(glob 목록)로 두거나 그 폴더의 `CLAUDE.md` 에 둔다(그 파일을 읽고 쓸 때만 읽힌다). `@` 가져오기는 시작 때 다 읽히므로 쓰지 않는다.
+- 이 파일은 모든 세션에 통째로 들어가니 늘 읽힐 것만 짧게(한도 `.rail/config.json` 의 `sizeKB`, 넘으면 닫기가 막힘). 특정 파일을 만질 때만 필요한 규칙은 `.claude/rules/<이름>.md`(머리말 `paths:` glob)에. `@` 가져오기는 쓰지 않는다.
 
 ## 코드 지도
-- `src/main/` 앱: 창·탭 줄·사람 차례 띠(main, tabbar.*), 탭·다리·대화 상자·비밀번호 칸·풀림 신호(tabs), 소켓 서버(server), 요청 나누기·거절·가림·영수증·사람 차례(commands), 엔진·데몬(engine), 내려받기(downloads), 작업 공간(spaces), 로그인 유지(login-keep), 맥 전용 자리(paths) — `.claude/rules/engine.md`, `app.md`, `human-turn.md`
+- `src/main/` 앱: 창·탭 줄·사람 차례 띠(main, tabbar.*), 탭·다리·대화 상자·비밀번호 칸·풀림·엄격 표지(tabs), 소켓 서버(server), 요청 나누기·거절·가림·영수증·사람 차례(commands, 앱은 `createAppHandler`), 로그인한 탭 명령 분류표(strict), 엔진·데몬(engine), 내려받기(downloads), 작업 공간(spaces), 로그인 유지·로그인 사이트 목록(login-keep), 맥 전용 자리(paths) — `.claude/rules/engine.md`, `app.md`, `human-turn.md`, `strict.md`
 - `src/vendor/orca/` Orca 에서 잘라 온 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
-- `src/cli/` 명령줄 `mab`(소켓에 JSON 한 줄), `mab js`(script.mjs), 에이전트 안내 `mab skill`(skill.mjs, 8KB 이하) — `.claude/rules/engine.md`
-- `scripts/` 과제(`run-tasks.mjs`+`tasks.mjs`, T1~T21s), 섞임(`mix-test.mjs`), ego 비교(`compare.mjs`), S9 긴 시험(`long-run.mjs`), 사내 흉내 사이트(`intranet-sim/`, 가짜 계정은 `accounts.json` 에만), 시험 도우미(`helper.mjs`, `MAB_TEST_MODE=1` 앱에서만). 주인 시연 `docs/demo-M6.md`
-- 흐름: 에이전트 `mab --tab t2 click …` → `~/Library/Application Support/my-agent-browser/mab.sock` → commands → engine(agent-browser, 환경 변수로 다리 주소) → 탭 다리 → 페이지
+- `src/cli/` 명령줄 `mab`(소켓에 JSON 한 줄), `mab js`(script.mjs), 에이전트 안내 `mab skill`(skill.mjs, 8KB 이하)
+- `scripts/` 과제(`run-tasks.mjs`+`tasks.mjs`), 섞임(`mix-test`), ego 비교(`compare`), S9 긴 시험(`long-run`), 사내 흉내 사이트(`intranet-sim/`, 가짜 계정은 `accounts.json` 에만), 시험 도우미(`helper.mjs`, 시험 모드 앱에서만), 비밀 훑기(`secret-scan`). 주인 시연 `docs/demo-M6.md`
+- 흐름: 에이전트 `mab --tab t2 click …` → `~/Library/Application Support/my-agent-browser/mab.sock` → commands(분류표·가림) → engine(agent-browser, 환경 변수로 다리 주소) → 탭 다리 → 페이지
 - 약속: 다리는 127.0.0.1+64자 토큰, 없으면 404, Origin 403, 다리 주소는 엔진 인자·mab 답에 없다 (tests/bridge, cli, run-guard)
 - 약속: 소켓 폴더 0700·소켓 0600, 앱 꺼짐 종료 코드 3, 탭을 적지 않은 탭 명령은 종료 코드 2 한 줄(D-03) (tests/cli, need-tab)
 - 약속: 탭 닫기·앱 끄기 뒤 이 앱 데몬 0, 엔진의 토큰 없는 화면 송출은 끈다 (tests/stray-daemon, tasks-leak)
-- 약속: 엔진 batch 막음, 대화 상자 뜬 탭은 곧바로 거절·풀기는 앱이 탭 디버거로, text= 는 find text 로 바꾼 뒤 검사, mab js 걸음도 같은 검사, 사람 탭은 adopt 전에는 닫지 않음 (tests/v2-guard, m2-4-dialog-review, m2-text-selector, space, skill)
-- 약속(D-10): 비밀번호 칸 값은 어떤 답·영수증·오류·탭 목록·mab js 반환에도 안 나오고, AI 의 비밀번호 칸 입력은 엔진에 닿기 전 거절, 모든 탭의 로그인 지우기(쿠키·저장소 전체)도 막음 (tests/secret-mask, m4-2-key-alias, m4-4-review, clear-guard)
-- 약속(D-11): 사람이 한 로그인은 safeStorage 로 암호화해 앱 자리 0700/0600 에만, 쿠키 이름·값은 어떤 출력에도 없음, `mab login forget` 은 열린 탭 로그인을 안 건드림, 끄기 신호 두 번에도 정리 끝까지 (tests/login-keep, login-forget, m5-1-sigterm-twice, m5-4-review, checks/T-04.mjs)
-- 약속(D-12·D-13): 동작 뒤 보이는 비밀번호 칸이 새로 생기거나 401·기본 인증이면 영수증 `loggedOut` 과 사람 차례, 사람 차례 탭은 읽기만(그 밖은 엔진 전 `human_turn`), 기본 인증 글자는 탭 줄 칸에만, 시험·조용한 모드는 창을 앞으로 안 올림 (tests/logout-detect, human-turn, basic-auth-turn, m6-4-read-basic-auth, m6-7-review, long-run, checks/T-05.mjs)
-- 새 층은 운영체제를 모르게 둔다. 맥 가정은 paths.mjs 와 engine.mjs 엔진 패키지 이름에만(기획서 "Windows로 옮길 때 바꿀 곳"). 결정 D-01~D-13 은 docs/PLAN.md
+- 약속: 엔진 batch 막음, 대화 상자 뜬 탭은 곧바로 거절·풀기는 앱이, text= 는 find text 로 바꾼 뒤 검사, mab js 걸음도 같은 검사, 사람 탭은 adopt 전에 닫지 않음 (tests/v2-guard, m2-4-dialog-review, m2-text-selector, space, skill)
+- 약속(D-10): 비밀번호 칸 값은 어떤 답·영수증·오류·탭 목록·mab js 반환에도 없고, AI 의 비밀번호 칸 입력은 엔진 전 거절, 쿠키·저장소 전체 지우기 막음 (tests/secret-mask, m4-2-key-alias, m4-4-review, clear-guard, m7-1-mask)
+- 약속(D-11): 사람이 한 로그인은 safeStorage 암호화로 앱 자리 0700/0600 에만, 쿠키 이름·값은 어떤 출력에도 없음, `mab login forget` 은 열린 탭을 안 건드림, 끄기 신호 두 번에도 정리 끝까지 (tests/login-keep, login-forget, m5-1-sigterm-twice, m5-4-review, checks/T-04.mjs)
+- 약속(D-12·D-13): 동작 뒤 보이는 비밀번호 칸이 새로 생기거나 401·기본 인증이면 영수증 `loggedOut` 과 사람 차례, 사람 차례 탭은 읽기만(그 밖은 엔진 전 `human_turn`), 손으로 넘긴 차례만 `takeover`, 시험·조용한 모드는 창을 앞으로 안 올림 (tests/logout-detect, human-turn, basic-auth-turn, m7-5-handoff, long-run, checks/T-05.mjs)
+- 약속(D-18): 로그인한 탭(탭 목록 `strict`)에서는 mab 통로로 비밀번호·쿠키·저장소 값·토큰이 나가지 않는다: 분류표에 없는 명령은 엔진 전 `strict_tab`, 출력은 관문 하나로 가림. 셸·파일 직접 쓰기는 약속 밖 (tests/m7-8-strict-tab, m7-9-closed-shadow, m7-13-review)
+- 새 층은 운영체제를 모르게 둔다. 맥 가정은 paths.mjs 와 engine.mjs 엔진 패키지 이름에만. 결정 D-01~D-18 은 docs/PLAN.md
 
 ## 이 레포에서 배운 규칙
 마일스톤을 닫을 때 레일이 제안하고 사람이 승인한 규칙만 한 줄씩 더한다.
