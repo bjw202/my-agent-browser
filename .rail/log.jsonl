@@ -583,3 +583,6 @@
 {"t":"2026-12-08T13:09:05.287Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-10"}
 {"t":"2026-12-08T13:09:05.288Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-10","role":"고침"}
 {"t":"2026-12-08T13:09:13.439Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-10","agent":"claude","role":"fix","terminal":"structworker_e2e997d0-e1fe-4728-812a-61bd0e13044b","dispatch":"ctx_4a2b2c03ce17","name":"M7-10 리뷰 must 8·9·11 고침 (도우미 입력 틈, 흉내 키체인, hand…","spec":".orchestration/M7-10-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T13:09:25.816Z","event":"hook_passed","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"worker-busy","workers":["M7-10"]}
+{"t":"2026-12-08T13:14:11.660Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-10","result":"ok","dispatch":"ctx_4a2b2c03ce17","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T13:14:11.660Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-10","terminal":"structworker_e2e997d0-e1fe-4728-812a-61bd0e13044b","dispatch":"ctx_4a2b2c03ce17"}

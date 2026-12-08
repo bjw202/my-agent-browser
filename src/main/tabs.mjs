@@ -381,16 +381,33 @@ export class TabManager extends EventEmitter {
   async #helperBar(id, selector, text) {
     const tab = this.#tabs.get(id)
     const bar = this.bar
-    if (!tab?.basicAuth || !bar || bar.isDestroyed()) return false
+    const a = tab?.basicAuth
+    if (!a || !bar || bar.isDestroyed()) return false
+    // M7-10(리뷰 must 8): 그 탭이 지금 보이는 탭이고, 처음 확인한 인증 요청이 그대로이고, 그 쪽이 127.0.0.1 계열일 때만.
+    if (this.activeId !== id || !isLocalOrigin(a.url || a.origin)) return false
+    if (tab.helperAuth && tab.helperAuth !== a) {
+      // 다른 인증 요청으로 바뀜: 앞 요청에 넣던 글자를 지우고 이번 호출도 받지 않는다
+      tab.helperAuth = null
+      await this.#clearBarFields()
+      return false
+    }
+    tab.helperAuth = a
+    const same = () => tab.basicAuth === a && this.activeId === id && !bar.isDestroyed()
     if (selector === '#mab-basic-user' || selector === '#mab-basic-pass') {
       return bar.executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; e.value = ${JSON.stringify(String(text))}; return true })()`).catch(() => false)
     }
     if (selector === '#mab-basic-cancel') {
       await this.#clearBarFields()
-      return this.basicAuthCancel(id)
+      tab.helperAuth = null
+      return same() ? this.basicAuthCancel(id) : false
     }
     const v = await bar.executeJavaScript(`[document.querySelector('#mab-basic-user')?.value ?? '', document.querySelector('#mab-basic-pass')?.value ?? '']`).catch(() => null)
     await this.#clearBarFields()
+    if (!same()) {
+      tab.helperAuth = null
+      return false
+    }
+    tab.helperAuth = null
     return Array.isArray(v) ? this.basicAuthSubmit(id, v[0], v[1]) : false
   }
 
@@ -449,7 +466,22 @@ export class TabManager extends EventEmitter {
     return this.human.open(id, 'handoff', this.urlOf(id) || '', note)
   }
 
-  humanTakeover(id) {
+  // 되찾기(M7-10, 리뷰 must 11): handoff 중 아직 알리지 않은 늦은 풀림(보이는 비밀번호 칸이 새로 생김)을 풀기 전에 센다.
+  // 늘었으면 까닭을 로그인 꼴로 올리고 되찾지 못하게 한다(takeover 가 차례를 먼저 지워 기준값을 새로 잡으면 이 늘어남이 사라진다).
+  async humanTakeover(id) {
+    const tab = this.#tabs.get(id)
+    if (tab && this.human.turnOf(id)?.reason === 'handoff' && !tab.dialog) {
+      const n = await this.visiblePasswordCount(id, 800)
+      const prior = typeof tab.judged === 'number' ? tab.judged : tab.lastVisible
+      if (typeof n !== 'number') return { released: false, refused: true, reason: 'unreadable' }
+      if (typeof prior === 'number' && countGrew(prior, n)) {
+        tab.lastVisible = tab.judged = n
+        this.log?.(`로그인 풀림: newPasswordField (탭 ${id}, 되찾기 앞)`)
+        this.human.open(id, 'newPasswordField', tab.workUrl || this.urlOf(id))
+        return { released: false, refused: true, reason: 'newPasswordField' }
+      }
+      if (this.human.turnOf(id)?.reason !== 'handoff') return { released: false, refused: true, reason: this.human.turnOf(id)?.reason ?? null }
+    }
     return this.human.takeover(id)
   }
 
@@ -662,14 +694,27 @@ export class TabManager extends EventEmitter {
         url = fr.url
       } catch {}
       if (!isLocalOrigin(url)) continue
-      const ok = await fr
-        .executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; e.focus(); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
-        .catch(() => false)
-      if (!ok) continue
+      // M7-10(리뷰 must 8): 확인과 넣기를 그 프레임 안 한 번의 스크립트로 한다. 프레임 자신의 주소가 127.0.0.1 계열인지,
+      // 칸에 초점이 그대로인지(비운 뒤 쪽 코드가 초점을 옮겼으면 거절)를 넣기 직전에 다시 보고, 글자는 그 프레임 문서의 그 칸에만 넣는다(탭 전체 초점 아님).
       await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
-      if (text) await wc.debugger.sendCommand('Input.insertText', { text })
-      const len = await fr.executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); return e && typeof e.value === 'string' ? e.value.length : -1 })()`).catch(() => -1)
-      return len === [...String(text)].length || len === String(text).length
+      const r = await fr
+        .executeJavaScript(`(() => {
+          const local = () => ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+          const e = document.querySelector(${JSON.stringify(selector)})
+          if (!e) return 'none'
+          if (!local()) return 'refused'
+          e.focus(); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true }))
+          if (!local() || document.activeElement !== e || !e.isConnected) return 'refused'
+          const text = ${JSON.stringify(String(text))}
+          if (text) {
+            const ok = document.execCommand('insertText', false, text)
+            if (!ok || e.value.length === 0) { e.value = text; e.dispatchEvent(new Event('input', { bubbles: true })) }
+          }
+          return typeof e.value === 'string' && e.value.length === text.length ? 'ok' : 'bad'
+        })()`)
+        .catch(() => 'bad')
+      if (r === 'none') continue
+      return r === 'ok'
     }
     return false
   }

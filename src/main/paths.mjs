@@ -37,10 +37,18 @@ export function isTestProfile(env = process.env, home = os.homedir()) {
   const mine = env.MAB_HOME?.trim() || def
   return canonPath(mine) !== canonPath(def)
 }
-// 맥 키체인: 시험 모드·조용한 모드(MAB_TEST_MODE=1 또는 MAB_QUIET=1)는 흉내 키체인을 써서 safeStorage 가 키체인 창을 띄울 길을 닫는다.
-// MAB_HOME 만 준 경우(주인의 데모 등)는 진짜 키체인을 그대로 쓴다. 맥 가정은 여기에만 둔다.
-export function needsMockKeychain(env = process.env, platform = process.platform) {
-  return platform === 'darwin' && (env.MAB_TEST_MODE === '1' || env.MAB_QUIET === '1')
+// 앱 자리가 기본 자리인가(MAB_HOME 없음 또는 기본 자리와 같음). home 은 기본 자리 계산에 쓸 홈 폴더(함수 시험용).
+export function isDefaultAppHome(env = process.env, home = os.homedir()) {
+  const def = path.join(home, 'Library', 'Application Support', APP_NAME)
+  const mine = env.MAB_HOME?.trim() || def
+  return canonPath(mine) === canonPath(def)
+}
+// 맥 키체인: 표지(MAB_TEST_MODE=1 또는 MAB_QUIET=1)가 있고 앱 자리가 기본 자리가 아닐 때만 흉내 키체인을 쓴다.
+// 기본 자리면 표지가 물려와도 진짜 키체인이다(주인의 앱 — 시험 모드도 아니다). MAB_HOME 만 준 경우(주인의 데모 등)도 진짜 키체인. 맥 가정은 여기에만 둔다.
+export function needsMockKeychain(env = process.env, platform = process.platform, home = os.homedir()) {
+  if (platform !== 'darwin') return false
+  if (env.MAB_TEST_MODE !== '1' && env.MAB_QUIET !== '1') return false
+  return !isDefaultAppHome(env, home)
 }
 // 앱 안 소켓 서버 주소(유닉스 소켓). 폴더를 0700 으로 만들어 나 말고는 못 붙는다.
 export const socketPath = (env = process.env) => path.join(mabHome(env), 'mab.sock')

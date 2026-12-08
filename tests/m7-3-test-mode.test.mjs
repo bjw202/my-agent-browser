@@ -45,12 +45,16 @@ test('판정 함수(가짜 env 와 홈 경로 인자): 기본 자리·끝 빗금
   }
 })
 
-test('흉내 키체인 판정: MAB_TEST_MODE=1 또는 MAB_QUIET=1 일 때만(맥), MAB_HOME 만 주면 아님', () => {
-  assert.equal(needsMockKeychain({ MAB_TEST_MODE: '1' }, 'darwin'), true)
-  assert.equal(needsMockKeychain({ MAB_QUIET: '1' }, 'darwin'), true)
-  assert.equal(needsMockKeychain({ MAB_HOME: '/x/.mab-demo' }, 'darwin'), false)
-  assert.equal(needsMockKeychain({}, 'darwin'), false)
-  assert.equal(needsMockKeychain({ MAB_TEST_MODE: '1' }, 'linux'), false)
+test('흉내 키체인 판정: 표지(MAB_TEST_MODE=1 또는 MAB_QUIET=1)가 있고 앱 자리가 기본 자리가 아닐 때만(맥), MAB_HOME 만 주면 아님', () => {
+  const home = '/x/fakehome'
+  const tmp = { MAB_HOME: '/tmp/m710-x' }
+  assert.equal(needsMockKeychain({ MAB_TEST_MODE: '1', ...tmp }, 'darwin', home), true)
+  assert.equal(needsMockKeychain({ MAB_QUIET: '1', ...tmp }, 'darwin', home), true)
+  assert.equal(needsMockKeychain({ MAB_TEST_MODE: '1' }, 'darwin', home), false) // 기본 자리(MAB_HOME 없음)
+  assert.equal(needsMockKeychain({ MAB_TEST_MODE: '1', MAB_HOME: home + '/Library/Application Support/my-agent-browser' }, 'darwin', home), false) // 기본 자리를 직접 적어도
+  assert.equal(needsMockKeychain({ MAB_HOME: '/x/.mab-demo' }, 'darwin', home), false)
+  assert.equal(needsMockKeychain({}, 'darwin', home), false)
+  assert.equal(needsMockKeychain({ MAB_TEST_MODE: '1', ...tmp }, 'linux', home), false)
 })
 
 // 시험·확인·리허설에서 Electron 을 띄우는 곳은 모두 HOME 을 바꾸지 않고 MAB_TEST_MODE=1 이나 MAB_QUIET=1 을 준다(키체인 창·주인 프로필 사고 방지).
@@ -79,6 +83,45 @@ test('정적: tests·scripts·checks 의 Electron 띄우는 곳은 HOME 을 안 
     const homeChange = /\bHOME\s*[:=]|USERPROFILE/.test(s.call.replace(/MAB_HOME/g, ''))
     if (!okMode || homeChange) bad.push(`${path.relative(repo, s.f)}:${s.line}`)
   }
+  assert.deepEqual(bad, [])
+})
+
+// M7-10(조정자 조건): 앱(Electron)을 띄우는 모든 곳(tests·scripts·checks·.rail/check, 셸·json·감싼 함수 포함)은 임시 MAB_HOME 을 준다 — 기본 앱 자리에서 시험·확인·리허설이 돌지 않게.
+// 파일 단위로 본다: 앱을 띄우는 낱말(Electron 실행 파일 경로, .bin/electron, `electron .`, npm start, spawn 인자의 electron)이 있는 파일은
+// MAB_HOME 을 쓰고 표지(MAB_TEST_MODE·MAB_QUIET)를 주며 HOME 을 바꾸지 않아야 한다. 한 번 더 띄우는 곳마다 MAB_HOME 이 임시 폴더(mkdtemp·os.tmpdir·/tmp)에서 오는지도 본다.
+test('정적(M7-10): 앱을 띄우는 모든 파일은 임시 MAB_HOME·표지를 주고 HOME 을 안 바꾼다', () => {
+  const LAUNCH = /Electron\.app\/Contents\/MacOS|\.bin\/electron|node_modules\/electron|^\s*(?:MAB_\w+=\S+\s+)*npm (?:run )?start\b|(?:spawn|execFile|execFileSync)\([^)]{0,80}['"`]npm['"`]\s*,\s*\[\s*['"`](?:run['"`]\s*,\s*['"`])?start['"`]|(?:spawn|execFile|execFileSync|exec|execSync|fork)\([^)]{0,200}['"`]electron['"`]|['"`]electron['"`]\s*,\s*\[\s*['"`]\./m
+  const files = []
+  const walk = (d) => {
+    if (!fs.existsSync(d)) return
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name)
+      if (e.isDirectory()) {
+        if (e.name !== 'node_modules') walk(f)
+      } else if (/\.(mjs|js|cjs|sh|zsh|json|ts)$/.test(e.name)) files.push(f)
+    }
+  }
+  for (const dir of ['tests', 'scripts', 'checks', '.rail/check']) walk(path.join(repo, dir))
+  const self = path.join(repo, 'tests/m7-3-test-mode.test.mjs')
+  const sites = []
+  for (const f of files) {
+    if (f === self) continue
+    const src = fs.readFileSync(f, 'utf8')
+    if (LAUNCH.test(src)) sites.push({ f, src })
+  }
+  assert.ok(sites.length >= 12, `찾은 파일이 너무 적음: ${sites.length}`)
+  const bad = []
+  for (const { f, src } of sites) {
+    const rel = path.relative(repo, f)
+    const noHome = src.replace(/MAB_HOME/g, '')
+    const reasons = []
+    if (!/MAB_HOME/.test(src)) reasons.push('MAB_HOME 없음')
+    else if (!/mkdtemp|tmpdir\(\)|['"`]\/tmp\//.test(src)) reasons.push('임시 폴더에서 온 MAB_HOME 이 아님')
+    if (!/MAB_TEST_MODE|MAB_QUIET/.test(src)) reasons.push('표지 없음')
+    if (/\bHOME\s*[:=]\s*(?!process\.env\.HOME)|USERPROFILE/.test(noHome.replace(/\.HOME\b/g, ''))) reasons.push('HOME 을 바꿈')
+    if (reasons.length) bad.push(`${rel}: ${reasons.join(', ')}`)
+  }
+  console.log(`  (정적 시험이 본 앱 띄우는 파일 ${sites.length}곳)`)
   assert.deepEqual(bad, [])
 })
 

@@ -106,6 +106,7 @@ export async function startService(tabs, env = process.env) {
   cookies.on('changed', () => loginKeep.schedule())
   attachDownloads(session.defaultSession, tabs, path.join(mabHome(env), 'downloads'))
   if (mockKeychain) console.log('[mab] 키체인: 흉내')
+  else if (env.MAB_TEST_MODE === '1' || env.MAB_QUIET === '1') console.log('[mab] 키체인: 진짜(기본 앱 자리라 표지를 따르지 않음)')
   const testMode = isTestProfile(env)
   if (env.MAB_TEST_MODE === '1' && !testMode) console.log('[mab] 시험 모드를 켜지 않음: 기본 앱 자리')
   const server = await startServer(createHandler({ tabs, engine, loginKeep, testMode }), { socketPath: socketPath(env) })

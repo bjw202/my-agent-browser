@@ -548,6 +548,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!cur) return { ok: false, code: 'usage', error: `탭 ${id} 는 사람 차례가 아닙니다. 되찾을 것이 없습니다 (넘기려면 mab --tab ${id} handoff [메모])`, tab: id }
       if (cur.reason !== 'handoff') return { ok: false, code: 'human_turn', error: `탭 ${id} 의 사람 차례는 로그인 풀림·기본 인증 때문에 생겼습니다. 사람이 앱 창에서 "다 했음"을 눌러야 풀립니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
       const r = await tabs.humanTakeover?.(id)
+      if (r?.refused && r.reason && r.reason !== 'unreadable') return { ok: false, code: 'human_turn', error: `탭 ${id} 에 로그인 칸이 새로 보여 되찾을 수 없습니다. 사람이 앱 창에서 "다 했음"을 눌러야 풀립니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
       if (!r?.released) return { ok: false, code: 'human_turn', error: `탭 ${id} 를 되찾지 못했습니다`, tab: id }
       return { ok: true, data: await maskAll({ tookOver: true, now: tabs.urlOf?.(id) ?? '' }), tab: id }
     }
