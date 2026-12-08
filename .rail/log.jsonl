@@ -148,3 +148,18 @@
 {"t":"2026-12-08T06:24:46.485Z","event":"stage_advance","stage":"decide","milestone":"M3","from":"check","to":"decide","replan":["S6"]}
 {"t":"2026-12-08T06:25:10.462Z","event":"human_ask","stage":"decide","milestone":"M3","q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장) — 고친 줄 둘: S6 자동 확인의 'mab space finish <id> --keep <탭>' 을 'mab space finish s1 --keep t3(작업 공간 id·남길 탭 id)' 로(뜻 같음, 레일이 <…> 를 빈칸으로 읽음), S4 에 '재는 법은 twin-tasks.md 와 맞춘다: 과제마다 가장 오래 걸린 호출 하나를 더 적는다. T12~T21 은 3판 몫' 을 더함","kind":"approve"}
 {"t":"2026-12-08T06:25:57.577Z","event":"human_answer","stage":"decide","milestone":"M3","q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장) — 고친 줄 둘: S6 자동 확인의 'mab space finish <id> --keep <탭>' 을 'mab space finish s1 --keep t3(작업 공간 id·남길 탭 id)' 로(뜻 같음, 레일이 <…> 를 빈칸으로 읽음), S4 에 '재는 법은 twin-tasks.md 와 맞춘다: 과제마다 가장 오래 걸린 호출 하나를 더 적는다. T12~T21 은 3판 몫' 을 더함","kind":"approve","text":"맞음. 고친 두 줄대로 M3 로 간다. 한 가지만 덧붙인다: T12~T21 중 로그인이 든 과제는 주인 결정에 따라 실제 계정을 쓰지 않고, 로컬 시험 서버나 공개 연습 사이트에서 사람이 직접 로그인하는 흐름으로 3판에서 다룬다. (조정자 codercoder 가 답함, 주인이 관문을 맡김)","wait_sec":47}
+{"t":"2026-12-08T06:26:00.923Z","event":"gate_passed","stage":"decide","milestone":"M3","target":"milestone","via":"advance"}
+{"t":"2026-12-08T06:26:00.923Z","event":"stage_advance","stage":"milestone","milestone":"M3","from":"decide","to":"milestone"}
+{"t":"2026-12-08T06:26:14.760Z","event":"human_ask","stage":"milestone","milestone":"M3","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve"}
+{"t":"2026-12-08T06:26:14.794Z","event":"human_answer","stage":"milestone","milestone":"M3","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve","text":"시작. (조정자 codercoder 가 M2 시작 때 'M3 표도 미리 승인으로 기록해라'로 미리 답함, 주인이 관문을 조정자에게 맡김)","wait_sec":0,"steps":["M3-1","M3-2","M3-3","M3-4","M3-5"]}
+{"t":"2026-12-08T06:26:14.829Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-start","step":"M3-1"}
+{"t":"2026-12-08T06:26:14.830Z","event":"step_start","stage":"milestone","milestone":"M3","step":"M3-1","role":"기능"}
+{"t":"2026-12-08T06:26:14.864Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-start","step":"M3-2"}
+{"t":"2026-12-08T06:26:14.865Z","event":"step_start","stage":"milestone","milestone":"M3","step":"M3-2","role":"기능","alongside":["M3-1"]}
+{"t":"2026-12-08T06:26:14.899Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-start","step":"M3-3"}
+{"t":"2026-12-08T06:26:14.900Z","event":"step_start","stage":"milestone","milestone":"M3","step":"M3-3","role":"기능","alongside":["M3-1","M3-2"]}
+{"t":"2026-12-08T06:26:14.962Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-start","step":"M3-4"}
+{"t":"2026-12-08T06:26:14.963Z","event":"step_start","stage":"milestone","milestone":"M3","step":"M3-4","role":"기능","alongside":["M3-1","M3-2","M3-3"]}
+{"t":"2026-12-08T06:26:36.200Z","event":"worker_start","stage":"milestone","milestone":"M3","step":"M3-1","role":"check","agent":"claude","model":"claude-sonnet-5-5","dispatch":"ctx_730d5cb179cf","note":"orca 구조화 모드"}
+{"t":"2026-12-08T06:26:38.551Z","event":"worker_start","stage":"milestone","milestone":"M3","step":"M3-2","role":"check","agent":"claude","model":"claude-sonnet-5-5","dispatch":"ctx_150f4b8d80af","note":"orca 구조화 모드"}
+{"t":"2026-12-08T06:26:40.972Z","event":"worker_start","stage":"milestone","milestone":"M3","step":"M3-4","role":"fresh","agent":"claude","model":"claude-sonnet-5-5","dispatch":"ctx_0231b84dac3c","note":"orca 구조화 모드"}

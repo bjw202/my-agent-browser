@@ -1,8 +1,8 @@
 {
   "project": "timingila",
-  "stage": "decide",
+  "stage": "milestone",
   "milestone": "M3",
-  "step": null,
+  "step": "M3-4",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -104,6 +104,20 @@
         "T-01",
         "T-02",
         "T-03"
+      ],
+      "M3": [
+        "D-01",
+        "D-02",
+        "D-03",
+        "D-04",
+        "D-05",
+        "D-06",
+        "D-07",
+        "D-08",
+        "D-09",
+        "T-01",
+        "T-02",
+        "T-03"
       ]
     },
     "unplanned": {
@@ -117,11 +131,11 @@
     "M1",
     "M2"
   ],
-  "updated": "2026-12-08T06:25:57.577Z",
+  "updated": "2026-12-08T06:26:40.971Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T06:25:10.461Z",
-    "cmd": "ask 이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장) — 고친 줄 둘: S6 자동 확인의 'mab space finish <id> --keep <탭>' 을 'mab space finish s1 --keep t3(작업 공간 id·남길 탭 id)' 로(뜻 같음, 레일이 <…> 를 빈칸으로 읽음), S4 에 '재는 법은 twin-tasks.md 와 맞춘다: 과제마다 가장 오래 걸린 호출 하나를 더 적는다. T12~T21 은 3판 몫' 을 더함"
+    "at": "2026-12-08T06:26:40.971Z",
+    "cmd": "log worker_start {\"step\":\"M3-4\",\"role\":\"fresh\",\"agent\":\"claude\",\"model\":\"claude-sonnet-5-5\",\"dispatch\":\"ctx_0231b84dac3c\",\"note\":\"orca 구조화 모드\"}"
   },
-  "leader_session": "903722d5-6c14-4fef-85c4-438287798294"
+  "leader_session": "5839b737-09fc-4e41-8475-239f4141a6a3"
 }

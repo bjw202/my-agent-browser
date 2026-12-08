@@ -76,7 +76,7 @@ async function runTask(tool, task, work) {
   if (out?.space !== undefined) steps.push(await call(tool, fs.readFileSync(path.join(DIR, tool, 'finish.js'), 'utf8').replaceAll('__SPACE__', String(out.space))))
   if (out?.space === undefined) await cleanup(tool, task) // 실패로 작업 공간 id 를 못 받으면 이름으로 찾아 닫는다(세지 않음)
   if (!ok) console.error(`  ${tool} ${task} 실패: ${(main.stderr || main.stdout).trim().split('\n').slice(-2).join(' / ').slice(0, 300)}`)
-  return { ok, calls: steps.length, bytes: steps.reduce((a, s) => a + s.bytes, 0), ms: steps.reduce((a, s) => a + s.ms, 0) }
+  return { ok, calls: steps.length, bytes: steps.reduce((a, s) => a + s.bytes, 0), ms: steps.reduce((a, s) => a + s.ms, 0), slow: Math.max(...steps.map((s) => s.ms)) }
 }
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mab-compare-'))
@@ -92,10 +92,10 @@ for (let r = 1; r <= runs; r++) {
   }
 }
 
-// 표: 과제마다 성공 수, 호출 수(최대), 바이트·시간(가운데 값)
+// 표: 과제마다 성공 수, 호출 수(최대), 바이트·시간(가운데 값), 가장 오래 걸린 호출 하나(모든 회차 중, 60초 멈춤 찾기 — docs/ego-study/twin-tasks.md 재는 법)
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
-const lines = ['| 과제 | ' + tools.map((t) => `${t} 성공 | ${t} 호출 | ${t} 바이트 | ${t} 초`).join(' | ') + ' |', '|---|' + tools.map(() => '---|---|---|---').join('|') + '|']
-const sum = Object.fromEntries(tools.map((t) => [t, { ok: 0, n: 0, calls: 0, bytes: 0, ms: 0 }]))
+const lines = ['| 과제 | ' + tools.map((t) => `${t} 성공 | ${t} 호출 | ${t} 바이트 | ${t} 초 | ${t} 최장 호출`).join(' | ') + ' |', '|---|' + tools.map(() => '---|---|---|---|---').join('|') + '|']
+const sum = Object.fromEntries(tools.map((t) => [t, { ok: 0, n: 0, calls: 0, bytes: 0, ms: 0, slow: 0 }]))
 let callsLe = 0
 for (const task of TASKS) {
   const cells = tools.map((t) => {
@@ -106,12 +106,14 @@ for (const task of TASKS) {
     s.calls += Math.max(...xs.map((x) => x.calls))
     s.bytes += median(xs.map((x) => x.bytes))
     s.ms += median(xs.map((x) => x.ms))
-    return `${xs.filter((x) => x.ok).length}/${xs.length} | ${Math.max(...xs.map((x) => x.calls))} | ${median(xs.map((x) => x.bytes))} | ${(median(xs.map((x) => x.ms)) / 1000).toFixed(2)}`
+    const slow = Math.max(...xs.map((x) => x.slow))
+    s.slow = Math.max(s.slow, slow)
+    return `${xs.filter((x) => x.ok).length}/${xs.length} | ${Math.max(...xs.map((x) => x.calls))} | ${median(xs.map((x) => x.bytes))} | ${(median(xs.map((x) => x.ms)) / 1000).toFixed(2)} | ${(slow / 1000).toFixed(2)}`
   })
   if (tools.includes('mab') && tools.includes('ego') && Math.max(...rows[task].mab.map((x) => x.calls)) <= Math.max(...rows[task].ego.map((x) => x.calls))) callsLe++
   lines.push(`| ${task} | ${cells.join(' | ')} |`)
 }
-lines.push(`| 합 | ${tools.map((t) => `${sum[t].ok}/${sum[t].n} | ${sum[t].calls} | ${sum[t].bytes} | ${(sum[t].ms / 1000).toFixed(2)}`).join(' | ')} |`)
+lines.push(`| 합 | ${tools.map((t) => `${sum[t].ok}/${sum[t].n} | ${sum[t].calls} | ${sum[t].bytes} | ${(sum[t].ms / 1000).toFixed(2)} | ${(sum[t].slow / 1000).toFixed(2)}`).join(' | ')} |`)
 console.log('\n' + lines.join('\n'))
 if (tools.includes('mab') && tools.includes('ego')) {
   const ok = callsLe === TASKS.length && sum.mab.bytes <= sum.ego.bytes && sum.mab.ok === sum.mab.n
