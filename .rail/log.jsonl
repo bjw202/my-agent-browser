@@ -120,3 +120,7 @@
 {"t":"2026-12-08T05:42:55.755Z","event":"step_done","stage":"milestone","milestone":"M2","step":"M2-3","role":"기능","note":"확인 must 1 고침(15145e6), 재현 1/1, node --test 40개, 앱 T6·T8·T9 2회 6/6","commit":"15145e6"}
 {"t":"2026-12-08T05:43:10.025Z","event":"compact_started","stage":"milestone","milestone":"M2","trigger":"auto","session":"903722d5-6c14-4fef-85c4-438287798294"}
 {"t":"2026-12-08T05:45:00.860Z","event":"compact_resumed","stage":"milestone","milestone":"M2","session":"903722d5-6c14-4fef-85c4-438287798294","source":"compact"}
+{"t":"2026-12-08T05:46:08.125Z","event":"worker_closed","stage":"milestone","milestone":"M2","step":"M2-2-fix","by":"leader","note":"리더가 직접 고침: must 는 15145e6 에서 이미 고쳐짐, 재현을 tests/m2-2-download-stale-arm.test.mjs 로 묶음(고치기 전 코드에서 실패 확인), nice 2 고침"}
+{"t":"2026-12-08T05:46:08.212Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-done","step":"M2-2"}
+{"t":"2026-12-08T05:46:08.213Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"feature-check","step":"M2-2"}
+{"t":"2026-12-08T05:46:08.213Z","event":"step_done","stage":"milestone","milestone":"M2","step":"M2-2","role":"기능","note":"영수증·새 창·대화 상자·기다리기: must 1(실패한 download 경로 남음) 고침, 시험 42 통과, 앱 확인","commit":null}

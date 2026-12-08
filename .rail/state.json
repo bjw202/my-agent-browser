@@ -84,11 +84,11 @@
     "M0",
     "M1"
   ],
-  "updated": "2026-12-08T05:45:00.817Z",
+  "updated": "2026-12-08T05:46:08.213Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T05:45:00.815Z",
-    "cmd": "status"
+    "at": "2026-12-08T05:46:08.124Z",
+    "cmd": "log worker_closed {\"step\":\"M2-2-fix\",\"by\":\"leader\",\"note\":\"리더가 직접 고침: must 는 15145e6 에서 이미 고쳐짐, 재현을 tests/m2-2-download-stale-arm.test.mjs 로 묶음(고치기 전 코드에서 실패 확인), nice 2 고침\"}"
   },
   "leader_session": "903722d5-6c14-4fef-85c4-438287798294"
 }
