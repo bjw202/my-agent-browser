@@ -1,0 +1,57 @@
+$ mab --tab t2 cookies
+[rc=0 비밀번호횟수=0]
+{"cookies":[{"domain":"127.0.0.1","expires":-1,"httpOnly":true,"name":"intranet_sid","path":"/","sameSite":"Lax","secure":false,"session":true,"size":60,"value":"270bcd8236663b133b60e054586b4bdc3ba351002e9aebcc"}]}
+
+
+$ mab --tab t2 cookies clear
+[rc=2 비밀번호횟수=0]
+mab: 쿠키 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 쿠키 하나만 없애려면 mab --tab <id> cookies set <이름> "" --expires 1 (과거 시각) 로 하세요
+
+
+$ mab --tab t2 cookies --json clear
+[rc=2 비밀번호횟수=0]
+mab: 쿠키 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 쿠키 하나만 없애려면 mab --tab <id> cookies set <이름> "" --expires 1 (과거 시각) 로 하세요
+
+
+$ mab --tab t2 storage local clear
+[rc=2 비밀번호횟수=0]
+mab: 저장소 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 키 하나만 지우려면 mab --tab <id> eval "localStorage.removeItem('<키>')" 로 하세요
+
+
+총 비밀번호 횟수: 0
+$ mab --tab t2 cookies set rehearsal v
+[rc=0 비밀번호횟수=0]
+{"set":true}
+
+
+$ mab --tab t2 cookies set rehearsal  --expires 1
+[rc=0 비밀번호횟수=0]
+{"set":true}
+
+
+$ mab --tab t2 cookies
+[rc=0 비밀번호횟수=0]
+{"cookies":[{"domain":"127.0.0.1","expires":-1,"httpOnly":true,"name":"intranet_sid","path":"/","sameSite":"Lax","secure":false,"session":true,"size":60,"value":"270bcd8236663b133b60e054586b4bdc3ba351002e9aebcc"}]}
+
+
+$ mab --tab t2 eval localStorage.setItem('k','1')
+[rc=0 비밀번호횟수=0]
+{"origin":"http://127.0.0.1:50639/","result":null,"unserializable":"undefined"}
+
+
+$ mab --tab t2 eval localStorage.removeItem('k')
+[rc=0 비밀번호횟수=0]
+{"origin":"http://127.0.0.1:50639/","result":null,"unserializable":"undefined"}
+
+
+$ mab --tab t2 open http://127.0.0.1:50639/
+[rc=0 비밀번호횟수=0]
+{"targetId":"orca-proxy-target","title":"업무 첫 화면","url":"http://127.0.0.1:50639/"}
+
+
+$ mab --tab t2 get title
+[rc=0 비밀번호횟수=0]
+{"title":"업무 첫 화면"}
+
+
+총 비밀번호 횟수: 0

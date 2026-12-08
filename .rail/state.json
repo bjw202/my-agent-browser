@@ -1,6 +1,6 @@
 {
   "project": "timingila",
-  "stage": "milestone",
+  "stage": "check",
   "milestone": "M4",
   "step": null,
   "waiting_for": "none",
@@ -87,6 +87,12 @@
         "pass": 8,
         "failed": [],
         "at": "2026-12-08T06:44:55.120Z"
+      },
+      "M4": {
+        "total": 9,
+        "pass": 9,
+        "failed": [],
+        "at": "2026-12-08T07:39:11.739Z"
       }
     },
     "plan_marks": {
@@ -174,11 +180,11 @@
     "M2",
     "M3"
   ],
-  "updated": "2026-12-08T07:35:44.299Z",
+  "updated": "2026-12-08T07:39:19.538Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T07:35:29.513Z",
-    "cmd": "worker done M4-5"
+    "at": "2026-12-08T07:39:19.538Z",
+    "cmd": "worker done M4-rehearsal"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }

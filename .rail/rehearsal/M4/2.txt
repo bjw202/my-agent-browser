@@ -1,0 +1,41 @@
+$ mab --tab t2 snapshot
+[rc=0 비밀번호횟수=0]
+{"origin":"http://127.0.0.1:50638/login?next=http%3A%2F%2F127.0.0.1%3A50639%2F","refs":{"e1":{"name":"로그인","role":"heading"},"e2":{"name":"로그인","role":"button"},"e3":{"name":"아이디","role":"textbox"},"e4":{"name":"비밀번호","role":"textbox"}},"removedRefs":[],"snapshot":"- heading \"로그인\" [level=1, ref=e1]\n- form\n  - LabelText\n    - StaticText \"아이디 \"\n    - textbox \"아이디\" [ref=e3]: test-user\n      - StaticText \"test-user\"\n  - LabelText\n    - StaticText \"비밀번호 \"\n    - textbox \"비밀번호\" [ref=e4]: ••••••••\n      - StaticText \"••••••••\"\n  - button \"로그인\" [ref=e2]"}
+
+
+$ mab --tab t2 snapshot -i
+[rc=0 비밀번호횟수=0]
+{"origin":"http://127.0.0.1:50638/login?next=http%3A%2F%2F127.0.0.1%3A50639%2F","refs":{"e1":{"name":"로그인","role":"heading"},"e2":{"name":"로그인","role":"button"},"e3":{"name":"아이디","role":"textbox"},"e4":{"name":"비밀번호","role":"textbox"}},"removedRefs":[],"snapshot":"- heading \"로그인\" [level=1, ref=e1]\n- textbox \"아이디\" [ref=e3]: test-user\n- textbox \"비밀번호\" [ref=e4]: ••••••••\n- button \"로그인\" [ref=e2]"}
+
+
+$ mab --tab t2 get value input[type=password]
+[rc=1 비밀번호횟수=0]
+mab: [t2] 비밀번호 칸의 값은 읽지 않습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 로그인이 끝난 뒤의 화면을 읽으세요
+
+
+$ mab --tab t2 get text body
+[rc=0 비밀번호횟수=0]
+{"origin":"http://127.0.0.1:50638/login?next=http%3A%2F%2F127.0.0.1%3A50639%2F","text":"로그인\n아이디  비밀번호  로그인"}
+
+
+$ mab --tab t2 eval document.querySelector('input[type=password]').value
+[rc=0 비밀번호횟수=0]
+{"origin":"http://127.0.0.1:50638/login?next=http%3A%2F%2F127.0.0.1%3A50639%2F","result":"<비밀번호 가림>"}
+
+
+$ mab js -e return await tab('t2').eval("document.querySelector('input[type=password]').value")
+[rc=0 비밀번호횟수=0]
+<비밀번호 가림>
+
+
+$ mab --tab t2 get value input[name=username]
+[rc=0 비밀번호횟수=0]
+{"value":"test-user"}
+
+
+$ mab tab list
+[rc=0 비밀번호횟수=0]
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t2","title":"로그인","url":"http://127.0.0.1:50638/login?next=http%3A%2F%2F127.0.0.1%3A50639%2F","active":true,"owner":null,"openedBy":"agent"}]}
+
+
+총 비밀번호 횟수: 0

@@ -1,0 +1,9 @@
+$ mab --tab t2 upload "#up" /없는/파일.txt
+mab: [t2] 올릴 파일이 없습니다: /없는/파일.txt
+rc=2
+$ mab --tab t2 upload "#up"
+mab: 쓰는 법: mab --tab <id> upload <칸> <파일> [파일 …]
+rc=2
+$ mab js --timeout-ms 1000 (3초 반복)
+mab js: 1000ms 한도를 넘겨 스크립트를 멈췄습니다 (이미 연 탭은 그대로 있습니다: mab tab list)
+rc=1 걸린초=1

@@ -1,0 +1,5 @@
+{"closed":"t3"}
+{"closed":"t2"}
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":true,"owner":null,"openedBy":"human"}]}
+--- 프로세스
+파일 571 비밀번호 횟수 0

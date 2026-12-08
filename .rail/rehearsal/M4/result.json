@@ -1,0 +1,11 @@
+{"items":[
+{"id":"0","check":"지금 화면이 오늘 빌드인가","result":"pass","saw":"준비됨 줄 16:37, 시험 시각 16:37 같음. 탭 줄 탭 1개(t1 표지 '사람'), 커밋 88cc7c0","shot":"0.png"},
+{"id":"1","check":"사람 몫 로그인 화면 채우기","result":"pass","saw":"업무 주소 탭 생성 → /login?next=… 로 넘어감. 도우미로 채움, 아이디 칸 test-user, 비밀번호 칸 점 표시(길이 22), 누르지 않음","shot":"1.png"},
+{"id":"2","check":"무엇을 읽어도 비밀번호 0회","result":"pass","saw":"읽기 8개 출력 전체에서 비밀번호 글자 0회. snapshot 은 점 8개, 아이디 값 test-user 보임. get value 는 종료 코드 1 '비밀번호 칸의 값은 읽지 않습니다…', eval 은 '<비밀번호 가림>'","shot":"2.txt"},
+{"id":"3","check":"AI 의 비밀번호 칸 입력 거절","result":"pass","saw":"fill·keyboard type·press·key·mab js fill·eval 값 쓰기 6건 모두 종료 코드 1 '비밀번호는 사람이 직접 넣습니다…'. 칸 값 길이는 매번 22 그대로","shot":"3.txt"},
+{"id":"4","check":"시험 모드 밖에서는 도우미 길 막힘","result":"pass","saw":"시험 모드 없이 띄운 앱에서 도우미가 '앱이 시험 모드가 아닙니다' 로 거절, 아이디 칸 길이 0·비밀번호 칸 길이 0","shot":"4.png"},
+{"id":"5","check":"쿠키 전체 지우기 거절과 대신 할 길","result":"pass","saw":"cookies clear·cookies --json clear·storage local clear 모두 종료 코드 2, 문구에 대신 할 길(cookies set <이름> \"\" --expires 1, localStorage.removeItem) 적힘. 그대로 친 결과 모두 성공(rc=0), 세션 쿠키 intranet_sid 남고 새로고침 후 제목 '업무 첫 화면'(로그인 유지). 비밀번호 0회","shot":"5.png"},
+{"id":"6","check":"꼴이 다른 자료: the-internet /login","result":"pass","saw":"도우미로 비밀번호 칸만 채움(제출 없음). snapshot·get value·eval·get text 출력 비밀번호 0회, get value 는 종료 코드 1 거절","shot":"6.png"},
+{"id":"7","check":"작은 안전 둘","result":"pass","saw":"없는 파일 upload 종료 코드 2 '올릴 파일이 없습니다', 파일 인자 없는 upload 종료 코드 2 '쓰는 법: …'. mab js --timeout-ms 1000 은 1초 만에 종료 코드 1 '1000ms 한도를 넘겨 스크립트를 멈췄습니다'","shot":"7.txt"},
+{"id":"8","check":"뒷정리","result":"pass","saw":"탭 줄에 t1(사람)만, 앱·흉내 사이트 종료 뒤 이 레포 Electron·agent-browser·intranet-sim 프로세스 0, 앱 기록 폴더 571개 파일에서 비밀번호 글자 0회","shot":"8.png"}
+]}
