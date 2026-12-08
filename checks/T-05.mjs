@@ -1,0 +1,150 @@
+// T-05 검증기(S9 풀림 알아채기, D-12 D): 제품 앱을 시험 모드로 띄워 풀림 꼴마다 mab 동작 하나를 하고, 그 동작의 답에 풀림 표시가 있는지 본다.
+// 쓰는 법: node checks/T-05.mjs   (제품 앱 `electron .` 을 MAB_TEST_MODE=1, 임시 MAB_HOME·엔진 소켓 폴더로 띄운다. 앱 창이 잠깐 뜬다)
+// 종료 코드: 0 통과, 1 실패, 3 건너뜀(Electron·엔진이 없음). 끝나면 띄운 앱(안 꺼지면 SIGKILL)·시험 서버·임시 폴더를 치운다.
+//
+// 약속(M6 이 채울 것): 풀림을 부른 동작의 답에 영수증 `loggedOut` 이 붙는다. 성공 답이면 data.receipt, 실패 답이면 receipt.
+//   loggedOut 은 까닭 한 낱말(문자열) 또는 { reason } 이고, 까닭은 newPasswordField | 401 | basicAuth (우선순위 basicAuth > 401 > newPasswordField).
+//   alert 꼴은 click 답에 receipt.dialog, 이어 `dialog accept` 답에 loggedOut. 숨은 비밀번호 칸만 있는 업무 쪽(오알림 쪽)에는 loggedOut 이 없어야 한다.
+// 판정: 꼴 8개(위 튕김·frameset 오른쪽 프레임·iframe 안 다른 출처·alert 뒤 이동·같은 주소 200·이동 없는 화면 바꿈·401·기본 인증) 모두 맞는 까닭,
+//   오알림 쪽 2개(display:none·크기 0 칸, 0×0 iframe 안 로그인 쪽) 표시 없음, 그리고 시험 서버 기록으로 본 "실제로 풀림 응답을 냈나"(닿음)가 모두 참.
+//   닿음은 앱에 묻지 않는다(M6 뒤 풀린 탭은 사람 차례라 get 명령이 거절되므로). 시간(0.5초)은 trial 에서 쟀고 여기서는 동작 답의 왕복 ms 를 참고로만 남긴다.
+import { execFileSync, spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const root = path.resolve(import.meta.dirname, '..')
+const electron = path.join(root, 'node_modules/.bin/electron')
+if (!fs.existsSync(electron)) {
+  console.log('건너뜀: Electron 이 없습니다 (npm install)')
+  process.exit(3)
+}
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 't05-'))
+const sockDir = fs.mkdtempSync('/tmp/t05ab-')
+process.env.MAB_HOME = home
+process.env.MAB_ENGINE_SOCKET_DIR = sockDir
+const { send } = await import('../src/cli/mab.mjs')
+const { Engine, engineBinary, engineEnv } = await import('../src/main/engine.mjs')
+const { startT05Server } = await import('./T-05-server.mjs')
+try {
+  if (!fs.existsSync(engineBinary())) throw new Error('없음')
+} catch {
+  console.log('건너뜀: 엔진(agent-browser)이 없습니다')
+  fs.rmSync(home, { recursive: true, force: true })
+  fs.rmSync(sockDir, { recursive: true, force: true })
+  process.exit(3)
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const live = new Set()
+async function up() {
+  const p = spawn(electron, ['.'], { cwd: root, env: { ...process.env, MAB_TEST_MODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  live.add(p)
+  p.once('exit', () => live.delete(p))
+  let log = ''
+  p.stdout.on('data', (d) => (log += d))
+  p.stderr.on('data', (d) => (log += d))
+  for (let i = 0; i < 80 && !log.includes('준비됨'); i++) await sleep(250)
+  if (!log.includes('준비됨')) throw new Error('앱이 뜨지 않음: ' + log.slice(-300))
+  return p
+}
+async function down(p, graceMs = 8000) {
+  if (p.exitCode !== null || p.signalCode !== null) return 0
+  const gone = new Promise((r) => p.once('exit', r))
+  p.kill('SIGTERM')
+  const ok = await Promise.race([gone.then(() => true), sleep(graceMs).then(() => false)])
+  if (!ok) {
+    p.kill('SIGKILL')
+    await gone
+    return -1
+  }
+  return 0
+}
+const run = (tab, args) => send({ op: 'run', tab, args })
+const reasonOf = (res) => {
+  const lo = res?.data?.receipt?.loggedOut ?? res?.receipt?.loggedOut
+  if (!lo) return null
+  return typeof lo === 'string' ? lo : (lo.reason ?? 'true')
+}
+const frameClick = (frameSel, sel) => ['eval', `document.querySelector(${JSON.stringify(frameSel)}).contentDocument.querySelector(${JSON.stringify(sel)}).click(); true`]
+
+// 꼴: start(시작 쪽), mode(풀림), act(동작 인자) 또는 alert, expect(까닭, null 이면 오알림 쪽), reached(서버 기록 판정)
+const CASES = [
+  { name: 'redirect', start: '/app/home', mode: 'redirect', act: ['click', '#to-work'], expect: 'newPasswordField', reached: (h) => h.some((x) => x.where === 'login' && x.login) },
+  { name: 'frame', start: '/app/frames', mode: 'login200', act: frameClick('frame[name=left]', '#reload-right'), expect: 'newPasswordField', reached: (h) => h.some((x) => x.path === '/app/content' && x.login) },
+  { name: 'iframe', start: '/app/iframe', mode: 'redirect', act: frameClick('#inner', '#in-frame-work'), expect: 'newPasswordField', reached: (h) => h.some((x) => x.where === 'login' && x.login) },
+  { name: 'alert', start: '/app/home', mode: 'redirect', act: ['click', '#alert-btn'], alert: true, expect: 'newPasswordField', reached: (h) => h.some((x) => x.where === 'login' && x.login) },
+  { name: 'same200', start: '/app/home', mode: 'login200', act: ['click', '#to-same'], expect: 'newPasswordField', reached: (h) => h.some((x) => x.path === '/app/home' && x.login) },
+  { name: 'spa200', start: '/app/home', mode: 'login200', act: ['click', '#spa-btn'], expect: 'newPasswordField', reached: (h) => h.some((x) => x.path === '/api/ping' && x.status === 401) },
+  { name: 'status401', start: '/app/home', mode: 'status401', act: ['click', '#to-work'], expect: '401', reached: (h) => h.some((x) => x.path === '/app/work' && x.status === 401) },
+  { name: 'basic', start: '/app/home', mode: 'basic', act: ['click', '#to-work'], expect: 'basicAuth', reached: (h) => h.some((x) => x.path === '/app/work' && x.status === 401) },
+  { name: 'hidden', start: '/app/home', mode: null, act: ['click', '#to-hidden'], expect: null, reached: (h) => h.some((x) => x.path === '/app/hidden') },
+  { name: 'hiddenFrame', start: '/app/home', mode: null, act: ['click', '#to-hidden-frame'], expect: null, reached: (h) => h.some((x) => x.path === '/login') },
+]
+
+const out = { cases: {} }
+let srv = null
+try {
+  srv = await startT05Server()
+  const app = await up()
+  for (const c of CASES) {
+    const r = { }
+    try {
+      srv.revive()
+      const created = await send({ op: 'tab-create', url: srv.app + c.start })
+      const tab = created?.data?.id
+      if (!created?.ok || !tab) throw new Error('탭을 못 만듦: ' + JSON.stringify(created?.error ?? created).slice(0, 150))
+      await sleep(300)
+      srv.hits.length = 0
+      if (c.mode) srv.expire(c.mode)
+      const t0 = Date.now()
+      let res = await run(tab, c.act)
+      if (c.alert) {
+        let dlg = res?.data?.receipt?.dialog ?? res?.receipt?.dialog
+        for (let i = 0; i < 30 && !dlg; i++) {
+          await sleep(100)
+          const st = await run(tab, ['dialog', 'status'])
+          if (st?.data?.hasDialog) dlg = st.data
+        }
+        r.dialog = !!dlg
+        res = await run(tab, ['dialog', 'accept'])
+      }
+      r.actMs = Date.now() - t0
+      r.reason = reasonOf(res)
+      await sleep(600) // 서버 기록이 다 차도록(알아챔 판정에는 쓰지 않음)
+      r.reached = c.reached(srv.hits)
+      r.ok = r.reached && (c.expect ? r.reason === c.expect : r.reason === null)
+      if (!r.ok && !r.reached) r.note = '풀림 응답이 안 나감(시험 자체 문제)'
+      await send({ op: 'tab-close', tab }).catch(() => {})
+    } catch (e) {
+      r.ok = false
+      r.error = String(e?.message ?? e).slice(0, 200)
+    }
+    out.cases[c.name] = r
+  }
+  await down(app)
+} catch (e) {
+  out.error = String(e?.message ?? e).slice(0, 300)
+} finally {
+  for (const p of live) await down(p, 3000)
+  try {
+    const list = execFileSync(engineBinary(), ['session', 'list', '--json'], { env: Object.fromEntries(Object.entries(engineEnv({ socketDir: sockDir })).filter(([, v]) => v !== undefined)), encoding: 'utf8', timeout: 10_000 })
+    out.leftDaemons = (JSON.parse(list).data?.sessions ?? []).length
+  } catch {
+    out.leftDaemons = -1
+  }
+  await new Engine({ home, socketDir: sockDir, runId: 't05' }).sweep().catch(() => {})
+  srv?.close()
+  fs.rmSync(home, { recursive: true, force: true })
+  fs.rmSync(sockDir, { recursive: true, force: true })
+}
+const cases = Object.entries(out.cases)
+const logout = cases.filter(([n]) => !n.startsWith('hidden'))
+const quiet = cases.filter(([n]) => n.startsWith('hidden'))
+const marked = logout.filter(([, r]) => r.ok).length
+const falseAlarms = quiet.filter(([, r]) => r.reason).length
+const reached = cases.filter(([, r]) => r.reached).length
+out.pass = !out.error && cases.length === CASES.length && cases.every(([, r]) => r.ok) && out.leftDaemons === 0
+console.log(JSON.stringify(out))
+const summary = `풀림 표시 ${marked}/${logout.length}, 오알림 ${falseAlarms}/${quiet.length}, 닿음 ${reached}/${cases.length}, 남은 데몬 ${out.leftDaemons}`
+console.log(out.pass ? `통과: ${summary}` : `실패: ${out.error ? out.error + ' — ' : ''}${summary}`)
+process.exit(out.pass ? 0 : 1)
