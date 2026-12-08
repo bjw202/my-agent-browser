@@ -13,8 +13,8 @@
 - 이 파일은 모든 세션에 통째로 들어가니 늘 읽힐 것만 짧게(한도 `.rail/config.json` 의 `sizeKB`, 넘으면 닫기가 막힘). 특정 파일을 만질 때만 필요한 규칙은 `.claude/rules/<이름>.md`(머리말 `paths:` glob)에. `@` 가져오기는 쓰지 않는다.
 
 ## 코드 지도
-- `src/main/` 앱: 창·탭 줄·사람 차례 띠(main, tabbar.*), 탭·다리·대화 상자·비밀번호 칸·풀림·엄격 표지·이동 멈춤(tabs), 소켓(server), 요청 나누기·거절·가림·영수증·사람 차례·이동 한도(commands, `createAppHandler`), 엄격 분류표(strict), 엔진·데몬(engine), 내려받기(downloads), 작업 공간(spaces), 로그인 유지(login-keep), 맥 자리(paths) — `.claude/rules/engine.md`, `app.md`, `human-turn.md`, `strict.md`
-- `src/vendor/orca/` Orca 에서 잘라 온 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
+- `src/main/` 앱: 창·탭 줄·사람 차례 띠(main, tabbar.*), 탭·다리·대화 상자·비밀번호 칸·풀림·엄격 표지·이동 멈춤(tabs), 소켓(server), 요청 나누기·거절·가림·영수증·사람 차례·이동 한도(commands, `createAppHandler`), 칸 잇기·ref 기억(frames), 엄격 분류표(strict), 엔진·데몬(engine), 내려받기(downloads), 작업 공간(spaces), 로그인 유지(login-keep), 맥 자리(paths) — `.claude/rules/engine.md`, `app.md`, `human-turn.md`, `strict.md`
+- `src/vendor/orca/` Orca 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
 - `src/cli/` 명령줄 `mab`(소켓에 JSON 한 줄), `mab js`(script.mjs), 에이전트 안내 `mab skill`(skill.mjs, 8KB 이하)
 - `scripts/` 과제(`run-tasks`+`tasks`), 섞임(`mix-test`), ego 비교(`compare`), 긴 시험(`long-run`), 사내 흉내 사이트(`intranet-sim/`, 가짜 계정은 `accounts.json` 에만), 도우미(`helper`, 시험 모드만), 비밀 훑기(`secret-scan`)
 - 흐름: 에이전트 `mab --tab t2 click …` → 앱 자리(paths)의 `mab.sock` → commands(분류표·가림) → engine(agent-browser, 환경 변수로 다리 주소) → 탭 다리 → 페이지
