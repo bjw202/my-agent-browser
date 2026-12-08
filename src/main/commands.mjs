@@ -28,6 +28,14 @@ const BLOCKED_OPTIONS = new Set([
 const BLOCKED_COMMANDS = new Set(['connect', 'stream', 'dashboard', 'session', 'install', 'upgrade', 'mcp'])
 // 엔진의 tab 명령은 엔진 안의 번호(늘 t1 처럼 보임)를 돌려줘, 에이전트가 mab 탭 id 로 착각하면 남의 탭으로 간다(M1-3 리뷰).
 
+// `text=보이는 글` 선택자: 엔진은 CSS·@ref·xpath 만 알아 이 꼴은 엔진의 find text <글> <동작> 으로 바꾼다.
+// 한 줄 명령과 mab js 가 같은 길을 타도록 앱에서 바꾸고, 바꾼 뒤의 인자로 막기 검사를 한다(M2 리허설).
+const TEXT_ACTIONS = new Set(['click', 'dblclick', 'hover', 'focus', 'fill', 'type', 'check', 'uncheck'])
+export function textSelector(args) {
+  const m = TEXT_ACTIONS.has(args[0]) && /^text=(.+)$/s.exec(args[1] ?? '')
+  return m ? ['find', 'text', m[1].replace(/^"(.*)"$/s, '$1'), args[0], ...args.slice(2)] : args
+}
+
 // 여러 동작 몰아 하기는 mab js 로만 한다(D-05 B). 엔진 batch 는 안쪽 명령이 위 검사를 돌아가는 구멍이라 막는다.
 export function blockedReason(args) {
   if (args[0] === 'batch') return '여러 동작은 mab js 로 몰아 하세요 (엔진의 batch 는 쓰지 않습니다). 쓰는 법: mab skill'
@@ -141,6 +149,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         return { ok: false, code: 'usage', error: '명령이 비었습니다 (예: mab --tab t1 get title)' }
       // 명령 이름보다 앞에 옵션을 두면(예: --json batch) 아래 검사가 명령 이름을 잘못 읽는다. 명령 이름을 먼저 쓰게 한다(M2-1 확인).
       if (req.args[0].startsWith('-')) return { ok: false, code: 'usage', error: `명령 이름을 먼저 적으세요 (옵션은 명령 뒤에): ${req.args[0]} …` }
+      req = { ...req, args: textSelector(req.args) }
       const blocked = blockedReason(req.args)
       if (blocked) return { ok: false, code: 'usage', error: blocked }
       const id = typeof req.tab === 'string' ? req.tab.trim() : ''
@@ -172,7 +181,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         const savePath = path.resolve(req.cwd ?? '/', args[2])
         if (isDir(savePath)) return { ok: false, code: 'usage', error: `저장 경로는 파일 이름까지 적으세요 (폴더임: ${savePath})`, tab: id }
         const waiting = tabs.armDownload(id, savePath, timeout)
-        r = await engine.run(id, endpoint, ['click', args[1]], { cwd: req.cwd })
+        r = await engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd })
         if (!r.success) tabs.disarmDownload?.(id)
         if (r.success) {
           const rec = await waiting

@@ -72,7 +72,11 @@ export class TabManager extends EventEmitter {
         tab.dialog = { type: params?.type ?? 'alert', message: String(params?.message ?? '').slice(0, 300) }
         tab.onDialog?.()
       }
-      else if (method === 'Page.javascriptDialogClosed' || method === 'Page.frameNavigated' && !params?.frame?.parentId) tab.dialog = null
+      else if (method === 'Page.javascriptDialogClosed' || method === 'Page.frameNavigated' && !params?.frame?.parentId) {
+        // 디버거로 푼 대화 상자는 Electron 이 그려 둔 창 위 상자를 닫지 않는다(M2 리허설: 주인 화면에 남음). 닫으라고 알린다.
+        if (method === 'Page.javascriptDialogClosed' && tab.dialog) tab.view.webContents.emit('-cancel-dialogs')
+        tab.dialog = null
+      }
     })
   }
 
