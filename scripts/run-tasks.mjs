@@ -76,4 +76,5 @@ const left = await liveSessions()
 console.log(`사진 폴더: ${shotDir}`)
 console.log(left === null ? '남은 데몬 읽지 못함' : `남은 데몬 ${left.length}${left.length ? ` (${left.join(', ')})` : ''}`)
 console.log(left === null ? `실패: 남은 데몬 수를 읽지 못함 — ${tallyLine({ ok, total, skipped })}` : tallyLine({ ok, total, skipped }))
-process.exitCode = ok === total && skipped === 0 && left !== null && left.length === 0 ? 0 : 1
+if (total === 0) console.log('실패: 고른 과제가 하나도 없음')
+process.exitCode = total > 0 && ok === total && skipped === 0 && left !== null && left.length === 0 ? 0 : 1

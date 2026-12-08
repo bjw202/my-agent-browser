@@ -56,6 +56,23 @@ export function finalLine({ finished, expired, noticed, wasted, secret }) {
 export function finalLineFull(counts, bypass) {
   return `${finalLine(counts)}, 도우미 우회 ${bypass}`
 }
+// 도우미 우회 세는 자리(M7-4-fix). 우회 = 서버 세션 만료 → 앱이 알아챔 → 도우미가 쪽에 보이는 로그인 칸을 채움 → 다 했음 말고 다른 길로 풀림·로그인을 만든 것
+// (손 만료 expire·꼴 바꾸기, 쿠키·저장소 직접 지우기, 로그인 주소로 바로 이동, 채우기 실패 뒤 다른 길, 칸 채우기 없이 human-done). 지금 코드에는 그런 길이 없어 0 이다.
+// 그런 길을 더하면 반드시 note(까닭)을 부른다.
+export function makeBypassCounter() {
+  let helperBypass = 0
+  const reasons = []
+  return {
+    note(why) {
+      helperBypass++
+      reasons.push(String(why))
+    },
+    get count() {
+      return helperBypass
+    },
+    reasons
+  }
+}
 // 결과 판정(순수): left 는 남은 데몬 이름 목록, 조회에 실패해 모르면 null → 0 으로 치지 않고 실패 줄. 종료 코드 0 은 모든 조건이 맞을 때만.
 export function verdict({ finished, counts, bypass, left, missing = [] }) {
   const base = finalLineFull({ finished, ...counts }, bypass)
@@ -123,7 +140,7 @@ async function main() {
   let sessDone = null
   let pendingMode = null // 지금 세션이 끝났을 때 서버가 낼 풀림 꼴
   let stop = false
-  let helperBypass = 0 // 도우미 우회(프레임 밖에서 로그인 쪽을 따로 열기 등)를 쓴 횟수. 0 이어야 한다
+  const bypass = makeBypassCounter() // 도우미 우회를 쓴 횟수. 0 이어야 한다
   let dialogsByAgent = 0
   let modeIx = 0
   const expireModeNext = () => MODES[modeIx % MODES.length]
@@ -303,7 +320,8 @@ async function main() {
   console.log(`엄격한 셈(영수증 dialog 만 온 open 도 첫 엔진 명령으로 침): 풀림 알아챔 ${st.noticed}/${st.expired}, 헛걸음 ${st.wasted}`)
   const missing = missingModes(c.byMode)
   if (missing.length) console.log(`알림: 풀림 꼴 ${missing.join(', ')} 이(가) 한 번도 안 나왔습니다 — 판이 짧아 넷이 다 안 나온 것이면 종료 코드 1 입니다`)
-  const v = verdict({ finished, counts: c, bypass: helperBypass, left, missing })
+  if (bypass.count) console.log(`도우미 우회 까닭: ${bypass.reasons.join(' / ')}`)
+  const v = verdict({ finished, counts: c, bypass: bypass.count, left, missing })
   console.log(v.line)
   process.exitCode = v.code
 }

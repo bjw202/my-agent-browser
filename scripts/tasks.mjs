@@ -347,6 +347,13 @@ export const TASKS = {
 // 과제를 runs 번 돌린다. 각 과제 시간은 newPage 포함 명령 시간 합(과제 끝 탭 닫기는 뺌).
 export async function runAll(d, { runs = 3, shotDir, log = console.log, only = null } = {}) {
   const outcomes = []
+  // 모르는 과제 이름(--only 오타)은 실패로 센다: 아무것도 안 돌았는데 성공 0/0 으로 지나가지 않게(M7-4-fix)
+  for (const name of only ?? []) {
+    if (!(name in TASKS)) {
+      outcomes.push('fail')
+      log(`모르는 과제 이름: ${name}`)
+    }
+  }
   for (let r = 1; r <= runs; r++) {
     for (const [name, fn] of Object.entries(TASKS)) {
       if (only && !only.includes(name)) continue
