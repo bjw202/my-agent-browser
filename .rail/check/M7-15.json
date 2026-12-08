@@ -1,0 +1,17 @@
+{
+ "must": [
+  {
+   "what": "닫힌 shadow 안 비밀번호 칸에 초점이 있어도 초점 입력(keyboard type·inserttext·press 글자 키)이 엔진에 나가 칸에 글자가 들어가고, 입력 대상 type 조회가 실패(예외·null·실패 답)하면 일반 칸으로 넘어가 엔진 입력이 나간다",
+   "repro": ".rail/check/M7-15/m1-closed-focus.test.mjs (실제 시험 앱, 현재 실패) · .rail/check/M7-15/m1-type-lookup.test.mjs (가짜 탭, 현재 실패; 정상 일반 칸 대조는 통과)"
+  },
+  {
+   "what": "run-tasks·long-run·mix-test 가 기본 앱 자리로 보이는 조건(MAB_TEST_AS_OWNER_HOME=1)이나 따로 둔 엔진 소켓이 없는 조건에서도 첫 연결 전에 멈추지 않고 소켓 요청을 보낸다(long-run 은 탭 생성까지)",
+   "repro": ".rail/check/M7-15/m2-runner-guard.test.mjs (임시 폴더 가짜 소켓 서버, 현재 실패 6건; 정상 조건 대조는 통과)"
+  },
+  {
+   "what": "앱 기록 출구(tabs.scrub)와 응답 출구(관문)가 같은 글을 다르게 가린다: 흔한 낱말 값 로그인 쿠키의 `이름=값` 문맥, 같은 글 안에서 ?ticket= 으로 나온 값이 맨몸으로 또 나오는 경우를 응답은 가리고 기록은 남긴다",
+   "repro": ".rail/check/M7-15/m3-one-mask.test.mjs (현재 실패 2건; 탭 주소 ticket 대조는 통과)"
+  }
+ ],
+ "nice": []
+}
