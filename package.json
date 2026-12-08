@@ -2,6 +2,7 @@
   "name": "my-agent-browser",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "에이전트가 명령줄 mab 로 조종하는 맥용 작은 브라우저",
   "type": "module",
   "main": "src/main/main.mjs",
