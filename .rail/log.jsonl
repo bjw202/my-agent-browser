@@ -746,3 +746,8 @@
 {"t":"2026-12-08T19:58:06.315Z","event":"hook_passed","stage":"milestone","milestone":"M8","hook":"stop-check","reason":"worker-busy","workers":["M8-3-fix"]}
 {"t":"2026-12-08T20:06:31.331Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-3-fix","result":"ok","dispatch":"ctx_426330945451","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T20:06:31.331Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-3-fix","terminal":"structworker_3ab8db06-9772-4c41-b729-71bd328082a1","dispatch":"ctx_426330945451"}
+{"t":"2026-12-08T20:06:31.465Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-done","step":"M8-3"}
+{"t":"2026-12-08T20:06:31.466Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"feature-check","step":"M8-3"}
+{"t":"2026-12-08T20:06:31.467Z","event":"step_done","stage":"milestone","milestone":"M8","step":"M8-3","role":"기능","note":"확인 must 1 고침(ca0d03e, 시험 하나 조정자 허락으로 둘로 나눔): 재현 통과, 새 iframe 비밀번호 칸 시험 3번 되풀이 통과, node --test 421, 재현 120, 시험 모드 앱 T19s·T20s 6/6(없는 요소 답 2.06~2.07초, 다음 명령 50ms, 늦은 요소 성공 2.24~2.28초), 앞 앱 Orca 그대로, 남은 앱·데몬 0","commit":"ca0d03e"}
+{"t":"2026-12-08T20:07:16.598Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-4"}
+{"t":"2026-12-08T20:07:16.599Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-4","role":"기능"}
