@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M2",
-  "step": "M2-5",
+  "step": null,
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -84,7 +84,7 @@
     "M0",
     "M1"
   ],
-  "updated": "2026-12-08T05:59:27.457Z",
+  "updated": "2026-12-08T05:59:41.356Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
     "at": "2026-12-08T05:59:20.424Z",

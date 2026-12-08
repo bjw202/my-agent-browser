@@ -128,3 +128,5 @@
 {"t":"2026-12-08T05:59:20.468Z","event":"step_done","stage":"milestone","milestone":"M2","step":"M2-4","role":"마지막 리뷰","note":"Fable 리뷰: must 2(엔진 붙기 전·적재 중 대화 상자), nice 10. 무거운 시험 33/33·섞임 0","commit":null}
 {"t":"2026-12-08T05:59:27.457Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-5"}
 {"t":"2026-12-08T05:59:27.458Z","event":"step_start","stage":"milestone","milestone":"M2","step":"M2-5","role":"고침"}
+{"t":"2026-12-08T05:59:41.356Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-done","step":"M2-5"}
+{"t":"2026-12-08T05:59:41.357Z","event":"step_done","stage":"milestone","milestone":"M2","step":"M2-5","role":"고침","note":"리뷰 must 2 고침, 앱에서 재현 둘 0초에 풀림, node --test 46, run-tasks 3회 33/33, 섞임 0, 토큰 0","commit":"c229f8c"}
