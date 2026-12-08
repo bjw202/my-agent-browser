@@ -532,3 +532,6 @@
 {"t":"2026-12-08T12:00:35.580Z","event":"hook_passed","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"worker-busy","workers":["M7-4"]}
 {"t":"2026-12-08T12:08:04.362Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-4","result":"ok","dispatch":"ctx_147a7e8137f2","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T12:08:04.362Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-4","terminal":"structworker_07664940-07e0-42cc-97dc-27d262496215","dispatch":"ctx_147a7e8137f2"}
+{"t":"2026-12-08T12:08:12.062Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-4-check","agent":"claude","role":"check","terminal":"structworker_380f21ce-ce4b-4ab0-8e7b-bb38d240fe6a","dispatch":"ctx_00e86b5d4372","name":"M7-4-check 시험 수치 바로잡기 확인","spec":".orchestration/M7-4-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T12:11:11.731Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-4-check","result":"ok","dispatch":"ctx_00e86b5d4372","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T12:11:11.732Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-4-check","terminal":"structworker_380f21ce-ce4b-4ab0-8e7b-bb38d240fe6a","dispatch":"ctx_00e86b5d4372"}
