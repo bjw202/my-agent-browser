@@ -418,3 +418,4 @@
 {"t":"2026-12-08T09:40:34.605Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-4","terminal":"structworker_833ab7e4-6979-4fd3-bc0a-8f6e438df610","dispatch":"ctx_5166b7ddaa03"}
 {"t":"2026-12-08T09:41:42.153Z","event":"compact_started","stage":"milestone","milestone":"M6","trigger":"auto","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00"}
 {"t":"2026-12-08T09:42:58.144Z","event":"compact_resumed","stage":"milestone","milestone":"M6","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00","source":"compact"}
+{"t":"2026-12-08T09:43:29.586Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-4-check","agent":"claude","role":"check","terminal":"structworker_770441ee-dca6-465e-91a6-8a967463e0d2","dispatch":"ctx_aac0b9c9b1c5","name":"M6-4-check 기본 인증도 사람 차례 확인","spec":".orchestration/M6-4-check-spec.md","via":"orca-agent"}
