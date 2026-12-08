@@ -776,3 +776,8 @@
 {"t":"2026-12-08T20:45:20.563Z","event":"hook_passed","stage":"milestone","milestone":"M8","hook":"stop-check","reason":"worker-busy","workers":["M8-5-fix"]}
 {"t":"2026-12-08T20:56:19.092Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-5-fix","result":"ok","dispatch":"ctx_6e69f338aaf9","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T20:56:19.092Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-5-fix","terminal":"structworker_ae41dbea-94f3-4562-9f67-5da801e64ab7","dispatch":"ctx_6e69f338aaf9"}
+{"t":"2026-12-08T20:56:19.228Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-done","step":"M8-5"}
+{"t":"2026-12-08T20:56:19.230Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"feature-check","step":"M8-5"}
+{"t":"2026-12-08T20:56:19.231Z","event":"step_done","stage":"milestone","milestone":"M8","step":"M8-5","role":"기능","note":"확인 must 1 고침(4669d22, 재현 준비 순서는 조정자 허락으로 리더가 바로잡음 540bca9 — 고치기 전 세 명령 모두 실패 확인): 재현 통과, node --test 444, 재현 122, T-06 종료 0, 시험 모드 앱 T19s·T20s 6/6, 앞 앱 Orca 그대로, 남은 앱·데몬 0","commit":"4669d22"}
+{"t":"2026-12-08T20:57:34.513Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-6"}
+{"t":"2026-12-08T20:57:34.514Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-6","role":"마지막 리뷰"}
