@@ -427,3 +427,6 @@
 {"t":"2026-12-08T09:52:39.207Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-done","step":"M6-4"}
 {"t":"2026-12-08T09:52:39.208Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"feature-check","step":"M6-4"}
 {"t":"2026-12-08T09:52:39.209Z","event":"step_done","stage":"milestone","milestone":"M6","step":"M6-4","role":"기능","note":"확인 must 1(기본 인증 대기 중 읽기 16초 뒤 실패) 고침(ca951ed), 재현 1/1, node --test 160, T-05 종료 0, T21s 성공, 앞 앱 불변·앱 0 · 커밋 84cc4d9, ca951ed","commit":null}
+{"t":"2026-12-08T09:52:45.125Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-start","step":"M6-5"}
+{"t":"2026-12-08T09:52:45.127Z","event":"step_start","stage":"milestone","milestone":"M6","step":"M6-5","role":"기능"}
+{"t":"2026-12-08T09:52:53.121Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-5","agent":"claude","role":"feature","terminal":"structworker_6b1d8445-e760-45f2-8637-d0fc319dc8c0","dispatch":"ctx_c4de4a8042d2","name":"M6-5 S9 긴 시험 `scripts/long-run.mjs` 와 과제 T13s","spec":".orchestration/M6-5-spec.md","via":"orca-agent"}
