@@ -163,3 +163,4 @@
 {"t":"2026-12-08T06:26:36.200Z","event":"worker_start","stage":"milestone","milestone":"M3","step":"M3-1","role":"check","agent":"claude","model":"claude-sonnet-5-5","dispatch":"ctx_730d5cb179cf","note":"orca 구조화 모드"}
 {"t":"2026-12-08T06:26:38.551Z","event":"worker_start","stage":"milestone","milestone":"M3","step":"M3-2","role":"check","agent":"claude","model":"claude-sonnet-5-5","dispatch":"ctx_150f4b8d80af","note":"orca 구조화 모드"}
 {"t":"2026-12-08T06:26:40.972Z","event":"worker_start","stage":"milestone","milestone":"M3","step":"M3-4","role":"fresh","agent":"claude","model":"claude-sonnet-5-5","dispatch":"ctx_0231b84dac3c","note":"orca 구조화 모드"}
+{"t":"2026-12-08T06:27:12.634Z","event":"hook_passed","stage":"milestone","milestone":"M3","hook":"stop-check","reason":"worker-busy","workers":["M3-1","M3-2","M3-4"]}
