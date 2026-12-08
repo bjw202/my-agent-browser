@@ -1,0 +1,67 @@
+{
+  "must": [
+    {
+      "what": "추적되는 확인 스크립트에 사용자 이름이 든 절대 경로(홈 폴더 아래 작업 폴더 경로)가 5줄 들어 있다. 기획서 '새 약속'의 '레포·기록에 개인 경로를 남기지 않는다(경로는 ~)'와 공개 레포 조건을 어긴다. 제품 코드 리뷰 범위(.rail 제외) 밖이지만 커밋 내용 검사 안이다. 커밋 e404eed 에 들어갔고 원격에는 아직 없다(이 커밋을 담은 원격 가지 0). 파일만 고치면 커밋 이력에 남으므로, 푸시 전에 이력을 어떻게 할지(그 커밋 고쳐 쓰기 등) 사람이 정해야 한다. 고칠 때는 M5-1 재현 스크립트처럼 import.meta.dirname 에서 레포 자리를 구하면 된다.",
+      "where": ".rail/check/M5-2/real-app.mjs 14~18행 (커밋 e404eed)",
+      "repro": "git grep -c \"<홈 경로>\" -- .rail/check/M5-2/real-app.mjs → 5 (git log -p 964271e..HEAD 에서도 개인 경로 5줄, 모두 이 파일)"
+    }
+  ],
+  "nice": [
+    {
+      "what": "판단 (나) nice: forget() 이 removeFile() 의 결과를 버려, 파일 지우기가 실패해도 '남긴 로그인을 지웠습니다'라고 답한다. 가짜 저장소로 재현함: 로그인 폴더를 쓰기 금지(0500)로 바꾼 뒤 login-forget → ok·forgot true·'지웠습니다', 파일은 그대로, 다음 실행에서 쿠키 1개가 되살아남. 정상 사용에서는 닿는 길을 찾지 못해(앱이 폴더를 0700 으로 만들고 쓸 때마다 다시 맞춤) must 로 올리지 않았다. 고칠 자리는 세 줄: forget 이 지우기 성공 여부를 돌려 주고 commands 가 실패면 '지우지 못했습니다' 한 줄로 답하기.",
+      "where": "src/main/login-keep.mjs forget(), src/main/commands.mjs login-forget"
+    },
+    {
+      "what": "판단 (가) nice: 되살리기 때 일부 쿠키가 안 들어가면 다음 남기기에서 그 쿠키가 파일에서 조용히 빠진다(재현: 2개 중 1개 실패 → 기록은 '되살렸습니다 1개'뿐, 이어진 남기기 뒤 파일에 1개). 전부 실패하면 '되살렸습니다 0개' 뒤 첫 쿠키 변화에서 파일이 기록 한 줄 없이 지워진다. S8 은 깨지지 않는다(못 넣은 쿠키는 어차피 못 씀). 기록에 '몇 개 중 몇 개'를 적고, 지울 때도 한 줄 남기면 풀림 원인을 찾기 쉽다.",
+      "where": "src/main/login-keep.mjs restore(), saveNow()"
+    },
+    {
+      "what": "판단 (다) nice: 에이전트도 소켓으로 login-forget 을 보낼 수 있다. 얻는 것은 없고(쿠키 정보 0, 열린 탭 로그인 그대로) 잃는 것은 사람이 다음 실행에서 다시 로그인하는 것뿐이며, 에이전트 거절을 요구하는 완료 기준·약속이 없다. 다만 M6 의 '다 했음'도 사람만 해야 하는 요청이므로, 그때 사람 길(탭 줄 단추·IPC)과 에이전트 길(소켓)을 가르는 장치를 만들며 login-forget 도 함께 묶는 것이 좋다.",
+      "where": "src/main/commands.mjs login-forget"
+    },
+    {
+      "what": "Electron 경고: 앱 기록에 isEncryptionAvailable 과 encryptString 이 곧 없어진다는 경고가 실행마다 한 줄씩 찍힌다(decryptString 도 같은 처지). 지금 판(45.3.2, package.json 에 정확히 고정)에서는 동작한다(T-04 3/3, 과제 36/36). Electron 판을 올릴 때 비동기 API(isAsyncEncryptionAvailable·encryptStringAsync·decryptStringAsync)로 바꿔야 하고, login-keep 의 crypto 꼴(available·encrypt·decrypt)이 지금 동기라 그때 await 를 받도록 바꿔야 한다(saveNow·restore 는 이미 async 라 작다).",
+      "where": "src/main/main.mjs startService 의 crypto, src/main/login-keep.mjs"
+    },
+    {
+      "what": "앱을 정리 길로 끌 때마다 앱 기록에 처리 안 된 거절 'Object has been destroyed'(TabManager.close 의 removeChildView)가 2번 찍힌다. 창 닫기·SIGTERM·SIGINT·SIGHUP 모두에서 봄. 종료 코드 0·데몬 0·로그인 파일 남음이라 해는 없지만, 스택에 설치 폴더 절대 경로가 찍힌다. tabs.mjs 는 M5 에서 안 바뀌었고 M5 이전에도 창 닫기 길에 있었는지는 확인하지 못했다. M5 가 신호도 이 길로 보내므로 이제 끌 때마다 보인다. 닫힌 창이면 removeChildView 를 건너뛰면 된다.",
+      "where": "src/main/tabs.mjs close() 297행 근처"
+    },
+    {
+      "what": "forget 은 쓰다 죽어 남은 임시 파일(<파일>.<pid>.tmp, 암호화된 쿠키)을 지우지 않는다(재현: forget 뒤 폴더에 임시 파일이 남음). 다음 실행의 restore 가 되살리지 않고 지우므로 로그인이 돌아오지는 않는다. forget 에서도 sweepTmp 를 부르면 '지웠다'는 말과 맞는다.",
+      "where": "src/main/login-keep.mjs forget()"
+    },
+    {
+      "what": "쿠키 변화가 2초보다 잦게 이어지면 모으기 타이머가 계속 미뤄져, 첫 변화 뒤의 새 값은 조용해질 때까지(또는 끌 때까지) 파일에 안 남는다. 그 사이 앱이 갑자기 죽으면 옛 값이 남는다. 모으기에 최대 기다림(예: 10초)을 두면 된다.",
+      "where": "src/main/login-keep.mjs schedule()"
+    },
+    {
+      "what": "만료 없는 세션 쿠키를 사이트 구분 없이 모두 남긴다(무거운 시험에서 흉내 사이트 1개 + 바깥 시험 사이트 1개 = 2개). D-11 문구('만료 없는 세션 쿠키만')와 맞지만, 사람이 들른 모든 사이트의 세션이 디스크에 암호화되어 남는다는 뜻이다. D-11 '다시 볼 조건'(인증 사이트 둘 이상)에서 사이트 목록으로 좁히는 것을 함께 볼 것.",
+      "where": "src/main/login-keep.mjs saveNow()"
+    },
+    {
+      "what": "운영체제: login-keep 의 0700/0600(mkdir mode, chmod)은 Windows 에서 뜻이 없고(오류는 안 남), tests/login-keep.test.mjs 의 권한 단언(0o700·0o600)은 Windows 에서 실패한다. 기획서 'Windows로 옮길 때 바꿀 곳'에 '남긴 로그인 파일 권한은 앱 자리 권한에 기대고, 암호화는 DPAPI' 한 줄이 없다. 모듈 자체는 Electron·운영체제를 모르게 잘 나뉘어 있다(쿠키 저장소·암호화·자리·기록을 받아 씀).",
+      "where": "src/main/login-keep.mjs, tests/login-keep.test.mjs, docs/PLAN.md 'Windows로 옮길 때 바꿀 곳'"
+    },
+    {
+      "what": "문서: CLAUDE.md 는 코드 지도 한 줄만 바뀌었다. M4 때처럼 약속 줄로 옮긴 것이 없다 — (1) 로그인 유지 약속(세션 쿠키만·암호화·0700/0600·못 쓰면 안 남김·이름·값·도메인이 어디에도 없음·forget, 시험 tests/login-keep.test.mjs·tests/login-forget.test.mjs), (2) '탭 닫기·앱 끄기 뒤 이 앱 데몬 0' 줄에 새 시험 tests/m5-1-sigterm-twice.test.mjs 와 신호·10초 한도, (3) '결정:' 줄에 D-11, (4) 명령줄 줄에 mab login forget. 기획서 '새 약속'의 '쿠키…는 레포 밖 앱 자리에만' 줄도 쿠키 몫은 이제 만들어졌으니 옮길 차례다. .claude/rules/engine.md 에도 login-forget 요청과 끄기 정리 순서(로그인 남기기 → 데몬 닫기 → 서버 닫기, 10초 한도) 줄이 없다. 기획서 맨 위 '다음 장면: S8' 은 마일스톤을 닫을 때 바뀔 것.",
+      "where": "CLAUDE.md, .claude/rules/engine.md, docs/PLAN.md"
+    },
+    {
+      "what": "시험 기대값 대 보기: 완료 기준 '남길 세션 쿠키가 0개면 옛 파일을 지움' ↔ tests/login-keep.test.mjs 의 같은 이름 시험(만료 있는 쿠키만 남기고 flush → 파일 없음)은 맞다. 약한 곳 셋: (1) '쿠키가 바뀐 뒤 잠깐 모아 한 번 남긴다' 시험은 지금 동작(첫 변화는 바로 남김)과 이름이 어긋나고, 한 번만 남는 까닭이 '내용이 같아 건너뜀'이다. (2) M5-2 '남긴 것이 없을 때도 종료 코드 0'은 처리기 답(ok)으로만 보고 명령줄 종료 코드는 파일이 있는 경우만 잰다. (3) tests/m5-1-sigterm-twice.test.mjs 는 데몬 0 만 단언하고 로그인 파일이 남는지는 안 본다(이번 리뷰가 직접 잼: SIGTERM 두 번·SIGINT 한 번·두 번 모두 파일 남음, 다시 켜면 업무 첫 화면).",
+      "where": "tests/login-keep.test.mjs, tests/login-forget.test.mjs, tests/m5-1-sigterm-twice.test.mjs"
+    },
+    {
+      "what": "node --test 가 이제 진짜 Electron 앱을 한 번 띄운다(m5-1-sigterm-twice: 창이 잠깐 뜨고, 맥 키체인의 이 앱 암호화 키를 쓴다). 화면 없는 환경이나 키체인 허락 창이 뜨는 기계에서는 전체 시험이 멈출 수 있다. 임시 자리를 써도 암호화 키(키체인 항목)는 주인 앱과 같은 이름을 쓴다는 점도 알아 둘 것. checks/T-04.mjs 는 electron 경로를 지금 폴더 기준으로 구해 레포 밖에서 부르면 실패한다.",
+      "where": "tests/m5-1-sigterm-twice.test.mjs, checks/T-04.mjs 21행"
+    },
+    {
+      "what": "가장 많이 자란 파일: login-keep.mjs(새로 175줄)와 main.mjs(+52줄, 128줄). main.mjs 의 끄기 상태 기계(quitting·done·신호 다시 걸기·10초 한도)는 autostart 갈래 안에 닫혀 있어 단위 시험이 못 닿고, 앱을 띄우는 시험 하나에 기대고 있다. 10초 한도는 이번에 돌려 보지 못했다(코드 읽기로만 확인: 한도가 지나면 한 줄 찍고 끈다, 남은 데몬은 다음 시작의 sweep 이 치움). M6 를 어렵게 할 것: (1) 사람만 해야 할 요청과 에이전트 요청을 가르는 장치가 없다(위 (다)). (2) login-keep 에 '로그인이 생김·사라짐'을 알리는 고리가 없어, 풀림 알아채기가 쿠키 변화를 쓰려면 cookies 'changed' 를 따로 또 들어야 한다. (3) 서버가 끝낸 세션의 쿠키도 계속 되살아나 켠 직후 첫 탭이 로그인 쪽으로 튕긴다 — M6 의 풀림 알아채기가 켠 직후부터 이 꼴을 받아야 한다. (4) forget 뒤에는 그 실행 동안 사람이 새로 한 로그인도 남지 않으므로, '사람 차례 → 다 했음' 뒤 로그인이 다음 실행에 안 남는 경우가 생긴다(답 한 줄에는 적혀 있음). (5) commands.mjs(378줄) 처리기는 if 줄로 요청을 나누는 꼴이라 사람 차례 거절까지 더하면 나눌 때가 된다.",
+      "where": "src/main/main.mjs, src/main/login-keep.mjs, src/main/commands.mjs"
+    },
+    {
+      "what": "범위 밖 관찰(2판 그대로): 앱을 끈 뒤 엔진 소켓 폴더에 '<세션>.target' 파일이 탭 수만큼 남는다(무거운 시험 뒤 51개, 데몬은 0 — session list 로 확인). 오래 쓰면 쌓이므로 sweep 때 함께 지우는 것을 볼 만하다. 작업 가지 이름에 사용자 이름이 들어 있어 그대로 푸시하면 원격에 보인다(주인이 정할 일).",
+      "where": "src/main/engine.mjs sweep, 가지 이름"
+    }
+  ]
+}
