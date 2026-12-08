@@ -633,3 +633,8 @@
 {"t":"2026-12-08T15:43:19.333Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-13"}
 {"t":"2026-12-08T15:43:19.334Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-13","role":"고침"}
 {"t":"2026-12-08T15:43:51.356Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-13","agent":"claude","role":"fix","terminal":"structworker_b286e003-d09a-41f0-a8f5-55fc06c4e5d9","dispatch":"ctx_5ddc1951a7c5","name":"M7-13 다시 리뷰 must 2·5·6·7(forget 부분)·8·9·10 고침","spec":".orchestration/M7-13-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T15:55:34.358Z","event":"hook_passed","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"worker-busy","workers":["M7-13"]}
+{"t":"2026-12-08T15:56:02.246Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-13","result":"ok","dispatch":"ctx_5ddc1951a7c5","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T15:56:02.246Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-13","terminal":"structworker_b286e003-d09a-41f0-a8f5-55fc06c4e5d9","dispatch":"ctx_5ddc1951a7c5"}
+{"t":"2026-12-08T15:57:29.735Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-13"}
+{"t":"2026-12-08T15:57:29.736Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-13","role":"고침","note":"재현 M7-12 33/33·M7-7 49/49, node --test 376/376(리더 직접), run-tasks 3/3 건너뜀 0","commit":"8195a91"}
