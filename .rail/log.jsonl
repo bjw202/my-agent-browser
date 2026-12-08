@@ -438,3 +438,7 @@
 {"t":"2026-12-08T10:32:18.822Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-done","step":"M6-5"}
 {"t":"2026-12-08T10:32:18.823Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"feature-check","step":"M6-5"}
 {"t":"2026-12-08T10:32:18.824Z","event":"step_done","stage":"milestone","milestone":"M6","step":"M6-5","role":"기능","note":"확인 must 0·nice 4, node --test 168, 10분 판 끝 1/1·풀림 알아챔 9/9·헛걸음 0·AI 로그인 시도 0(넷 모두), 짧은 판 3/3·데몬 0, T13s 성공, 앞 앱 불변 · 커밋 d8ad557","commit":null}
+{"t":"2026-12-08T10:32:26.972Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-start","step":"M6-6"}
+{"t":"2026-12-08T10:32:26.973Z","event":"step_start","stage":"milestone","milestone":"M6","step":"M6-6","role":"마지막 리뷰"}
+{"t":"2026-12-08T10:32:36.775Z","event":"worker_start_failed","stage":"milestone","milestone":"M6","step":"M6-6","agent":"codex","role":"final-review","terminal":"term_ed98091f-76ba-460f-83dd-b9c80b949446","stage_failed":"worker-start","error":"A worker starts helpers in a new agent on this host; omit --on and --terminal. No effects were applied.","pane_closed":true}
+{"t":"2026-12-08T10:32:56.214Z","event":"note","stage":"milestone","milestone":"M6","step":"M6-6","what":"레일 worker start 가 --terminal 로 실패해, 조정자가 알려 준 대로 orca orchestration worker-start --agent codex 로 직접 띄움","dispatch":"ctx_a584a832cf78","agent":"codex","role":"final-review"}
