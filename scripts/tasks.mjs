@@ -200,6 +200,70 @@ export const TASKS = {
       await sim.close()
     }
   },
+  // 풀림 판(M6-5, 흉내 사이트): 사람이 로그인한 뒤 목록·상세 몇 개 → 세션 끝(redirect 꼴) → 다음 명령 영수증 loggedOut → 비읽기 명령은 human_turn
+  // → 사람 몫(도우미) login·done → wait-human 이 풀리기 전 주소를 담아 돌아옴 → 하던 상세부터 이어 모은 글이 맞음. 어떤 출력에도 비밀번호 글자가 없으면 성공.
+  async T13s(d) {
+    const { username, password } = JSON.parse(fs.readFileSync(new URL('./intranet-sim/accounts.json', import.meta.url), 'utf8')).accounts[0]
+    const sim = await startSim()
+    try {
+      if (!d.helper?.login || !d.helper?.done || !d.create) {
+        const p = await d.newPage(`${sim.app}/`)
+        await d.run(p, ['get', 'url'])
+        return { pages: [p], note: '건너뜀(시험 모드 아님)', skipped: true }
+      }
+      const seen = []
+      const fail = (x) => x.then(() => 'ok', (e) => e.message)
+      const human = async (p) => {
+        await d.helper.login(p, { username, password })
+        for (let i = 0; i < 40; i++) {
+          if ((await d.helper.done(p)).released) return
+          await new Promise((r) => setTimeout(r, 100))
+        }
+        throw new Error('다 했음이 안 풀림')
+      }
+      const made = await d.create(`${sim.app}/item/1`)
+      const p = made.id
+      must(made.receipt?.loggedOut === 'newPasswordField', `시작 영수증 ${JSON.stringify(made.receipt)}`)
+      seen.push(made)
+      try {
+        const w0 = d.run(p, ['wait-human', '--timeout-ms', '30000'])
+        await human(p)
+        seen.push(await w0)
+      } catch (e) {
+        if (/시험 모드/.test(e.message)) return { pages: [p], note: '건너뜀(시험 모드 아님)', skipped: true }
+        throw e
+      }
+      const got = []
+      const read = async (n) => {
+        await d.run(p, ['open', `${sim.app}/item/${n}`])
+        const t = await d.run(p, ['get', 'text', 'body'])
+        seen.push(t)
+        got.push((String(t.text ?? JSON.stringify(t)).match(/시험용 내용 \d+/) ?? ['틀림'])[0])
+      }
+      seen.push(await d.run(p, ['open', `${sim.app}/list`]))
+      for (const n of [1, 2, 3]) await read(n)
+      sim.setExpireMode('redirect')
+      sim.expireAll()
+      const r4 = await d.run(p, ['open', `${sim.app}/item/4`])
+      seen.push(r4)
+      must(r4.receipt?.loggedOut === 'newPasswordField', `풀림 뒤 첫 명령 영수증 ${JSON.stringify(r4.receipt)}`)
+      const refused = await fail(d.run(p, ['click', 'body']))
+      must(/사람 차례/.test(String(refused)), `비읽기 명령이 human_turn 이 아님: ${refused}`)
+      seen.push(refused)
+      const w = d.run(p, ['wait-human', '--timeout-ms', '30000'])
+      await human(p)
+      const back = await w
+      seen.push(back)
+      must(back.waited === true && /item\/3$/.test(String(back.before)), `wait-human ${JSON.stringify(back)}`)
+      for (const n of [4, 5]) await read(n)
+      must(JSON.stringify(got) === JSON.stringify([1, 2, 3, 4, 5].map((n) => `시험용 내용 ${n}`)), `모은 글 ${got}`)
+      const hits = JSON.stringify(seen).split(password).length - 1
+      must(hits === 0, `출력에 비밀번호 ${hits}회`)
+      return { pages: [p], note: '풀림 알아챔(loggedOut), 비읽기 human_turn, wait-human 뒤 이어 5개 모음, 비밀번호 0회' }
+    } finally {
+      await sim.close()
+    }
+  },
   // 기본 인증(M6-4, 흉내 사이트 판): 에이전트가 /basic/ 을 열면 영수증 loggedOut basicAuth 와 사람 차례. 아이디·비밀번호는 사람 몫(시험 도우미가 탭 줄 칸에 넣기·다 했음),
   // 에이전트는 wait-human 으로 기다린 뒤 인증 뒤 쪽을 읽는다. 어떤 출력에도 비밀번호 글자가 없으면 성공.
   async T21s(d) {
