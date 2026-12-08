@@ -523,3 +523,9 @@
 {"t":"2026-12-08T11:57:12.409Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-3-fix","agent":"claude","role":"fix","terminal":"structworker_21167741-d5f6-43d2-8c62-0f198d053208","dispatch":"ctx_4714341958b7","name":"M7-3-fix 사람 차례 통과에도 127.0.0.1 출처 검사","spec":".orchestration/M7-3-fix-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T11:59:01.489Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-3-fix","result":"ok","dispatch":"ctx_4714341958b7","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T11:59:01.489Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-3-fix","terminal":"structworker_21167741-d5f6-43d2-8c62-0f198d053208","dispatch":"ctx_4714341958b7"}
+{"t":"2026-12-08T11:59:07.185Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-3"}
+{"t":"2026-12-08T11:59:07.186Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"feature-check","step":"M7-3"}
+{"t":"2026-12-08T11:59:07.187Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-3","role":"기능","note":"확인 must 1(사람 차례 통과에 출처 검사 없음) 고침(bd1178f), 재현 1/1, node --test 199(직접), HOME 안 바꿈·흉내 키체인, 앱·데몬 0 · 기능 커밋 94c12a4","commit":"bd1178f"}
+{"t":"2026-12-08T11:59:14.044Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-4"}
+{"t":"2026-12-08T11:59:14.045Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-4","role":"기능"}
+{"t":"2026-12-08T11:59:21.642Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-4","agent":"claude","role":"feature","terminal":"structworker_07664940-07e0-42cc-97dc-27d262496215","dispatch":"ctx_147a7e8137f2","name":"M7-4 시험 수치 바로잡기","spec":".orchestration/M7-4-spec.md","via":"orca-agent"}
