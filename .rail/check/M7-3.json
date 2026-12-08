@@ -1,1 +1,20 @@
-{"must":[{"what":"시험 모드 앱에서 127.0.0.1 밖 쪽(예: the-internet)의 사람 차례 탭도 helper:true 요청(click 등)이 사람 차례 거절을 통과해 엔진까지 가고, human-done helper 도 출처를 안 본다. 출처 검사(isLocalOrigin)는 fill 한 길에만 걸려 있어 '사람 차례 통과는 시험 전용 자리+127.0.0.1 쪽에서만'을 어긴다 (commands.mjs 533·565행 testMode&&helper 통과, human-done 432행)","repro":".rail/check/M7-3/human-turn-origin.test.mjs (지금 실패)"}],"nice":[{"what":"createHandler 의 testMode 기본값이 process.env.MAB_TEST_MODE==='1' 로 isTestProfile 을 우회한다. main 은 항상 명시해 지금은 도달 못 하나, 기본값을 false 로 두는 게 안전하다"},{"what":"도우미 출처 검사 뒤 helperFill 까지 사이에 탭이 다른 쪽으로 옮겨 가는 틈(검사 시점과 실행 시점)이 있다"},{"what":"실제 앱을 띄운 확인(키체인 흉내 한 줄, 로그인 유지 파일 평문 여부, 앞 앱 이름)은 하지 못함: 코드 읽기와 가짜 탭 시험까지만 봤다"}]}
+{
+  "must": [
+    {
+      "what": "시험 모드 앱에서 127.0.0.1 밖 쪽(예: the-internet)의 사람 차례 탭도 helper:true 요청(click 등)이 사람 차례 거절을 통과해 엔진까지 가고, human-done helper 도 출처를 안 본다. 출처 검사(isLocalOrigin)는 fill 한 길에만 걸려 있어 '사람 차례 통과는 시험 전용 자리+127.0.0.1 쪽에서만'을 어긴다 (commands.mjs 533·565행 testMode&&helper 통과, human-done 432행)",
+      "repro": ".rail/check/M7-3/human-turn-origin.test.mjs (지금 실패)",
+      "fixed": "M7-3-fix"
+    }
+  ],
+  "nice": [
+    {
+      "what": "createHandler 의 testMode 기본값이 process.env.MAB_TEST_MODE==='1' 로 isTestProfile 을 우회한다. main 은 항상 명시해 지금은 도달 못 하나, 기본값을 false 로 두는 게 안전하다"
+    },
+    {
+      "what": "도우미 출처 검사 뒤 helperFill 까지 사이에 탭이 다른 쪽으로 옮겨 가는 틈(검사 시점과 실행 시점)이 있다"
+    },
+    {
+      "what": "실제 앱을 띄운 확인(키체인 흉내 한 줄, 로그인 유지 파일 평문 여부, 앞 앱 이름)은 하지 못함: 코드 읽기와 가짜 탭 시험까지만 봤다"
+    }
+  ]
+}

@@ -623,7 +623,8 @@ export class TabManager extends EventEmitter {
 
   // 도우미가 채울 칸이 든 쪽 주소(M7-3): 탭 줄 칸이면 기본 인증을 요구한 쪽, 아니면 칸을 찾는 주 프레임의 주소. 못 알면 빈 글.
   helperOriginOf(id, selector) {
-    if (BAR_FIELDS.has(selector)) return this.#tabs.get(id)?.basicAuth?.url || this.#tabs.get(id)?.basicAuth?.origin || ''
+    const ba = this.#tabs.get(id)?.basicAuth
+    if (BAR_FIELDS.has(selector) || (selector === undefined && ba)) return this.#tabs.get(id)?.basicAuth?.url || this.#tabs.get(id)?.basicAuth?.origin || ''
     const wc = this.#tabs.get(id)?.view.webContents
     return wc && !wc.isDestroyed() ? wc.mainFrame.url || wc.getURL() : ''
   }

@@ -317,7 +317,7 @@ const HUMAN_TURN_OK = new Set(['snapshot', 'screenshot', 'get', 'is', 'dialog'])
 export const humanTurnMessage = (id) =>
   `사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`
 
-export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = process.env.MAB_TEST_MODE === '1', loginKeep = null }) {
+export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null }) {
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
@@ -427,6 +427,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (r.status === 'none') return { ok: true, data: { waited: false } }
       return { ok: true, data: await maskAll({ waited: true, before: r.before, now: tabs.urlOf?.(id) ?? '' }) }
     }
+    // 도우미 표지가 여는 모든 길의 한 판정(M7-3-fix): 시험 모드이고, 그 탭 쪽 주소가 127.0.0.1·localhost·[::1] 일 때만. 주소를 모르면(빈 글) 거절. helperOriginOf 자체가 없는 탭 관리(잠긴 옛 시험의 가짜 탭)만 예전처럼 통과 — 실제 Tabs 에는 항상 있다.
+    const helperAllowed = (r, id, selector) => testMode && r.helper === true && (typeof tabs.helperOriginOf !== 'function' || isLocalOrigin(tabs.helperOriginOf(id, selector)))
     // 시험 도우미 전용(시험 모드만): 사람이 "다 했음"(passOn 이면 "그대로 넘기기")을 누른 것을 대신한다
     if (op === 'human-done') {
       if (!(testMode && req.helper === true)) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG }
@@ -434,6 +436,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(id)
       if (miss) return miss
+      if (!helperAllowed(req, id)) return { ok: false, code: 'secret_input', error: HELPER_ORIGIN_MSG, tab: id }
       if (typeof tabs.humanDone !== 'function') return { ok: false, error: '사람 차례를 지원하지 않는 탭 관리입니다', tab: id }
       return { ok: true, data: await tabs.humanDone(id, { force: req.passOn === true }), tab: id }
     }
@@ -512,7 +515,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
       // 시험 모드에서 시험 도우미(사람 몫)만: 비밀번호를 엔진 인자로 보내지 않고 탭 디버거로 넣는다
       if (testMode && req.helper === true && args[0] === 'fill' && args.length === 3 && tabs.helperFill) {
-        if (typeof tabs.helperOriginOf === 'function' && !isLocalOrigin(tabs.helperOriginOf(id, args[1]))) return { ok: false, code: 'secret_input', error: HELPER_ORIGIN_MSG, tab: id }
+        if (!helperAllowed(req, id, args[1])) return { ok: false, code: 'secret_input', error: HELPER_ORIGIN_MSG, tab: id }
         const done = await tabs.helperFill(id, args[1], args[2])
         return done ? { ok: true, data: { filled: true }, tab: id } : { ok: false, error: `시험 도우미: ${args[1]} 칸을 찾지 못했습니다`, tab: id }
       }
@@ -530,7 +533,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
       // 사람 차례인 탭: 읽기 말고는 엔진에 닿기 전에 거절한다(비밀번호 칸 입력 거절이 먼저, 시험 도우미는 지나간다)
-      if (!(testMode && req.helper === true) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
+      if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
       // 기본 인증 요구가 걸린 탭: 쪽이 적재 중이라 엔진이 붙지 못하고 16초 뒤 실패한다. 읽기는 앱이 직접 정직하게 답한다(M6-4).
       const authWait = tabs.basicAuthOf?.(id)
       if (authWait && args[0] !== 'dialog') {
@@ -562,7 +565,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const watch = LOGIN_WATCH.has(args[0]) && !(args[0] === 'dialog' && args[1] === 'status') && typeof tabs.loginBegin === 'function' && typeof tabs.loginCheck === 'function'
       const loginBegin = watch ? await tabs.loginBegin(id) : null
       // 답이 나간 뒤 같은 문서에 로그인 칸이 새로 생긴 것(늦은 풀림): 이 동작은 엔진에 보내지 않고 사람 차례로 거절한다(M6-7)
-      if (loginBegin?.late && !(testMode && req.helper === true)) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
+      if (loginBegin?.late && !helperAllowed(req, id)) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
       // 쪽 안 스크립트: 어느 프레임에든 비밀번호 칸이 있거나(숨은 칸 포함) 사람 차례이면 실행 전에 거절, 칸 정보를 못 읽어도 거절(모르면 막는다, M7-2)
       if (isScriptCommand(view, args)) {
         if (unreadable) return { ok: false, code: 'secret_unreadable', error: '비밀번호 칸 정보를 지금 읽지 못했습니다. 잠시 뒤 다시 하세요', tab: id }
