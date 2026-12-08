@@ -1,46 +1,54 @@
 {
- "must": [
-  {
-   "what": "사람에게 넘긴 탭에서 대기하던 click 이 뒤늦게 실행된다",
-   "repro": ".rail/check/M8-6/handoff-wait.test.mjs",
-   "before": "handoff 뒤 click 성공·제목 LATE-clicked(사람 차례 약속 깨짐)"
-  },
-  {
-   "what": "설계 결정 거리(주인 질문)",
-   "repro": ".rail/check/M8-6/probe-gen-race.test.mjs",
-   "before": "탐침이 요소를 찾아 돌아온 순간 세대 상승·엄격 표지인데 click 엔진 호출 1회(기대 doc_changed·0회)"
-  },
-  {
-   "what": "동시 명령이 이동의 시작 커밋 수를 덮는다",
-   "repro": ".rail/check/M8-6/nav-committed.test.mjs",
-   "before": "지금 주소는 새 /slow/body 인데 nav_timeout committed:false"
-  },
-  {
-   "what": "화면이 계속 바뀌는데 글자 길이와 요소 수가 같으면 조용하다고 오판한다",
-   "repro": ".rail/check/M8-6/same-length-change.test.mjs",
-   "before": "2043ms 에 not_found_quiet(화면이 200ms마다 바뀌는데)"
-  },
-  {
-   "what": "text= 선택자로 누르면 click 이 find 로 바뀌며 이동 한도 감시에서 빠진다",
-   "repro": ".rail/check/M8-6/text-click-limit.test.mjs",
-   "before": "text= click --timeout 1000 이 6231ms 뒤에야 답(1.5초 한도 넘음)"
-  },
-  {
-   "what": "긴 eval의 엔진 내부 응답 한도는 timedOut 필드를 만들지 않는다",
-   "repro": ".rail/check/M8-6/eval-60s.test.mjs",
-   "before": "끊김 답이 엔진 Resource temporarily unavailable(43.4초), eval_timeout·late 없음, 다음 eval secret_unreadable"
-  },
-  {
-   "what": "S10의 60초 한도에 별도 명령 길이 남아 있다",
-   "repro": ".rail/check/M8-6/wait-url-61s.test.mjs",
-   "before": "wait --url --timeout 61000 이 61033ms 뒤 답(60초 한도 넘음)"
-  }
- ],
- "nice": [
-  {
-   "what": "eval --timeout 1500.5 가 예상 밖 오류(nice 14)",
-   "repro": ".rail/check/M8-6/eval-fraction-timeout.test.mjs",
-   "before": "앱 안에서 예상 밖 오류가 나 요청을 처리하지 못했습니다"
-  }
- ]
+  "must": [
+    {
+      "what": "사람에게 넘긴 탭에서 대기하던 click 이 뒤늦게 실행된다",
+      "repro": ".rail/check/M8-6/handoff-wait.test.mjs",
+      "before": "handoff 뒤 click 성공·제목 LATE-clicked(사람 차례 약속 깨짐)",
+      "fixed": "M8-8 bfbe2c4"
+    },
+    {
+      "what": "설계 결정 거리(주인 질문)",
+      "repro": ".rail/check/M8-6/probe-gen-race.test.mjs",
+      "before": "탐침이 요소를 찾아 돌아온 순간 세대 상승·엄격 표지인데 click 엔진 호출 1회(기대 doc_changed·0회)",
+      "fixed": "M8-8 bfbe2c4"
+    },
+    {
+      "what": "동시 명령이 이동의 시작 커밋 수를 덮는다",
+      "repro": ".rail/check/M8-6/nav-committed.test.mjs",
+      "before": "지금 주소는 새 /slow/body 인데 nav_timeout committed:false",
+      "fixed": "M8-8 bfbe2c4"
+    },
+    {
+      "what": "화면이 계속 바뀌는데 글자 길이와 요소 수가 같으면 조용하다고 오판한다",
+      "repro": ".rail/check/M8-6/same-length-change.test.mjs",
+      "before": "2043ms 에 not_found_quiet(화면이 200ms마다 바뀌는데)",
+      "fixed": "M8-8 bfbe2c4"
+    },
+    {
+      "what": "text= 선택자로 누르면 click 이 find 로 바뀌며 이동 한도 감시에서 빠진다",
+      "repro": ".rail/check/M8-6/text-click-limit.test.mjs",
+      "before": "text= click --timeout 1000 이 6231ms 뒤에야 답(1.5초 한도 넘음)",
+      "fixed": "M8-8 bfbe2c4"
+    },
+    {
+      "what": "긴 eval의 엔진 내부 응답 한도는 timedOut 필드를 만들지 않는다",
+      "repro": ".rail/check/M8-6/eval-60s.test.mjs",
+      "before": "끊김 답이 엔진 Resource temporarily unavailable(43.4초), eval_timeout·late 없음, 다음 eval secret_unreadable",
+      "fixed": "M8-8 bfbe2c4"
+    },
+    {
+      "what": "S10의 60초 한도에 별도 명령 길이 남아 있다",
+      "repro": ".rail/check/M8-6/wait-url-61s.test.mjs",
+      "before": "wait --url --timeout 61000 이 61033ms 뒤 답(60초 한도 넘음)",
+      "fixed": "M8-8 bfbe2c4"
+    }
+  ],
+  "nice": [
+    {
+      "what": "eval --timeout 1500.5 가 예상 밖 오류(nice 14)",
+      "repro": ".rail/check/M8-6/eval-fraction-timeout.test.mjs",
+      "before": "앱 안에서 예상 밖 오류가 나 요청을 처리하지 못했습니다",
+      "fixed": "M8-8 bfbe2c4"
+    }
+  ]
 }

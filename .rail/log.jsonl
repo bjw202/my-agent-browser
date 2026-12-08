@@ -791,3 +791,9 @@
 {"t":"2026-12-08T21:14:29.909Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-6-check","terminal":"structworker_bb39262f-8872-4e36-8cc4-a440fddf15d6","dispatch":"ctx_d768b418cfb5"}
 {"t":"2026-12-08T21:14:29.990Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-8"}
 {"t":"2026-12-08T21:14:29.992Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-8","role":"고침"}
+{"t":"2026-12-08T21:14:33.271Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-8","agent":"claude","role":"fix","terminal":"structworker_5c5cb233-b22b-4fca-ab9d-a93e86ceaeb1","dispatch":"ctx_92304b9dda77","name":"M8-8 마지막 리뷰 must 7건 고침","spec":".orchestration/M8-8-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T21:31:39.944Z","event":"hook_passed","stage":"milestone","milestone":"M8","hook":"stop-check","reason":"worker-busy","workers":["M8-8"]}
+{"t":"2026-12-08T21:32:09.173Z","event":"hook_held","stage":"milestone","milestone":"M8","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":1}
+{"t":"2026-12-08T21:33:44.925Z","event":"hook_held","stage":"milestone","milestone":"M8","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":2}
+{"t":"2026-12-08T21:44:12.113Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-8","result":"ok","dispatch":"ctx_92304b9dda77","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T21:44:12.113Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-8","terminal":"structworker_5c5cb233-b22b-4fca-ab9d-a93e86ceaeb1","dispatch":"ctx_92304b9dda77"}
