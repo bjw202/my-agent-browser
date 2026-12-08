@@ -1,92 +1,98 @@
 {
-  "must": [
-    {
-      "what": "기본 인증 대기 중 명시적으로 허용한 읽기인 `get count`와 `screenshot`이 `human_turn`으로 거절된다. `get title` 등 네 가지의 앱 직접 답만 구현됐다.",
-      "where": "src/main/commands.mjs:423, src/cli/skill.mjs:63",
-      "repro": "흉내 사이트 `/basic/`을 `tab create`로 열고 자격을 넣기 전 `get count li`와 `screenshot /tmp/pending.png`를 실행하면 둘 다 `human_turn`이고 `get title`은 성공한다."
-    },
-    {
-      "what": "이미 열린 탭에서 `open`으로 기본 인증에 들어가면 앱은 사람 차례를 즉시 열지만, 에이전트의 이동 명령은 엔진이 시간을 다 쓸 때까지 붙들려 사람에게 넘기고 `wait-human`을 바로 시작할 수 없다. 로컬 흉내 사이트에서 33.3초 뒤에야 실패 답에 `loggedOut: basicAuth`가 왔다.",
-      "where": "src/main/commands.mjs:246, src/main/commands.mjs:481",
-      "repro": "시험 모드 앱에서 일반 페이지를 연 탭에 `open <흉내 사이트 주소>/basic/`을 보내고 기본 인증에 입력하지 않은 채 명령이 돌아오는 시간을 잰다."
-    },
-    {
-      "what": "D-12에서 제외하기로 한 숨은 칸을 센다. 불투명도가 0인 칸과 `visibility:hidden`인 iframe 속 칸도 각각 `newPasswordField`로 사람 차례를 연다.",
-      "where": "src/main/tabs.mjs:30",
-      "repro": "로컬 HTML에 `<input type=password style=\"opacity:0\">` 또는 `<iframe style=\"visibility:hidden\" src=\"/login\"></iframe>`(로그인 쪽에 비밀번호 칸 있음)을 넣고 새 탭에서 열어 영수증과 탭 목록을 본다."
-    },
-    {
-      "what": "작업 공간 첫 탭이 바로 로그인 페이지여도 `loggedOut`과 사람 차례가 없다. 첫 페이지 판정이 `tab-create` 응답 경로에만 붙어 있다.",
-      "where": "src/main/commands.mjs:305, src/main/commands.mjs:356, src/main/tabs.mjs:165",
-      "repro": "아직 로그인하지 않은 로컬 흉내 사이트의 로그인 URL로 `mab space create probe --url <로그인 URL>`을 실행한 뒤 `mab tab list`에서 새 탭에 `humanTurn`이 없음을 본다."
-    },
-    {
-      "what": "M6-2가 정한 동작 집합 `ACTIONS` 중 `hover`, `scroll`, `focus`가 판정에서 빠져 있다. 실제로 hover로 로그인 칸을 띄우면 영수증 없이 이후 쓰기 명령까지 실행된다.",
-      "where": "src/main/commands.mjs:133, tests/logout-detect.test.mjs:64",
-      "repro": "`mouseover`에서 비밀번호 칸을 DOM에 붙이는 로컬 페이지를 열고 `hover #버튼` 뒤 `eval true`를 보내면 `loggedOut` 없이 둘 다 성공한다."
-    },
-    {
-      "what": "답이 나간 뒤 같은 문서에 로그인 칸이 생기는 늦은 풀림은 다음 동작에도 거절되지 않는다. 이동 이벤트가 없으면 늦은 판정이 예약되지 않고, 다음 동작의 앞 셈이 새 로그인 칸을 기준값으로 덮는다.",
-      "where": "src/main/tabs.mjs:153, src/main/tabs.mjs:212, src/main/commands.mjs:421",
-      "repro": "같은 문서에서 클릭 1,050ms 뒤 비밀번호 칸을 붙이게 하고 1.35초가 지나 `get count 'input[type=password]'`가 1인지 확인한 뒤 `eval 'document.title=\"executed\";true'`를 보내면 성공한다. 같은 방식으로 늦게 302를 타면 `human_turn`이 온다."
-    }
-  ],
-  "nice": [
-    {
-      "what": "`wait-human --timeout-ms 3000000000`은 타이머 범위를 넘어 앱·CLI에서 거의 즉시 끝난다. 일상적인 대기 범위에서는 기본 30분과 명시한 짧은 타임아웃이 동작한다.",
-      "where": "src/main/commands.mjs:177, src/cli/mab.mjs:126"
-    },
-    {
-      "what": "사람 차례 탭이 겹치면 현재 탭의 띠만 보인다. 다른 대기 탭은 색으로 보고 직접 선택해야 하며 기본 인증 두 건이 동시에 걸릴 때 특히 놓치기 쉽다.",
-      "where": "src/main/tabbar.js:22"
-    },
-    {
-      "what": "`wait-human.before`는 로그인으로 튕기기 전 업무 주소다. `/home`에서 `/list`를 열다 튕기면 `/home`이 맞으므로, 이어 할 목표 URL은 호출하는 쪽에 따로 남겨야 한다. 긴 시험은 이를 기록하고, 실제 재시도는 직전 걸음의 URL을 사용한다.",
-      "where": "src/main/tabs.mjs:219, scripts/long-run.mjs:185, scripts/long-run.mjs:198, src/cli/skill.mjs:64"
-    },
-    {
-      "what": "명시된 읽기 외의 `find` 읽기, 콘솔, 네트워크 기록도 대기 중 필요해질 수 있다. 명시된 기본 인증 `get count`·`screenshot` 거절은 별도 must다.",
-      "where": "src/main/commands.mjs:223"
-    },
-    {
-      "what": "화면 아래 접힌 영역처럼 스크롤로 닿는 칸과 큰 음수 좌표로 밀어서 가린 칸을 같은 방식으로 센다. 화면 밖 판정은 둘을 구별할 정책이 필요하다. 완전히 투명한 칸과 숨긴 프레임은 별도 must다.",
-      "where": "src/main/tabs.mjs:30"
-    },
-    {
-      "what": "사용자가 넣은 기본 인증을 Chromium이 세션 중 기억해 같은 보호 영역을 새 탭에서 열면 인증 도전과 사람 차례가 생기지 않을 수 있다. 자동 입력은 생기지 않는다.",
-      "where": "src/main/tabs.mjs:306"
-    },
-    {
-      "what": "프레임 꼴의 시험 도우미는 최상위 문서에서만 칸을 찾아 전체 탭으로 로그인 화면을 열고 돌아온다. 지금 긴 시험이 실제 프레임 안에서 사람이 로그인하는 경로를 검증하지는 않는다.",
-      "where": "src/main/tabs.mjs:499, scripts/long-run.mjs:132"
-    },
-    {
-      "what": "긴 시험 종료 코드는 네 꼴이 모두 발생했는지 검사하지 않아 짧은 판의 0/0도 통과한다. M6-5 완료 기준의 네 꼴 포함 여부는 현재 꼴별 출력에서 확인한다. 또 서버 세션을 24시간으로 설정하고 걸음 경계에서 수동 만료하므로, 자연 만료가 작업 도중에 오는 경우는 이 시험과 다르다.",
-      "where": "scripts/long-run.mjs:290"
-    },
-    {
-      "what": "alert를 억지로 닫는 과정은 앱의 디버거 명령이라 승인된 셈에서 헛걸음이 아니다. 엄격한 줄의 낮은 수는 최초 alert를 알아챔으로 세지 않은 값이다. 다만 구현은 모드와 무관하게 모든 dialog 답을 건너뛰고 첫 일반 `ok`를 헛걸음에 넣지 않는다. 모드가 다른 경우나 놓친 경우도 별도 단위 기대값으로 드러나면 해석이 쉽다.",
-      "where": "scripts/long-run.mjs:29, scripts/long-run.mjs:292"
-    },
-    {
-      "what": "격리 앱을 종료한 뒤 엔진 세션과 소켓은 각 0개였고 `.target`은 56개 남았다. 데몬 수와 파일 수를 구별해 정리 여부를 표시한다.",
-      "where": "src/main/engine.mjs:100"
-    },
-    {
-      "what": "독 튕기기 대체 경로는 `main.mjs`의 `app.dock?.bounce` 한 곳이다. 상태와 기다림은 운영체제와 독립적이다. 다음 운영체제 작업 때 알림 실패와 묶인 독 동작 위치도 기획의 운영체제 지도에 넣을 수 있다.",
-      "where": "src/main/main.mjs:18"
-    },
-    {
-      "what": "`commands.mjs`는 508줄(+128/-3), `tabs.mjs`는 651줄(+331/-3)이 됐다. 이동 제한을 다루는 M7이 시작되기 전에 명령 실행/중단, 풀림 관찰, 사람 차례가 어느 시점에 상태·영수증을 확정하는지 분명히 하는 편이 회귀를 줄인다. 현재 `tabs`가 범용 상태 함수를 `commands`에서 가져온다.",
-      "where": "src/main/commands.mjs:161, src/main/commands.mjs:246, src/main/tabs.mjs:6"
-    },
-    {
-      "what": "`docs/plan/M6.md` 머리의 T-05 '지금은 실패' 표기와 `CLAUDE.md`의 코드 지도·과제 범위(T12a까지)·결정(D-11까지)이 지금 구현과 어긋난다. `docs/PLAN.md` S3의 기존 33/33은 확인됐고 거기에 적힌 기본 실행 명령은 이제 새 과제를 포함해 42/42를 출력한다. 기존의 숨은 칸/0×0과 비밀번호 변경 페이지 기대값은 D-12와 맞지만, hover를 관찰하지 않는 새 단위 기대값은 M6-2가 명시한 ACTIONS 범위와 다르다.",
-      "where": "docs/plan/M6.md:3, docs/PLAN.md:27, CLAUDE.md:16, tests/logout-detect.test.mjs:64, tests/logout-detect.test.mjs:188"
-    },
-    {
-      "what": "공개 범위의 패치에는 이메일·사용자 이름이 들어간 절대 경로·키 패턴이 없었다. Git 원본 작성자 메타데이터에는 한 GitHub noreply 계정의 별칭이 31개 커밋에 있다. 그 별칭은 수신 주소를 감추지만 공개 계정 귀속은 남긴다.",
-      "where": "git log fdd86e6..HEAD"
-    }
-  ]
+ "must": [
+  {
+   "what": "기본 인증 대기 중 명시적으로 허용한 읽기인 `get count`와 `screenshot`이 `human_turn`으로 거절된다. `get title` 등 네 가지의 앱 직접 답만 구현됐다.",
+   "where": "src/main/commands.mjs:423, src/cli/skill.mjs:63",
+   "repro": "흉내 사이트 `/basic/`을 `tab create`로 열고 자격을 넣기 전 `get count li`와 `screenshot /tmp/pending.png`를 실행하면 둘 다 `human_turn`이고 `get title`은 성공한다.",
+   "fixed": "M6-7 ce25835"
+  },
+  {
+   "what": "이미 열린 탭에서 `open`으로 기본 인증에 들어가면 앱은 사람 차례를 즉시 열지만, 에이전트의 이동 명령은 엔진이 시간을 다 쓸 때까지 붙들려 사람에게 넘기고 `wait-human`을 바로 시작할 수 없다. 로컬 흉내 사이트에서 33.3초 뒤에야 실패 답에 `loggedOut: basicAuth`가 왔다.",
+   "where": "src/main/commands.mjs:246, src/main/commands.mjs:481",
+   "repro": "시험 모드 앱에서 일반 페이지를 연 탭에 `open <흉내 사이트 주소>/basic/`을 보내고 기본 인증에 입력하지 않은 채 명령이 돌아오는 시간을 잰다.",
+   "fixed": "M6-7 ce25835"
+  },
+  {
+   "what": "D-12에서 제외하기로 한 숨은 칸을 센다. 불투명도가 0인 칸과 `visibility:hidden`인 iframe 속 칸도 각각 `newPasswordField`로 사람 차례를 연다.",
+   "where": "src/main/tabs.mjs:30",
+   "repro": "로컬 HTML에 `<input type=password style=\"opacity:0\">` 또는 `<iframe style=\"visibility:hidden\" src=\"/login\"></iframe>`(로그인 쪽에 비밀번호 칸 있음)을 넣고 새 탭에서 열어 영수증과 탭 목록을 본다.",
+   "fixed": "M6-7 ce25835"
+  },
+  {
+   "what": "작업 공간 첫 탭이 바로 로그인 페이지여도 `loggedOut`과 사람 차례가 없다. 첫 페이지 판정이 `tab-create` 응답 경로에만 붙어 있다.",
+   "where": "src/main/commands.mjs:305, src/main/commands.mjs:356, src/main/tabs.mjs:165",
+   "repro": "아직 로그인하지 않은 로컬 흉내 사이트의 로그인 URL로 `mab space create probe --url <로그인 URL>`을 실행한 뒤 `mab tab list`에서 새 탭에 `humanTurn`이 없음을 본다.",
+   "fixed": "M6-7 ce25835"
+  },
+  {
+   "what": "M6-2가 정한 동작 집합 `ACTIONS` 중 `hover`, `scroll`, `focus`가 판정에서 빠져 있다. 실제로 hover로 로그인 칸을 띄우면 영수증 없이 이후 쓰기 명령까지 실행된다.",
+   "where": "src/main/commands.mjs:133, tests/logout-detect.test.mjs:64",
+   "repro": "`mouseover`에서 비밀번호 칸을 DOM에 붙이는 로컬 페이지를 열고 `hover #버튼` 뒤 `eval true`를 보내면 `loggedOut` 없이 둘 다 성공한다.",
+   "fixed": "M6-7 ce25835"
+  },
+  {
+   "what": "답이 나간 뒤 같은 문서에 로그인 칸이 생기는 늦은 풀림은 다음 동작에도 거절되지 않는다. 이동 이벤트가 없으면 늦은 판정이 예약되지 않고, 다음 동작의 앞 셈이 새 로그인 칸을 기준값으로 덮는다.",
+   "where": "src/main/tabs.mjs:153, src/main/tabs.mjs:212, src/main/commands.mjs:421",
+   "repro": "같은 문서에서 클릭 1,050ms 뒤 비밀번호 칸을 붙이게 하고 1.35초가 지나 `get count 'input[type=password]'`가 1인지 확인한 뒤 `eval 'document.title=\"executed\";true'`를 보내면 성공한다. 같은 방식으로 늦게 302를 타면 `human_turn`이 온다.",
+   "fixed": "M6-7 ce25835"
+  }
+ ],
+ "nice": [
+  {
+   "what": "`wait-human --timeout-ms 3000000000`은 타이머 범위를 넘어 앱·CLI에서 거의 즉시 끝난다. 일상적인 대기 범위에서는 기본 30분과 명시한 짧은 타임아웃이 동작한다.",
+   "where": "src/main/commands.mjs:177, src/cli/mab.mjs:126"
+  },
+  {
+   "what": "사람 차례 탭이 겹치면 현재 탭의 띠만 보인다. 다른 대기 탭은 색으로 보고 직접 선택해야 하며 기본 인증 두 건이 동시에 걸릴 때 특히 놓치기 쉽다.",
+   "where": "src/main/tabbar.js:22"
+  },
+  {
+   "what": "`wait-human.before`는 로그인으로 튕기기 전 업무 주소다. `/home`에서 `/list`를 열다 튕기면 `/home`이 맞으므로, 이어 할 목표 URL은 호출하는 쪽에 따로 남겨야 한다. 긴 시험은 이를 기록하고, 실제 재시도는 직전 걸음의 URL을 사용한다.",
+   "where": "src/main/tabs.mjs:219, scripts/long-run.mjs:185, scripts/long-run.mjs:198, src/cli/skill.mjs:64"
+  },
+  {
+   "what": "명시된 읽기 외의 `find` 읽기, 콘솔, 네트워크 기록도 대기 중 필요해질 수 있다. 명시된 기본 인증 `get count`·`screenshot` 거절은 별도 must다.",
+   "where": "src/main/commands.mjs:223"
+  },
+  {
+   "what": "화면 아래 접힌 영역처럼 스크롤로 닿는 칸과 큰 음수 좌표로 밀어서 가린 칸을 같은 방식으로 센다. 화면 밖 판정은 둘을 구별할 정책이 필요하다. 완전히 투명한 칸과 숨긴 프레임은 별도 must다.",
+   "where": "src/main/tabs.mjs:30"
+  },
+  {
+   "what": "사용자가 넣은 기본 인증을 Chromium이 세션 중 기억해 같은 보호 영역을 새 탭에서 열면 인증 도전과 사람 차례가 생기지 않을 수 있다. 자동 입력은 생기지 않는다.",
+   "where": "src/main/tabs.mjs:306"
+  },
+  {
+   "what": "프레임 꼴의 시험 도우미는 최상위 문서에서만 칸을 찾아 전체 탭으로 로그인 화면을 열고 돌아온다. 지금 긴 시험이 실제 프레임 안에서 사람이 로그인하는 경로를 검증하지는 않는다.",
+   "where": "src/main/tabs.mjs:499, scripts/long-run.mjs:132"
+  },
+  {
+   "what": "긴 시험 종료 코드는 네 꼴이 모두 발생했는지 검사하지 않아 짧은 판의 0/0도 통과한다. M6-5 완료 기준의 네 꼴 포함 여부는 현재 꼴별 출력에서 확인한다. 또 서버 세션을 24시간으로 설정하고 걸음 경계에서 수동 만료하므로, 자연 만료가 작업 도중에 오는 경우는 이 시험과 다르다.",
+   "where": "scripts/long-run.mjs:290"
+  },
+  {
+   "what": "alert를 억지로 닫는 과정은 앱의 디버거 명령이라 승인된 셈에서 헛걸음이 아니다. 엄격한 줄의 낮은 수는 최초 alert를 알아챔으로 세지 않은 값이다. 다만 구현은 모드와 무관하게 모든 dialog 답을 건너뛰고 첫 일반 `ok`를 헛걸음에 넣지 않는다. 모드가 다른 경우나 놓친 경우도 별도 단위 기대값으로 드러나면 해석이 쉽다.",
+   "where": "scripts/long-run.mjs:29, scripts/long-run.mjs:292"
+  },
+  {
+   "what": "격리 앱을 종료한 뒤 엔진 세션과 소켓은 각 0개였고 `.target`은 56개 남았다. 데몬 수와 파일 수를 구별해 정리 여부를 표시한다.",
+   "where": "src/main/engine.mjs:100"
+  },
+  {
+   "what": "독 튕기기 대체 경로는 `main.mjs`의 `app.dock?.bounce` 한 곳이다. 상태와 기다림은 운영체제와 독립적이다. 다음 운영체제 작업 때 알림 실패와 묶인 독 동작 위치도 기획의 운영체제 지도에 넣을 수 있다.",
+   "where": "src/main/main.mjs:18"
+  },
+  {
+   "what": "`commands.mjs`는 508줄(+128/-3), `tabs.mjs`는 651줄(+331/-3)이 됐다. 이동 제한을 다루는 M7이 시작되기 전에 명령 실행/중단, 풀림 관찰, 사람 차례가 어느 시점에 상태·영수증을 확정하는지 분명히 하는 편이 회귀를 줄인다. 현재 `tabs`가 범용 상태 함수를 `commands`에서 가져온다.",
+   "where": "src/main/commands.mjs:161, src/main/commands.mjs:246, src/main/tabs.mjs:6"
+  },
+  {
+   "what": "`docs/plan/M6.md` 머리의 T-05 '지금은 실패' 표기와 `CLAUDE.md`의 코드 지도·과제 범위(T12a까지)·결정(D-11까지)이 지금 구현과 어긋난다. `docs/PLAN.md` S3의 기존 33/33은 확인됐고 거기에 적힌 기본 실행 명령은 이제 새 과제를 포함해 42/42를 출력한다. 기존의 숨은 칸/0×0과 비밀번호 변경 페이지 기대값은 D-12와 맞지만, hover를 관찰하지 않는 새 단위 기대값은 M6-2가 명시한 ACTIONS 범위와 다르다.",
+   "where": "docs/plan/M6.md:3, docs/PLAN.md:27, CLAUDE.md:16, tests/logout-detect.test.mjs:64, tests/logout-detect.test.mjs:188"
+  },
+  {
+   "what": "공개 범위의 패치에는 이메일·사용자 이름이 들어간 절대 경로·키 패턴이 없었다. Git 원본 작성자 메타데이터에는 한 GitHub noreply 계정의 별칭이 31개 커밋에 있다. 그 별칭은 수신 주소를 감추지만 공개 계정 귀속은 남긴다.",
+   "where": "git log fdd86e6..HEAD"
+  }
+ ]
 }
