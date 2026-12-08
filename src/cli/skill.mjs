@@ -29,7 +29,7 @@ EOF
 - 동작: \`click(sel)\` \`dblclick\` \`hover\` \`focus\` \`check\` \`uncheck\` \`fill(sel, 글)\` \`type(sel, 글)\` \`press("Enter")\` \`select(sel, 값)\`
 - 읽기: \`title()\` \`url()\` \`text(sel="body")\` \`value(sel)\` \`attr(sel, 이름)\` \`count(sel)\` \`html(sel)\` \`eval(fn, arg)\`
 - 구조: \`snapshot({ interactive: true, compact: true, selector })\` → 글(@e12 같은 ref 를 sel 로 씀). 쪽 전체 글이 필요하면 eval 로 필요한 것만 뽑는 편이 짧다.
-- 기다리기: \`waitFor(sel, { state, timeout })\` \`waitForURL("**/done")\` \`waitForText("끝")\` \`waitForLoad()\` \`waitForFunction(fn, arg)\` (ms, 기본 시간 제한 있음)
+- 기다리기: \`waitFor(sel, { state: "hidden", timeout })\`(state 는 hidden·detached 만, 없으면 보일 때까지) \`waitForURL("**/done")\` \`waitForText("끝")\` \`waitForLoad()\` \`waitForFunction(fn, arg)\` (ms, 기본 시간 제한 있음)
 - 파일: \`upload(sel, ["a.pdf"])\`(고르기만, 제출은 따로) \`download(sel, "저장/경로.pdf")\` → { file, path, size } · \`screenshot("a.png")\`
 - 요청: \`fetch(url, { method, headers, body, saveAs })\` 페이지 쿠키로(window.fetch), saveAs 면 파일로 저장
 - 프레임(같은 출처): \`p.frame("iframe#x")\`, 안쪽은 \`p.frame(["frame[name=top]", "frame[name=left]"])\` → \`text(sel)\` \`click(sel)\` \`fill(sel, 글)\` \`eval((document, arg) => …)\`. 프레임 이름은 먼저 \`p.eval(() => [...document.querySelectorAll("frame,iframe")].map(f => f.name || f.id))\` 로 본다

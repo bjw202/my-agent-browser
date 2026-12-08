@@ -76,7 +76,12 @@ export function makeApi({ send, session = null }) {
       return d?.snapshot ?? d
     }
     async screenshot(p) { const d = await this.run('screenshot', abs(p)); return d?.path ?? abs(p) }
-    waitFor(sel, { state, timeout } = {}) { return this.run('wait', sel, ...(state ? ['--state', state] : []), ...(timeout ? ['--timeout', timeout] : [])) }
+    waitFor(sel, { state, timeout } = {}) {
+      const t = timeout ? ['--timeout', String(timeout)] : []
+      // 엔진의 --state 는 상태 파일을 읽는 옵션이라 mab 가 막는다(M3-5 리뷰). 사라지기를 기다릴 때는 함수 기다리기로 한다.
+      if (state === 'hidden' || state === 'detached') return this.run('wait', '--fn', `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !e${state === 'hidden' ? ' || !e.getClientRects().length' : ''} })()`, ...t)
+      return this.run('wait', sel, ...t)
+    }
     waitForURL(pattern, { timeout } = {}) { return this.run('wait', '--url', pattern, ...(timeout ? ['--timeout', timeout] : [])) }
     waitForText(text, { timeout } = {}) { return this.run('wait', '--text', text, ...(timeout ? ['--timeout', timeout] : [])) }
     waitForLoad(state = 'load', { timeout } = {}) { return this.run('wait', '--load', state, ...(timeout ? ['--timeout', timeout] : [])) }

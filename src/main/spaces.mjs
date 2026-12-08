@@ -45,7 +45,7 @@ export class Spaces {
     const tab = this.tabs.list().find((t) => t.id === tabId)
     if (!tab) return { error: `탭 ${tabId} 가 없습니다` }
     if (tab.space && tab.space !== spaceId) return { error: `탭 ${tabId} 는 다른 작업 공간(${tab.space}) 것입니다` }
-    this.tabs.assign(tabId, { space: spaceId, owner: sp.name })
+    this.tabs.assign(tabId, { space: spaceId, owner: sp.name, opener: null }) // 받아 쓴 탭은 누가 열었든 finish 때 사람에게 돌려준다(M3-5 리뷰)
     return { tab: tabId, space: spaceId }
   }
 
@@ -53,7 +53,7 @@ export class Spaces {
   release(tabId) {
     const tab = this.tabs.list().find((t) => t.id === tabId)
     if (!tab) return { error: `탭 ${tabId} 가 없습니다` }
-    this.tabs.assign(tabId, { space: null, owner: null, openedBy: 'human' })
+    this.tabs.assign(tabId, { space: null, owner: null, openedBy: 'human', opener: null })
     return { tab: tabId, released: true }
   }
 

@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M3",
-  "step": "M3-5",
+  "step": "M3-6",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -131,11 +131,11 @@
     "M1",
     "M2"
   ],
-  "updated": "2026-12-08T06:31:35.886Z",
+  "updated": "2026-12-08T06:39:59.889Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T06:30:40.023Z",
-    "cmd": "log worker_start {\"step\":\"M3-5\",\"role\":\"final-review\",\"agent\":\"claude\",\"model\":\"claude-fable-5-2\",\"dispatch\":\"ctx_7de296aa6f0c\",\"note\":\"orca 구조화 모드\"}"
+    "at": "2026-12-08T06:39:59.803Z",
+    "cmd": "step-done M3-5"
   },
-  "leader_session": "a7caf5be-20b6-4aa3-83f7-ab9841f40a92"
+  "leader_session": "903722d5-6c14-4fef-85c4-438287798294"
 }

@@ -39,6 +39,8 @@ export class TabManager extends EventEmitter {
       return { action: 'deny' }
     })
     for (const ev of ['page-title-updated', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, () => this.#changed())
+    // 페이지가 스스로 닫으면(window.close()) 목록에 죽은 탭이 남아 모든 명령이 깨진다(M3-5 리뷰): 탭 닫기와 같은 길로 치운다.
+    wc.once('destroyed', () => { if (this.#tabs.get(id) === tab) void this.close(id) })
     this.#win.contentView.addChildView(view)
     if (activate || !this.activeId) this.activeId = id
     this.layout()
@@ -165,7 +167,7 @@ export class TabManager extends EventEmitter {
 
   info(tab) {
     const wc = tab.view.webContents
-    const dead = wc.isDestroyed()
+    const dead = !wc || wc.isDestroyed()
     return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}) }
   }
 
@@ -207,7 +209,8 @@ export class TabManager extends EventEmitter {
     await Promise.resolve(this.beforeClose?.(id, tab.endpoint)).catch(() => {})
     await tab.proxy?.stop().catch(() => {})
     this.#win.contentView.removeChildView(tab.view)
-    if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close()
+    const wc = tab.view.webContents
+    if (wc && !wc.isDestroyed()) wc.close()
     if (this.activeId === id) this.activeId = [...this.#tabs.keys()].at(-1) ?? null
     this.layout()
     this.#changed()
