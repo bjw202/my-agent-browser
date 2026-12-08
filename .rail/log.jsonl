@@ -789,3 +789,5 @@
 {"t":"2026-12-08T21:06:46.177Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-6-check","agent":"claude","role":"check","terminal":"structworker_bb39262f-8872-4e36-8cc4-a440fddf15d6","dispatch":"ctx_d768b418cfb5","name":"M8-6-check 마지막 리뷰 must 7건의 재현 시험 쓰기","spec":".orchestration/M8-6-check-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T21:14:29.909Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-6-check","result":"ok","dispatch":"ctx_d768b418cfb5","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T21:14:29.909Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-6-check","terminal":"structworker_bb39262f-8872-4e36-8cc4-a440fddf15d6","dispatch":"ctx_d768b418cfb5"}
+{"t":"2026-12-08T21:14:29.990Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-8"}
+{"t":"2026-12-08T21:14:29.992Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-8","role":"고침"}
