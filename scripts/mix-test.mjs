@@ -74,6 +74,9 @@ async function worker(w) {
     await mab(session, ['--tab', form, 'wait', 'input[name=custname]'])
     for (let i = 1; i <= ROUNDS; i++) {
       try {
+        // 자기 값을 먼저 넣고, 쪽 넘기기를 한 뒤에 다시 읽는다(그 사이 남이 이 칸에 쓰면 섞임으로 잡히게 틈을 넓힌다)
+        const mine = `${w.name}-${i}-${process.pid}`
+        await mab(session, ['--tab', form, 'fill', 'input[name=custname]', mine])
         await mab(session, ['--tab', main, 'open', w.home])
         const t = await mab(session, ['--tab', main, 'get', 'title'])
         if (t?.title !== w.title) mix(i, '제목', t?.title)
@@ -82,8 +85,6 @@ async function worker(w) {
         const u = await mab(session, ['--tab', main, 'get', 'url'])
         const url = new URL(u?.url ?? 'about:blank')
         if (url.host !== w.host || url.pathname !== w.path) mix(i, '누른 뒤 주소', u?.url)
-        const mine = `${w.name}-${i}-${process.pid}`
-        await mab(session, ['--tab', form, 'fill', 'input[name=custname]', mine])
         const v = await mab(session, ['--tab', form, 'get', 'value', 'input[name=custname]'])
         const got = v?.value ?? v?.text ?? v
         if (got !== mine) mix(i, '칸 값', JSON.stringify(got))
