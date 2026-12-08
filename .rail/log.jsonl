@@ -180,3 +180,11 @@
 {"t":"2026-12-08T06:28:37.078Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-done","step":"M3-4"}
 {"t":"2026-12-08T06:28:37.079Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"feature-check","step":"M3-4"}
 {"t":"2026-12-08T06:28:37.080Z","event":"step_done","stage":"milestone","milestone":"M3","step":"M3-4","role":"기능","note":"처음 보는 Sonnet 이 skill(5.7KB)만 읽고 T6~T11 성공 6/6, 재시도 0, 호출 7, 가장 긴 명령 3.8초","commit":null}
+{"t":"2026-12-08T06:29:47.508Z","event":"worker_done","stage":"milestone","milestone":"M3","step":"M3-1","result":"ok","dispatch":"ctx_730d5cb179cf","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T06:29:47.509Z","event":"worker_closed","stage":"milestone","milestone":"M3","step":"M3-1","terminal":null,"dispatch":"ctx_730d5cb179cf","close_error":"창 핸들이 없습니다"}
+{"t":"2026-12-08T06:29:47.553Z","event":"worker_closed","stage":"milestone","milestone":"M3","step":"M3-1-fix","by":"leader","note":"리더가 직접 고침 fc83034"}
+{"t":"2026-12-08T06:29:47.649Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-done","step":"M3-1"}
+{"t":"2026-12-08T06:29:47.650Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"feature-check","step":"M3-1"}
+{"t":"2026-12-08T06:29:47.651Z","event":"step_done","stage":"milestone","milestone":"M3","step":"M3-1","role":"기능","note":"확인 must 3 고침, 재현 4/4, node --test 49, 앱에서 adopt→새 창→finish 가 t2·t3 닫고 t1 돌려줌","commit":"fc83034"}
+{"t":"2026-12-08T06:30:01.152Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-done","step":"M3-3"}
+{"t":"2026-12-08T06:30:01.152Z","event":"gate_blocked","stage":"milestone","milestone":"M3","target":"feature-check","step":"M3-3","problems":["M3-3 의 확인 기록 .rail/check/M3-3.json 이 없습니다 (확인 작업자 M3-3-check 가 씁니다)"]}
