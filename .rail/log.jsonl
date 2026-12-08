@@ -564,3 +564,9 @@
 {"t":"2026-12-08T12:30:27.179Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-6-check","agent":"claude","role":"check","terminal":"structworker_a79fc5dc-3465-49bf-ae75-ce08a355c1d0","dispatch":"ctx_ee70bc94a6e7","name":"M7-6-check 작은 보강 확인","spec":".orchestration/M7-6-check-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T12:31:58.906Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-6-check","result":"ok","dispatch":"ctx_ee70bc94a6e7","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T12:31:58.907Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-6-check","terminal":"structworker_a79fc5dc-3465-49bf-ae75-ce08a355c1d0","dispatch":"ctx_ee70bc94a6e7"}
+{"t":"2026-12-08T12:31:59.065Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-6"}
+{"t":"2026-12-08T12:31:59.066Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"feature-check","step":"M7-6"}
+{"t":"2026-12-08T12:31:59.067Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-6","role":"기능","note":"확인 must 0 nice 3(화면 송출은 엔진이 늘 켬, 명령 뒤 끄기 유지), node --test 222(직접), checks/T-04 종료 0(직접), 앱·데몬 0","commit":"1c5cbb4"}
+{"t":"2026-12-08T12:32:43.082Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-7"}
+{"t":"2026-12-08T12:32:43.083Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-7","role":"마지막 리뷰"}
+{"t":"2026-12-08T12:32:56.010Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-7","agent":"codex","model":"gpt-6.2-sol","effort":"high","role":"final-review","dispatch":"ctx_c10ac151953e","note":"레일 worker start 대신 orca worker-start 로 직접(M6-6 과 같은 까닭), 규칙 파일을 지시서에 붙임"}
