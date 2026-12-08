@@ -19,7 +19,7 @@ const src = (fnOrCode, arg) => (typeof fnOrCode === 'function' ? `(${fnOrCode})(
 export function makeApi({ send, session = null }) {
   const call = async (req) => {
     const res = await send(session ? { session, ...req } : req)
-    if (res.down) throw new MabError({ error: '앱이 꺼져 있습니다. my-agent-browser 폴더에서 npm start 로 띄우세요' })
+    if (res.down) throw new MabError({ code: 'app_down', error: '앱이 꺼져 있습니다. my-agent-browser 폴더에서 npm start 로 띄우세요' })
     if (!res.ok) throw new MabError(res)
     return res.data
   }

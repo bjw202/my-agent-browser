@@ -146,7 +146,7 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     } catch (e) {
       err.write(`mab js: ${String(e?.message ?? e).split('\n')[0]}\n`)
       if (e?.receipt) err.write(`receipt ${JSON.stringify(e.receipt)}\n`)
-      return e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1
+      return e?.code === 'app_down' ? 3 : e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1
     }
   }
   const res = await send(p.req)
