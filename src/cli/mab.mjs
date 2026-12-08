@@ -25,14 +25,26 @@ export function parseArgs(argv, env = process.env) {
   let tab = null
   let session = env.MAB_SESSION?.trim() || null
   let url = null
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (a === '--tab') tab = argv[++i] ?? ''
-    else if (a.startsWith('--tab=')) tab = a.slice(6)
-    else if (a === '--session') session = argv[++i] ?? ''
-    else if (a.startsWith('--session=')) session = a.slice(10)
-    else rest.push(a)
+  // mab 자기 옵션(--tab, --session)은 명령 이름 앞과 명령 끝 쪽 꼬리에서만 읽는다. 명령 인자 가운데의 글자(예: fill 에 넣을 "--tab")는 건드리지 않는다.
+  const own = (a) => a === '--tab' || a === '--session' || a.startsWith('--tab=') || a.startsWith('--session=')
+  const take = (a, next) => {
+    if (a === '--tab') return (tab = next ?? ''), 2
+    if (a.startsWith('--tab=')) return (tab = a.slice(6)), 1
+    if (a === '--session') return (session = next ?? ''), 2
+    return (session = a.slice(10)), 1
   }
+  let i = 0
+  while (i < argv.length && own(argv[i])) i += take(argv[i], argv[i + 1])
+  const body = argv.slice(i)
+  // 꼬리: 맨 끝의 "--tab <id>" / "--session <이름>" 쌍(에이전트가 뒤에 붙이는 버릇)
+  let end = body.length
+  for (;;) {
+    if (end >= 2 && (body[end - 2] === '--tab' || body[end - 2] === '--session')) take(body[end - 2], body[end - 1]), (end -= 2)
+    else if (end >= 1 && /^--(tab|session)=/.test(body[end - 1])) take(body[end - 1]), (end -= 1)
+    else break
+  }
+  rest.push(...body.slice(0, end))
+  if (rest.length === 0 && tab !== null) return { error: `탭 ${tab || ''} 에 보낼 명령을 적으세요 (예: mab --tab ${tab || 't1'} get title)` }
   if (rest.length === 0 || rest[0] === '--help' || rest[0] === '-h' || rest[0] === 'help') return { help: true }
   if (rest[0] === 'tab' && ['list', 'create', 'close', 'show'].includes(rest[1])) {
     const sub = rest[1]

@@ -40,7 +40,7 @@ export async function startService(tabs, env = process.env) {
   const engine = new Engine({ home: mabHome(env), socketDir: engineSocketDir(env), runId: randomBytes(3).toString('hex') })
   const swept = await engine.sweep()
   if (swept.length) console.log(`[mab] 지난번 데몬 ${swept.length}개를 닫았습니다`)
-  tabs.on('closing', (id, endpoint) => void engine.close(id, endpoint))
+  tabs.beforeClose = (id, endpoint) => engine.close(id, endpoint)
   const server = await startServer(createHandler({ tabs, engine }), { socketPath: socketPath(env) })
   const closeAll = async () => {
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))

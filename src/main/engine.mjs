@@ -25,8 +25,12 @@ export function engineEnv({ base = process.env, socketDir, configPath }) {
 }
 
 // 실행할 모양만 만든다(시험이 인자에 주소가 없는지 본다).
+// 주소가 없으면(닫기 등) AGENT_BROWSER_CDP 를 아예 넣지 않는다. 빈 값·'null' 을 넘기면 엔진이 그 이름으로 데몬을 새로 띄운다(M0-2 확인).
 export function buildInvocation({ session, endpoint, args, env }) {
-  return { file: engineBinary(), args: ['--session', session, ...args, '--json'], env: { ...env, AGENT_BROWSER_CDP: endpoint } }
+  const e = { ...env }
+  if (endpoint) e.AGENT_BROWSER_CDP = endpoint
+  else delete e.AGENT_BROWSER_CDP
+  return { file: engineBinary(), args: ['--session', session, ...args, '--json'], env: e }
 }
 
 function exec(file, args, opts) {
@@ -58,13 +62,15 @@ export class Engine {
   }
 
   run(tabId, endpoint, args, { cwd } = {}) {
+    // 다리 없는 탭에 엔진을 부르면 그 탭 이름의 데몬만 생기고 아무 일도 못 한다. 부르지 않는다.
+    if (!endpoint) return Promise.resolve({ success: false, data: null, error: `탭 ${tabId} 의 다리가 아직 없습니다` })
     const inv = buildInvocation({ session: this.sessionOf(tabId), endpoint, args, env: this.env })
     return exec(inv.file, inv.args, { env: inv.env, ...(cwd && fs.existsSync(cwd) ? { cwd } : {}) })
   }
 
-  // 탭을 닫을 때 그 탭의 데몬도 닫는다. close 에도 주소를 넘겨 데몬이 크롬을 띄우지 않게 한다.
+  // 탭을 닫을 때 그 탭의 데몬도 닫는다. 주소가 있으면 넘겨 데몬이 크롬을 띄우지 않게 하고, 없으면 빼고 닫는다(없는 세션 close 는 데몬을 만들지 않음).
   close(tabId, endpoint) {
-    const inv = buildInvocation({ session: this.sessionOf(tabId), endpoint: endpoint ?? '', args: ['close'], env: this.env })
+    const inv = buildInvocation({ session: this.sessionOf(tabId), endpoint, args: ['close'], env: this.env })
     return exec(inv.file, inv.args, { env: inv.env, timeout: 10_000 })
   }
 

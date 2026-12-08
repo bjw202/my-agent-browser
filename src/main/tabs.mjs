@@ -11,6 +11,8 @@ export class TabManager extends EventEmitter {
   #tabs = new Map()
   #next = 1
   activeId = null
+  // 탭을 닫기 전에 기다릴 일(엔진 데몬 닫기). main 이 채운다. (id, 다리 주소) => Promise
+  beforeClose = null
 
   constructor(win) {
     super()
@@ -78,7 +80,8 @@ export class TabManager extends EventEmitter {
     const tab = this.#tabs.get(id)
     if (!tab) return false
     this.#tabs.delete(id)
-    this.emit('closing', id, tab.endpoint) // 다리를 닫기 전에 알려 엔진 데몬을 닫게 한다
+    // 다리를 닫기 전에 엔진 데몬을 닫고 끝날 때까지 기다린다(mab tab close 가 돌아온 뒤 데몬이 남지 않게)
+    await Promise.resolve(this.beforeClose?.(id, tab.endpoint)).catch(() => {})
     await tab.proxy?.stop().catch(() => {})
     this.#win.contentView.removeChildView(tab.view)
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close()

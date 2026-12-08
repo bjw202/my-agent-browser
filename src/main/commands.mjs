@@ -20,7 +20,7 @@ export function createHandler({ tabs, engine }) {
       const miss = tabOrError(req.tab)
       if (miss) return miss
       if (op === 'tab-show') return { ok: true, data: { shown: tabs.activate(req.tab), tab: req.tab } }
-      await tabs.close(req.tab) // 데몬 close 는 tabs 의 'closing' 사건에서 한다(사람이 × 로 닫을 때도 같은 길)
+      await tabs.close(req.tab) // 데몬 close 는 tabs.beforeClose 에서 기다려 끝낸다(사람이 × 로 닫을 때도 같은 길)
       return { ok: true, data: { closed: req.tab } }
     }
     if (op === 'run') {
@@ -31,6 +31,7 @@ export function createHandler({ tabs, engine }) {
       if (!id) return { ok: false, code: 'no_tab', error: `열린 탭이 없습니다 (mab tab create --url <주소>)` }
       const miss = tabOrError(id)
       if (miss) return miss
+      if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
       const r = await engine.run(id, tabs.endpointOf(id), req.args, { cwd: req.cwd })
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정: 에이전트 문맥만 늘린다
       return r.success ? { ok: true, data: r.data, tab: id } : { ok: false, error: r.error, tab: id }
