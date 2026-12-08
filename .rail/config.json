@@ -22,6 +22,11 @@
       "name": "T-06",
       "command": "node checks/T-06.mjs",
       "why": "S10: 로컬 느린 쪽을 1초 한도로 열면 1.5초 안 실패 답(committed·stopped·지금 주소), 다음 get title 1초 안, 다리 유지, 남은 데몬 0(임시 앱 자리, 창 안 보임). M8 전에는 실패가 맞음"
+    },
+    {
+      "name": "T-07",
+      "command": "node checks/T-07.mjs",
+      "why": "S11: 로컬 frameset(127.0.0.1) 안 같은 출처·다른 출처(localhost) 칸 글이 snapshot 한 번에 나오고 다른 출처 칸 단추 ref 로 click 성공 3/3, 남은 데몬 0(임시 앱 자리, 창 안 보임). M9 전에는 실패가 맞음"
     }
   ],
   "codexRoles": [
