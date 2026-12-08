@@ -1,6 +1,6 @@
 {
   "project": "timingila",
-  "stage": "milestone",
+  "stage": "check",
   "milestone": "M5",
   "step": null,
   "waiting_for": "none",
@@ -217,11 +217,11 @@
     "M3",
     "M4"
   ],
-  "updated": "2026-12-08T08:28:56.445Z",
+  "updated": "2026-12-08T08:30:14.771Z",
   "busy": {
-    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T08:28:41.875Z",
-    "cmd": "worker done M5-4"
+    "who": "claude:305de868-e5d5-4abe-9597-cdb100f55503",
+    "at": "2026-12-08T08:30:14.769Z",
+    "cmd": "status"
   },
-  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
+  "leader_session": "305de868-e5d5-4abe-9597-cdb100f55503"
 }
