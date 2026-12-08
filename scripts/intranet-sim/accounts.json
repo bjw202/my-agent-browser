@@ -1,0 +1,6 @@
+{
+  "_note": "시험 전용 가짜 계정. 실제 계정이 아니다. 이 레포에서 비밀번호 글자는 이 파일에만 둔다.",
+  "accounts": [
+    { "username": "test-user", "password": "FAKE-test-only-pw-0000" }
+  ]
+}

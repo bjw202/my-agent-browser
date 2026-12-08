@@ -14,7 +14,7 @@
 - `src/main/` 앱: 창·탭 줄(main, tabbar.*), 탭마다 WebContentsView+다리+대화 상자·새 창 신호(tabs), 소켓 서버(server), 요청 나누기·거절·영수증(commands), 엔진 부르기·데몬 정리(engine), 내려받기(downloads), 작업 공간(spaces), 맥 전용 자리(paths) — `.claude/rules/engine.md`
 - `src/vendor/orca/` Orca 에서 잘라 온 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
 - `src/cli/mab.mjs`, `bin/mab.mjs` 명령줄: 소켓에 JSON 한 줄. `mab js` 실행기(script.mjs, 걸음마다 소켓 요청), 에이전트 안내 `mab skill`(skill.mjs, 8KB 이하) — `.claude/rules/engine.md`
-- `scripts/` T1~T11 실행기(`run-tasks.mjs`, S1·S3), 섞임 시험(`mix-test.mjs`, S2), ego-lite 비교(`compare.mjs` + `compare/<도구>/Tn.js`, S4)
+- `scripts/` T1~T11 실행기(`run-tasks.mjs`, S1·S3), 섞임 시험(`mix-test.mjs`, S2), ego-lite 비교(`compare.mjs` + `compare/<도구>/Tn.js`, S4), 사내 흉내 사이트(`intranet-sim/`, 127.0.0.1 로그인·업무 두 출처, 가짜 계정은 `accounts.json` 에만, S7~)
 - 흐름: 에이전트 `mab --tab t2 click …` → `~/Library/Application Support/my-agent-browser/mab.sock` → commands → engine(agent-browser, 환경 변수로 다리 주소) → 탭 다리 → 페이지
 - 약속: 다리는 127.0.0.1+64자 토큰, 없으면 404, Origin 403 (tests/bridge.test.mjs)
 - 약속: 다리 주소는 엔진 인자·mab 답에 없다 (tests/cli.test.mjs, tests/run-guard.test.mjs)

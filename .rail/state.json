@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M4",
-  "step": null,
+  "step": "M4-1",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -174,11 +174,11 @@
     "M2",
     "M3"
   ],
-  "updated": "2026-12-08T07:05:11.398Z",
+  "updated": "2026-12-08T07:07:40.320Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T07:05:04.419Z",
-    "cmd": "answer 맞음 — codercoder(주인 위임). 주인의 말(2026-12-08): \"그래 자율 진행해. 진짜 필요한 부분만 나에게 물어라.\""
+    "at": "2026-12-08T07:07:40.320Z",
+    "cmd": "worker done M4-1"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
