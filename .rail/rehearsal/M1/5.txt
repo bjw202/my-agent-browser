@@ -1,0 +1,6 @@
+mab --tab "" get title
+mab: 어느 탭인지 --tab <id>로 적으세요 (열린 탭 보기: mab tab list)
+rc=2
+mab get title --tab
+mab: 어느 탭인지 --tab <id>로 적으세요 (열린 탭 보기: mab tab list)
+rc=2

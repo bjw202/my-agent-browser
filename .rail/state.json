@@ -1,6 +1,6 @@
 {
   "project": "timingila",
-  "stage": "milestone",
+  "stage": "check",
   "milestone": "M1",
   "step": null,
   "waiting_for": "none",
@@ -26,6 +26,12 @@
         "pass": 8,
         "failed": [],
         "at": "2026-12-08T02:03:50.769Z"
+      },
+      "M1": {
+        "total": 8,
+        "pass": 8,
+        "failed": [],
+        "at": "2026-12-08T02:56:03.850Z"
       }
     },
     "plan_marks": {
@@ -53,11 +59,11 @@
   "closed": [
     "M0"
   ],
-  "updated": "2026-12-08T02:53:49.758Z",
+  "updated": "2026-12-08T02:56:03.850Z",
   "busy": {
-    "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
-    "at": "2026-12-08T02:53:49.698Z",
-    "cmd": "step-done M1-3"
+    "who": "claude:05e7685a-06b8-440f-8d3e-2356102e92aa",
+    "at": "2026-12-08T02:56:00.235Z",
+    "cmd": "rehearsal-record M1"
   },
-  "leader_session": "57210a47-b4d4-4c20-aa48-cf0fcd7dd846"
+  "leader_session": "135e526e-da0c-4023-a1c2-0a3431af4363"
 }

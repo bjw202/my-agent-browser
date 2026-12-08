@@ -1,0 +1,60 @@
+{
+ "items": [
+  {
+   "id": "0",
+   "check": "지금 화면이 오늘 빌드인가",
+   "result": "pass",
+   "saw": "로그 수정 시각 11:54 = 현재 11:54, 준비됨 로그 확인, 탭 줄에 t1(about:blank) 하나만, git 8274d62",
+   "shot": "0.png"
+  },
+  {
+   "id": "1",
+   "check": "자동 확인 mix-test",
+   "result": "pass",
+   "saw": "작업자 2 × 20회, 29.4초, 실패 0, 남은 데몬 0 / 섞임 0",
+   "shot": "1.txt"
+  },
+  {
+   "id": "2",
+   "check": "판정 보고 재현: 탭 없이 읽기",
+   "result": "pass",
+   "saw": "A→t6, B→t7 열림(표지 A·B 사진). mab get title → 'mab: 어느 탭인지 --tab <id>로 적으세요 (열린 탭 보기: mab tab list)', 종료 코드 2. 문구가 '--tab <id> 를 적고, 목록은 mab tab list' 로 읽혀 무엇을 고칠지 알 수 있음",
+   "shot": "2.png"
+  },
+  {
+   "id": "3",
+   "check": "오류 문구만 보고 고치기",
+   "result": "pass",
+   "saw": "mab tab list → t6 owner A, t7 owner B. --tab t6 get title → Quotes to Scrape, --tab t7 get title → All products | Books to Scrape - Sandbox",
+   "shot": "3.png"
+  },
+  {
+   "id": "4",
+   "check": "B 탭을 앞에 둬도 A 명령은 A 탭에서",
+   "result": "pass",
+   "saw": "탭 줄에서 A 눌러 t6 앞, B 눌러 t7 앞(tab list active t7). --tab t6 click 'li.next a' → clicked, get url → https://quotes.toscrape.com/page/2/, t6 제목 Quotes to Scrape 그대로. 주의: 클릭 명령 때는 B(t7)가 이미 앞에 있었고, 그 뒤 마우스로 A·B를 한 번 더 눌러 사진을 찍음",
+   "shot": "4.png"
+  },
+  {
+   "id": "5",
+   "check": "꼴이 다른 자료: 빈 --tab",
+   "result": "pass",
+   "saw": "mab --tab \"\" get title → 'mab: 어느 탭인지 --tab <id>로 적으세요 (열린 탭 보기: mab tab list)' 종료 2; mab get title --tab → 같은 한 줄, 종료 2",
+   "shot": "5.txt"
+  },
+  {
+   "id": "6",
+   "check": "탭 없이 되는 명령",
+   "result": "pass",
+   "saw": "mab tab list 종료 0; mab tab create --url https://httpbin.org/forms/post 종료 0 → t8 (제출 안 함)",
+   "shot": "6.png"
+  },
+  {
+   "id": "7",
+   "check": "뒷정리",
+   "result": "pass",
+   "saw": "mab --tab t6/t7/t8 tab close 모두 종료 0, 탭 줄에 t1 하나만. 이름이 agent-browser 인 프로세스 0(앱 열린 채·앱 끈 뒤 모두), Electron 0",
+   "shot": "7.png"
+  }
+ ]
+}

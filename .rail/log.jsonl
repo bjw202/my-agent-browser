@@ -77,3 +77,8 @@
 {"t":"2026-12-08T02:48:21.196Z","event":"step_start","stage":"milestone","milestone":"M1","step":"M1-3","role":"마지막 리뷰"}
 {"t":"2026-12-08T02:53:49.757Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"step-done","step":"M1-3"}
 {"t":"2026-12-08T02:53:49.758Z","event":"step_done","stage":"milestone","milestone":"M1","step":"M1-3","role":"마지막 리뷰","note":"Fable 리뷰 must 0 nice 11(5개 고침 d55d429, 1개 나중에), node --test 24개, 숨긴 앱 mix-test 20회 섞임 0 실패 0 남은 데몬 0, run-tasks 3회 15/15","commit":"d55d429"}
+{"t":"2026-12-08T02:53:49.900Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"check","via":"advance"}
+{"t":"2026-12-08T02:53:49.900Z","event":"stage_advance","stage":"check","milestone":"M1","from":"milestone","to":"check","living":"750c07ff8066"}
+{"t":"2026-12-08T02:56:00.236Z","event":"gate_blocked","stage":"check","milestone":"M1","target":"rehearsal-record","problems":["항목 1: 스크린샷(shot) 파일이 .rail/rehearsal/M1/ 안에 없습니다","항목 5: 스크린샷(shot) 파일이 .rail/rehearsal/M1/ 안에 없습니다"],"back":"check"}
+{"t":"2026-12-08T02:56:03.850Z","event":"gate_passed","stage":"check","milestone":"M1","target":"rehearsal-record"}
+{"t":"2026-12-08T02:56:03.850Z","event":"rehearsal_recorded","stage":"check","milestone":"M1","file":".rail/rehearsal/M1/result.json","total":8,"pass":8,"failed":[]}
