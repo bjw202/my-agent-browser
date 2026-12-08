@@ -217,11 +217,11 @@
     "M3",
     "M4"
   ],
-  "updated": "2026-12-08T08:10:59.765Z",
+  "updated": "2026-12-08T08:11:26.348Z",
   "busy": {
-    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T08:10:59.765Z",
-    "cmd": "worker done M5-2"
+    "who": "claude:7eaa42ab-0f26-40c4-89ab-eb4cae5d6454",
+    "at": "2026-12-08T08:11:26.345Z",
+    "cmd": "status"
   },
-  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
+  "leader_session": "7eaa42ab-0f26-40c4-89ab-eb4cae5d6454"
 }
