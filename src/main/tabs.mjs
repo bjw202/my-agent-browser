@@ -301,6 +301,7 @@ export class TabManager extends EventEmitter {
       const found = []
       const sig = tab.loginSignals.filter((x) => x.t >= begin.t0).map((x) => x.kind)
       found.push(...sig)
+      const readFrom = Date.now()
       const n = tab.dialog ? null : await this.visiblePasswordCount(id)
       if (typeof n === 'number') {
         tab.lastVisible = tab.judged = n
@@ -312,7 +313,9 @@ export class TabManager extends EventEmitter {
       if (!this.#tabs.has(id) || wc.isDestroyed() || tab.dialog) break
       const now = Date.now()
       if (now >= deadline) break
-      if (now - started >= QUIET_MIN_MS && !wc.isLoading() && now - tab.lastSignalAt >= QUIET_GAP_MS) break
+      // 조용함으로 멈추려면 마지막 신호 뒤에 시작해 읽어 낸 셈이 있어야 한다. 탐침이 한도에 걸려 못 읽었으면(M8-7: 바쁜 곁 앱·프레임 문서 교체 중) 다시 읽는다.
+      const readAfterSignal = typeof n === 'number' && readFrom >= tab.lastSignalAt
+      if (readAfterSignal && now - started >= QUIET_MIN_MS && !wc.isLoading() && now - tab.lastSignalAt >= QUIET_GAP_MS) break
       await Promise.race([wait(Math.min(POLL_MS, deadline - now)), new Promise((r) => (tab.wake = r))])
       tab.wake = null
     }
