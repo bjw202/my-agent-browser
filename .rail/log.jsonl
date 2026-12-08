@@ -269,3 +269,6 @@
 {"t":"2026-12-08T07:25:13.860Z","event":"worker_start","stage":"milestone","milestone":"M4","step":"M4-3-fix","agent":"claude","role":"fix","terminal":"structworker_cf5a8af4-0f5c-44e6-8935-7c8c2a7756d3","dispatch":"ctx_75bc74009d68","name":"M4-3-fix mab js 한도 뒤 곧바로 끝내기","spec":".orchestration/M4-3-fix-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T07:25:59.488Z","event":"worker_done","stage":"milestone","milestone":"M4","step":"M4-3-fix","result":"ok","dispatch":"ctx_75bc74009d68","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T07:25:59.488Z","event":"worker_closed","stage":"milestone","milestone":"M4","step":"M4-3-fix","terminal":"structworker_cf5a8af4-0f5c-44e6-8935-7c8c2a7756d3","dispatch":"ctx_75bc74009d68"}
+{"t":"2026-12-08T07:26:12.580Z","event":"gate_passed","stage":"milestone","milestone":"M4","target":"step-done","step":"M4-3"}
+{"t":"2026-12-08T07:26:12.581Z","event":"gate_passed","stage":"milestone","milestone":"M4","target":"feature-check","step":"M4-3"}
+{"t":"2026-12-08T07:26:12.582Z","event":"step_done","stage":"milestone","milestone":"M4","step":"M4-3","role":"기능","note":"확인 must 1 고침(228b3fe), 재현 2/2, node --test 91, 1초 한도 3초 스크립트 1.02초에 종료 코드 1 · 커밋 959f835, 228b3fe","commit":null}
