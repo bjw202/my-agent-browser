@@ -155,3 +155,38 @@ test('레포 안에 쿠키 파일이 생기지 않는다', async (t) => {
   assert.ok(path.relative(repo, s.file).startsWith('..'), '시험 파일은 레포 밖 임시 폴더')
   assert.ok(!fs.existsSync(path.join(repo, 'login')))
 })
+
+test('쉬고 있다가 처음 온 변화는 모으기 시간을 기다리지 않고 바로 남긴다', async (t) => {
+  const s = setup({ debounceMs: 5000 })
+  t.after(s.done)
+  s.keep.schedule()
+  await new Promise((r) => setTimeout(r, 100))
+  assert.ok(fs.existsSync(s.file))
+})
+
+test('뒤이은 변화는 모았다가 한 번 더 남긴다', async (t) => {
+  const s = setup({ debounceMs: 40 })
+  t.after(s.done)
+  s.keep.schedule()
+  await new Promise((r) => setTimeout(r, 15))
+  s.store.list = [sess]
+  s.keep.schedule()
+  s.keep.schedule()
+  await new Promise((r) => setTimeout(r, 200))
+  assert.equal(s.lines.filter((l) => l.startsWith('로그인을 남겼')).length, 2)
+  assert.ok(s.lines.some((l) => l.includes('1개')))
+})
+
+test('켤 때 쓰다 죽어 남은 임시 파일을 지우되 다른 파일은 두고 본 파일은 되살린다', async (t) => {
+  const s = setup()
+  t.after(s.done)
+  await s.keep.flush()
+  const dir = path.dirname(s.file)
+  const tmp = `${s.file}.4242.tmp`
+  const other = path.join(dir, 'other.txt')
+  fs.writeFileSync(tmp, 'x')
+  fs.writeFileSync(other, 'y')
+  assert.equal(await s.keep.restore(), 2)
+  assert.ok(!fs.existsSync(tmp))
+  assert.ok(fs.existsSync(other))
+})

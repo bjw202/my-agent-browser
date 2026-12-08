@@ -95,12 +95,33 @@ if (process.env.MAB_NO_AUTOSTART !== '1') {
     // 끝날 때 이 앱이 띄운 데몬을 모두 닫는다.
     let quitting = false
     // 터미널·프로세스 관리자가 보낸 끄기 신호도 사람이 창을 닫은 것처럼 정리 길(before-quit)로 끈다.
-    for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => app.quit())
+    const onSignal = () => app.quit()
+    for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, onSignal)
+    // 정리가 도는 동안 온 끄기 요청(신호를 또 받거나 창을 또 닫음)은 막고, 정리가 끝난 뒤 한 번만 끈다.
+    let done = false
+    const CLEAN_LIMIT_MS = 10000
     app.on('before-quit', (e) => {
-      if (quitting || !service) return
+      if (done || !service) return
       e.preventDefault()
+      if (quitting) return
       quitting = true
-      service.closeAll().finally(() => app.quit())
+      // 끄기 신호를 받은 크로미움은 자기 처리기를 떼고 기본 동작(즉시 죽음)으로 돌아간다. 정리가 도는 동안 둘째 신호가 와도 죽지 않게 우리 처리기를 다시 건다.
+      for (const sig of ['SIGTERM', 'SIGINT']) {
+        process.off(sig, onSignal)
+        process.on(sig, onSignal)
+      }
+      let timer
+      const limit = new Promise((resolve) => {
+        timer = setTimeout(() => {
+          console.log('[mab] 정리가 오래 걸려 그대로 끕니다')
+          resolve()
+        }, CLEAN_LIMIT_MS)
+      })
+      Promise.race([service.closeAll().catch(() => {}), limit]).finally(() => {
+        clearTimeout(timer)
+        done = true
+        app.quit()
+      })
     })
   }
 }

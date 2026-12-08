@@ -10,6 +10,7 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
   let forgotten = false
   let lastSaved = null // 마지막으로 파일에 쓴 내용(같으면 다시 안 씀)
   let timer = null
+  let pending = false // 쉬는 동안 뒤이어 온 변화가 있는지
   let chain = Promise.resolve() // 쓰기는 한 줄로 이어서 한다
   let warnedUnavailable = false
 
@@ -19,6 +20,17 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
       return true
     } catch {
       return false
+    }
+  }
+
+  // 쓰다 죽어 남은 임시 파일(<파일>.<pid>.tmp)을 지운다.
+  const sweepTmp = () => {
+    try {
+      const dir = path.dirname(file)
+      const re = new RegExp(`^${path.basename(file).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\\d+\\.tmp$`)
+      for (const name of fs.readdirSync(dir)) if (re.test(name)) fs.rmSync(path.join(dir, name), { force: true })
+    } catch {
+      // 폴더가 없으면 할 일 없음
     }
   }
 
@@ -99,6 +111,7 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
   return {
     // 켤 때 첫 탭 전에 부른다. 되살린 쿠키 개수를 돌려 준다.
     async restore() {
+      sweepTmp()
       if (!fs.existsSync(file)) return 0
       if (unavailable()) return 0
       let list
@@ -124,13 +137,18 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
       log(`로그인을 되살렸습니다: 세션 쿠키 ${n}개`)
       return n
     },
-    // 쿠키가 바뀐 뒤 잠깐 모아 한 번 남긴다.
+    // 쉬고 있다가 처음 온 변화는 바로 한 번 남기고(곧 죽어도 남게), 이어지는 변화만 잠깐 모아 한 번 더 남긴다.
     schedule() {
       if (forgotten) return
+      if (timer === null) void enqueue()
+      else pending = true
       clearTimeout(timer)
       timer = setTimeout(() => {
         timer = null
-        void enqueue()
+        if (pending) {
+          pending = false
+          void enqueue()
+        }
       }, debounceMs)
       timer.unref?.()
     },
@@ -138,6 +156,7 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
     async flush() {
       clearTimeout(timer)
       timer = null
+      pending = false
       return enqueue()
     },
     // M5-2 가 부른다: 남긴 것을 지우고 이번 실행 동안 남기지 않는다. 지운 파일이 있었는지 돌려 준다.
@@ -145,6 +164,7 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
       forgotten = true
       clearTimeout(timer)
       timer = null
+      pending = false
       await chain.catch(() => {})
       const had = fs.existsSync(file)
       removeFile()
