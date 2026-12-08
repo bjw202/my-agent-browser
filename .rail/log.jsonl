@@ -705,3 +705,6 @@
 {"t":"2026-12-08T18:31:20.350Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-1","terminal":"structworker_54b3ffba-eaf3-4742-afa0-6268ac07df90","dispatch":"ctx_fc245cfe8c3c"}
 {"t":"2026-12-08T18:31:20.427Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-done","step":"M8-1"}
 {"t":"2026-12-08T18:31:20.427Z","event":"gate_blocked","stage":"milestone","milestone":"M8","target":"feature-check","step":"M8-1","problems":["M8-1 의 확인 기록 .rail/check/M8-1.json 이 없습니다 (확인 작업자 M8-1-check 가 씁니다)"]}
+{"t":"2026-12-08T18:31:41.369Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-1-check","agent":"claude","role":"check","terminal":"structworker_99aca15b-4d65-472c-87fe-0d60ec2dbf7d","dispatch":"ctx_3403266a76cc","name":"M8-1-check 멈춘 이동 살리기 확인","spec":".orchestration/M8-1-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T18:43:46.473Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-1-check","result":"ok","note":"must 2(click --timeout 이 안 멈춤, 기본 open 이 엔진 25초에 먼저 끝남), nice 5","dispatch":"ctx_3403266a76cc","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T18:43:46.474Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-1-check","terminal":"structworker_99aca15b-4d65-472c-87fe-0d60ec2dbf7d","dispatch":"ctx_3403266a76cc"}
