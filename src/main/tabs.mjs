@@ -1081,6 +1081,19 @@ export class TabManager extends EventEmitter {
     }
   }
 
+  // 쪽 코드 끊기(M8-4, G22): 끝나지 않는 eval 의 고리를 탭 디버거로 끊는다(Runtime.terminateExecution). 쪽·탭·다리는 그대로. 보냈으면 true.
+  // 안 풀리는 약속은 돌고 있는 코드가 아니라 끊을 것이 없다(엔진 줄은 부르는 쪽이 데몬을 끝내 푼다).
+  async terminateScript(id) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
+    try {
+      await Promise.race([wc.debugger.sendCommand('Runtime.terminateExecution'), new Promise((_r, rej) => setTimeout(() => rej(new Error('terminate timeout')), 1500))])
+      return true
+    } catch {
+      return false
+    }
+  }
+
   // 멈춘 이동 끊기: 적재 중이면 멈춘다.
   stopLoading(id) {
     const wc = this.#tabs.get(id)?.view.webContents

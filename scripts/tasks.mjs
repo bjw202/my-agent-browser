@@ -389,6 +389,10 @@ export const TASKS = {
       const title = (await d.run(q, ['get', 'title'])).title
       must(title === 'LATE-clicked', `늦은 요소를 누른 뒤 제목 ${JSON.stringify(title)}`)
       note.push(`늦은 요소 성공 ${lateMs}ms`)
+      const e = await d.newPage(`${sim.app}/slow/fast`)
+      pages.push(e)
+      note.push(await evalScene(d, e, '끝없는 고리', 'while(true){}'))
+      note.push(await evalScene(d, e, '안 풀리는 약속', 'new Promise(()=>{})'))
       return { pages, note: note.join(' / ') }
     } finally {
       await sim.close()
@@ -403,8 +407,31 @@ export const TASKS = {
     const text = JSON.stringify(await d.run(p, ['get', 'text', '#finish']))
     must(text.includes('Hello World!'), `끝난 글 ${text.slice(0, 120)}`)
     note.push('Start 뒤 Hello World! 읽음')
+    note.push(await evalScene(d, p, 'the-internet 끝없는 고리', 'while(true){}'))
+    note.push(await evalScene(d, p, 'the-internet 안 풀리는 약속', 'new Promise(()=>{})'))
     return { pages: [p], note: note.join(' / ') }
   }
+}
+
+// S10 G22 한 장면(M8-4): 끝나지 않는 쪽 코드 eval 은 기본 안전 시간(10초) + 1초 안에 "늦게 일어날 수 있음" 한 줄과 함께 실패, 곧바로 eval 1+1 이 2(1초 안). 읽기·eval 만, 제출 없음.
+async function evalScene(d, p, name, code) {
+  const t0 = performance.now()
+  let line = null
+  try {
+    await d.run(p, ['eval', code])
+  } catch (e) {
+    line = e.message
+  }
+  const cutMs = Math.round(performance.now() - t0)
+  must(line !== null, `${name}: 끝나지 않는 eval 이 실패 답이 아님`)
+  must(cutMs <= 11_000, `${name}: 끊김 답이 ${cutMs}ms 뒤에 옴(11000ms 안이어야 함)`)
+  must(line.includes('끊었습니다') && line.includes('늦게 일어날 수 있습니다') && !line.includes('\n'), `${name}: 표시 한 줄이 아님: ${line.slice(0, 200)}`)
+  const t1 = performance.now()
+  const r = await d.run(p, ['eval', '1+1'])
+  const nextMs = Math.round(performance.now() - t1)
+  must(nextMs <= 1000, `${name}: 다음 eval 이 ${nextMs}ms 걸림`)
+  must(JSON.stringify(r).includes('2'), `${name}: eval 1+1 이 2 가 아님 ${JSON.stringify(r).slice(0, 100)}`)
+  return `${name} 끊김 답 ${cutMs}ms 다음 eval ${nextMs}ms`
 }
 
 // S10 G16 한 장면: 이미 열린 조용한 쪽에서 없는 요소 click 은 3초 안에 실패 답, 까닭 한 줄, 곧바로 get title 이 1초 안에 성공

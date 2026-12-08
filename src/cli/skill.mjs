@@ -74,6 +74,7 @@ mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "
 --tab 없는 탭 명령은 거절(종료 코드 2). 답은 JSON 한 줄, 실패는 오류 한 줄(종료 코드 1).
 - 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 앱이 이동을 멈추고 실패 한 줄에 \`committed\`(true 면 새 쪽이 받은 만큼 열림, false 면 앞 쪽 그대로)·\`stopped\`·지금 주소.
 - 이동 중: 주 문서가 아직 오는 탭에 명령을 보내면 5초(동작은 \`--timeout <ms>\` 로 30초까지, get 류는 5초 고정) 기다린 뒤 \`navigating\` 한 줄. \`wait --load\` 로 더 기다리거나 \`reload\`·\`open\` 으로 다시 불러온다.
+- eval 10초 넘으면 \`eval_timeout\`(늦게 일어날 수도).
 - 없는 요소: \`--timeout\` 없는 click·fill·get text 등은 요소가 없고 쪽이 2초 조용(요청·화면 변화 없음)하면 \`not_found_quiet\` 한 줄로 끊긴다(늦게 뜨거나 쪽이 바쁘면 기다림). 오래 기다릴 땐 \`wait <선택자>\`.
 
 ## 아끼기

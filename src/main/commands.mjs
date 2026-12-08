@@ -318,6 +318,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // 멈춘 이동 살리기(M8-1, D-14 A): 이동 명령이 한도를 넘기면 앱이 그 탭 이동을 멈추고 실패 답(nav_timeout)에 committed·stopped·지금 주소를 싣는다.
 // 기본 한도 30초: 사내 느린 화면(보통 10~20초)은 기다려 주고, 60초 넘게 멈춘 명령이 없게 한다(엔진의 명령 상한과 같은 값). 더 필요하면 --timeout <ms>.
 // 엔진의 기본 적재 대기는 25초라 기본 한도보다 먼저 영어 오류로 끝난다(M8-1-fix): 그 오류도 이동 한도로 보고 같은 꼴(nav_timeout)로 바꾼다 — runWithNavLimit 끝.
+// 쪽 코드 안전 시간(M8-4, G22): eval 과 wait --fn 이 끝나지 않으면 앱이 그 탭 쪽 코드를 끊고 실패 답(eval_timeout, late:true)을 낸다.
+// eval 기본 10초: 쪽 안 한 줄 코드는 보통 밀리초라 10초면 충분히 길고, 막힌 고리를 에이전트가 오래 기다리지 않게 한다. --timeout <ms> 를 주면 그 값(60초를 넘지 않게).
+// wait --fn 은 조건이 될 때까지 기다리는 명령이라 기본 30초(엔진 상한과 같음), --timeout 이 있으면 그 값 + 1.5초(엔진이 스스로 시간 초과를 먼저 내게), 모두 60초 이하.
+export const EVAL_DEFAULT_LIMIT_MS = 10_000
+const EVAL_MAX_LIMIT_MS = 60_000
+const WAIT_FN_DEFAULT_LIMIT_MS = 30_000
+// eval 은 엔진이 --timeout 을 모르고 코드 글자로 읽는다: 앱이 그 옵션을 안전 시간으로 가져가고 엔진에는 넘기지 않는다(wait --fn 은 엔진이 알아서 읽으므로 그대로).
+export function engineArgsOf(args) {
+  if (args[0] !== 'eval') return args
+  const i = args.indexOf('--timeout')
+  return i >= 0 && Number.isFinite(Number(args[i + 1])) ? [...args.slice(0, i), ...args.slice(i + 2)] : args
+}
+export function evalLimitMs(args) {
+  const isEval = args[0] === 'eval'
+  const isWaitFn = args[0] === 'wait' && args.some((a) => a === '--fn' || String(a).startsWith('--fn='))
+  if (!isEval && !isWaitFn) return null
+  const i = args.indexOf('--timeout')
+  const asked = i >= 0 ? Number(args[i + 1]) : NaN
+  const ok = Number.isFinite(asked) && asked > 0
+  if (isEval) return ok ? Math.min(asked, EVAL_MAX_LIMIT_MS) : EVAL_DEFAULT_LIMIT_MS
+  return ok ? Math.min(asked + 1_500, EVAL_MAX_LIMIT_MS) : WAIT_FN_DEFAULT_LIMIT_MS
+}
 export const NAV_DEFAULT_LIMIT_MS = 30_000
 const NAV_START_MS = 150 // 누른 뒤 이동이 시작되기를 기다리는 시간
 const NAV_SETTLE_MS = 100 // 멈춘 뒤 엔진 명령이 스스로 끝나기를 기다리는 시간
@@ -540,6 +562,23 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     const sec = limitMs % 1000 === 0 ? `${limitMs / 1000}` : `${(limitMs / 1000).toFixed(1)}`
     const where = committed ? '새 쪽이 이미 열렸으나 다 오지 않아 받은 만큼만 남았습니다' : '새 쪽이 열리기 전이라 앞 쪽 그대로입니다'
     return { committed, stopped, url, message: `${sec}초 안에 이동이 끝나지 않아 멈췄습니다(committed:${committed} stopped:${stopped}) — ${where}. 지금 탭 ${id}: ${url} — 이어서 쓰거나 mab --tab ${id} snapshot -i 로 보세요` }
+  }
+  // 쪽 코드에 안전 시간을 건다(M8-4): 한도를 넘기면 쪽 코드를 디버거로 끊고, 엔진이 그 탭 데몬 줄을 붙들고 있으면 데몬만 끝낸다(M8-1 길). 탭·다리는 그대로.
+  const runWithEvalLimit = async (id, args, run) => {
+    const limit = evalLimitMs(args)
+    if (limit === null) return run()
+    const job = run()
+    job.catch(() => {})
+    let timer
+    const expired = new Promise((r) => (timer = setTimeout(() => r('expired'), limit)))
+    const first = await Promise.race([job.then(() => 'done', () => 'done'), expired])
+    clearTimeout(timer)
+    if (first === 'done') return job
+    const ended = await tabs.terminateScript?.(id)
+    const settled = await Promise.race([job.then(() => true, () => true), sleep(NAV_SETTLE_MS).then(() => false)])
+    if (!settled) await engine.killDaemon?.(id)
+    const sec = limit % 1000 === 0 ? `${limit / 1000}` : `${(limit / 1000).toFixed(1)}`
+    return { success: false, data: null, error: '', evalCut: { limit, ended: !!ended, message: `쪽 코드가 ${sec}초 안에 끝나지 않아 끊었습니다. 이미 건 타이머·요청은 늦게 일어날 수 있습니다.` } }
   }
   // 이동 명령에 한도를 건다: 한도(요청이 앱에 닿은 때부터)를 넘기고도 탭이 적재 중이면 이동을 멈추고 기다리지 않고 돌아온다. 남은 엔진 명령은 뒤에서 끝나게 둔다(답은 버림).
   const runWithNavLimit = async (id, endpoint, args, t0, run) => {
@@ -1128,7 +1167,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           navJobs.set(id, mine)
         }
         try {
-          r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd })))
+          r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => engine.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd }))))
         } finally {
           if (mine && navJobs.get(id) === mine) navJobs.delete(id)
         }
@@ -1159,6 +1198,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         }
       }
       if (r.nav && !r.error) r.error = r.nav.message
+      if (r.evalCut) r.error = r.evalCut.message
       // 쿠키·저장소 읽기는 이름·키만 남긴다. 쓰기(set)·지우기는 지금 규칙 그대로(전체 지우기는 위에서 거절).
       if (r.success && view[0] === 'cookies' && view[1] !== 'set' && view[1] !== 'clear') r.data = maskCookieAnswer(r.data)
       if (r.success && view[0] === 'storage' && (view[1] === 'local' || view[1] === 'session') && view[2] !== 'set' && view[2] !== 'clear') {
@@ -1176,7 +1216,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!r.success) {
         // 멈춘 이동 답: 지금 주소도 다른 출력과 같은 관문을 거친다(표·토큰 가림)
         const nav = r.nav ? { code: 'nav_timeout', committed: r.nav.committed, stopped: r.nav.stopped, url: await out(r.nav.url) } : {}
-        return { ok: false, ...nav, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+        const cut = r.evalCut ? { code: 'eval_timeout', late: true } : {}
+        return { ok: false, ...nav, ...cut, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
       }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
       if (receipt) data.receipt = receipt
