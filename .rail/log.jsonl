@@ -435,3 +435,6 @@
 {"t":"2026-12-08T10:17:34.999Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-5-check","agent":"claude","role":"check","terminal":"structworker_672168e0-bf80-41c5-8700-16fc4570e8d6","dispatch":"ctx_97e27ff63f75","name":"M6-5-check S9 긴 시험과 과제 T13s 확인","spec":".orchestration/M6-5-check-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T10:32:13.580Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-5-check","result":"ok","dispatch":"ctx_97e27ff63f75","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T10:32:13.581Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-5-check","terminal":"structworker_672168e0-bf80-41c5-8700-16fc4570e8d6","dispatch":"ctx_97e27ff63f75"}
+{"t":"2026-12-08T10:32:18.822Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-done","step":"M6-5"}
+{"t":"2026-12-08T10:32:18.823Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"feature-check","step":"M6-5"}
+{"t":"2026-12-08T10:32:18.824Z","event":"step_done","stage":"milestone","milestone":"M6","step":"M6-5","role":"기능","note":"확인 must 0·nice 4, node --test 168, 10분 판 끝 1/1·풀림 알아챔 9/9·헛걸음 0·AI 로그인 시도 0(넷 모두), 짧은 판 3/3·데몬 0, T13s 성공, 앞 앱 불변 · 커밋 d8ad557","commit":null}
