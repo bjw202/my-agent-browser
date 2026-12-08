@@ -210,3 +210,8 @@
 {"t":"2026-12-08T06:42:27.513Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"check","via":"advance"}
 {"t":"2026-12-08T06:42:27.514Z","event":"stage_advance","stage":"check","milestone":"M3","from":"milestone","to":"check","living":"dc6475c1d4b1"}
 {"t":"2026-12-08T06:42:30.475Z","event":"worker_start","stage":"check","milestone":"M3","step":"M3-rehearsal","role":"rehearsal","agent":"claude","model":"claude-sonnet-5-5","dispatch":"ctx_090cad93b96d","note":"orca 구조화 모드"}
+{"t":"2026-12-08T06:43:19.478Z","event":"compact_started","stage":"check","milestone":"M3","trigger":"auto","session":"903722d5-6c14-4fef-85c4-438287798294"}
+{"t":"2026-12-08T06:44:07.739Z","event":"hook_passed","stage":"check","milestone":"M3","hook":"stop-check","reason":"worker-busy","workers":["M3-rehearsal"]}
+{"t":"2026-12-08T06:44:45.667Z","event":"compact_resumed","stage":"check","milestone":"M3","session":"903722d5-6c14-4fef-85c4-438287798294","source":"compact"}
+{"t":"2026-12-08T06:44:52.349Z","event":"worker_done","stage":"check","milestone":"M3","step":"M3-rehearsal","result":"ok","dispatch":"ctx_090cad93b96d","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T06:44:52.349Z","event":"worker_closed","stage":"check","milestone":"M3","step":"M3-rehearsal","terminal":null,"dispatch":"ctx_090cad93b96d","close_error":"창 핸들이 없습니다"}

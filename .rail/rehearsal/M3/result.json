@@ -1,0 +1,10 @@
+{"items":[
+{"id":"0","check":"지금 화면이 오늘 빌드인가","result":"pass","saw":"로그 수정 시각 Dec 8 15:42 = 지금 15:42, 탭 줄에 t1 about:blank 표지 '사람' 하나, git log -1 = 7b58bbc","shot":"0.png"},
+{"id":"1","check":"S6 작업 공간 한 바퀴","result":"pass","saw":"space s1·tab t2 → 영수증 popups [t3] → t4 추가, 탭 줄 t2·t3·t4 모두 '일'(t1 '사람') → finish 답 closed [t2,t4] kept [t3] → tab list 에 t1·t3 모두 openedBy human, 탭 줄 t1·t3 '사람'","shot":"1.png"},
+{"id":"2","check":"사람 탭 보호","result":"pass","saw":"tab close t1 → 종료 2 '탭 t1 는 사람 탭입니다 … mab tab adopt t1 --space <작업 공간>'; space create 둘=s2; space finish s2 --keep t1 → 같은 한 줄, 종료 2","shot":"2-3.txt"},
+{"id":"3","check":"받아 쓰기·돌려주기","result":"pass","saw":"adopt t1 --space s2 → 종료 0; finish s2 → closed [t5] kept [] returned [t1], tab list 에 t1 남음; finish s99 → 'mab: 작업 공간 s99 가 없습니다 (mab space list)' 종료 2","shot":"2-3.txt"},
+{"id":"4","check":"스스로 닫히는 창","result":"pass","saw":"s3, 새 탭 t7 eval 답 result 1; 2초·1초 뒤 tab list 오류 없이 나오고 t7 없음(t1·t3·t6 만); finish s3 → closed [t6]","shot":"4.txt"},
+{"id":"5","check":"S5 안내","result":"pass","saw":"mab skill | wc -c = 5909(8KB 이하); 'mab tab list' 종료 0; .rail/check/M3-4.json 은 과제 6개 중 성공 6, 재시도 합 0, skillBytes 5712(지금 안내는 5909 로 그 뒤 늘었음, 33/33 은 이 파일이 아니라 compare-v2.md 쪽 숫자)","shot":"5-6.txt"},
+{"id":"6","check":"S4 비교","result":"pass","saw":"compare-v2.md 마지막 줄: '호출 mab ≤ ego 과제 11/11, 바이트 합 mab 1797 ≤ ego 2587, mab 성공 33/33, ego 성공 33/33'; T7.js 두 파일은 같은 순서(alerts 열기→jsAlert·jsConfirm 확인·jsConfirm 취소→#result 읽기)이고 도구 호출 이름만 다름(newSpace/p.text vs taskSpace/page.evaluate)","shot":"5-6.txt"},
+{"id":"7","check":"뒷정리","result":"pass","saw":"t3(사람 탭)은 close 가 종료 2 로 거절돼 adopt→close→finish 로 치움; 탭 목록에 t1 사람 탭만; kill 후 8초 뒤 프로세스 0 (탭 줄 사진은 다른 앱 창이 가려 못 찍음, 텍스트 증거)","shot":"7.txt"}
+]}

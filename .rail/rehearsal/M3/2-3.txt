@@ -1,0 +1,15 @@
+## 2
+mab: 탭 t1 는 사람 탭입니다(사람이 열었거나 돌려준 탭). 쓰려면 먼저 mab tab adopt t1 --space <작업 공간>
+rc=2
+{"space":"s2","name":"둘","tab":"t5"}
+rc=0
+mab: 탭 t1 는 사람 탭입니다(사람이 열었거나 돌려준 탭). 쓰려면 먼저 mab tab adopt t1 --space <작업 공간>
+rc=2
+## 3
+{"tab":"t1","space":"s2"}
+rc=0
+{"space":"s2","closed":["t5"],"kept":[],"returned":["t1"]}
+rc=0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"New Window","url":"https://the-internet.herokuapp.com/windows/new","active":true,"owner":null,"openedBy":"human","opener":"t2"}]}
+mab: 작업 공간 s99 가 없습니다 (mab space list)
+rc=2

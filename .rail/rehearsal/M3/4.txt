@@ -1,0 +1,18 @@
+{"space":"s3","name":"셋","tab":"t6"}
+rc=0
+{"targetId":"orca-proxy-target","title":"The Internet","url":"https://the-internet.herokuapp.com/windows"}
+rc=0
+{"clicked":"[data-agent-browser-located='true']","receipt":{"popups":["t7"]}}
+rc=0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"New Window","url":"https://the-internet.herokuapp.com/windows/new","active":false,"owner":null,"openedBy":"human","opener":"t2"},{"id":"t6","title":"The Internet","url":"https://the-internet.herokuapp.com/windows","active":true,"owner":"셋","openedBy":"agent","space":"s3"},{"id":"t7","title":"about:blank","url":"about:blank","active":false,"owner":"셋","openedBy":"agent","space":"s3","opener":"t6"}]}
+
+## eval
+{"origin":"https://the-internet.herokuapp.com/windows/new","result":1}
+rc=0
+## list
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"New Window","url":"https://the-internet.herokuapp.com/windows/new","active":false,"owner":null,"openedBy":"human","opener":"t2"},{"id":"t6","title":"The Internet","url":"https://the-internet.herokuapp.com/windows","active":true,"owner":"셋","openedBy":"agent","space":"s3"}]}
+rc=0
+## finish
+{"space":"s3","closed":["t6"],"kept":[]}
+rc=0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"New Window","url":"https://the-internet.herokuapp.com/windows/new","active":true,"owner":null,"openedBy":"human","opener":"t2"}]}

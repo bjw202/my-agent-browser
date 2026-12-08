@@ -131,11 +131,11 @@
     "M1",
     "M2"
   ],
-  "updated": "2026-12-08T06:42:30.473Z",
+  "updated": "2026-12-08T06:44:45.572Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T06:42:30.473Z",
-    "cmd": "log worker_start {\"step\":\"M3-rehearsal\",\"role\":\"rehearsal\",\"agent\":\"claude\",\"model\":\"claude-sonnet-5-5\",\"dispatch\":\"ctx_090cad93b96d\",\"note\":\"orca 구조화 모드\"}"
+    "at": "2026-12-08T06:44:45.569Z",
+    "cmd": "status"
   },
-  "leader_session": "3413f8a2-8a59-42bf-b1b9-c9ea253365da"
+  "leader_session": "903722d5-6c14-4fef-85c4-438287798294"
 }

@@ -1,0 +1,58 @@
+## wc
+    5909
+## example: mab tab list
+rc=0
+## M3-4.json
+{
+ "must": [],
+ "nice": [
+  {
+   "what": "탭 id/작업 공간 id 는 출력에서만 알 수 있고, js 스크립트 안에서 s.id 는 쓸 수 있다고 예시로만 암시됨"
+  },
+  {
+   "what": "프레임 선택자를 어떻게 찾는지(예: eval 로 frame 이름 나열) 안내 없음"
+  },
+  {
+   "what": "download 의 sel 이 링크 요소여야 하는지, 저장 경로 폴더가 없으면 어떻게 되는지 명시 없음"
+  },
+  {
+   "what": "upload 후 고른 파일 확인법(input.files) 안내 없음"
+  },
+  {
+   "what": "text=… 선택자가 읽기(text/count)에는 안 된다는 점은 적혀 있으나 클릭 대상이 여럿일 때 첫째 고르는지 불명"
+  },
+  {
+   "what": "한 작업 안에서 s.finish 를 같은 스크립트 끝에 써도 되는지 안내 없음(실제로는 됨)"
+  }
+ ],
+ "skillBytes": 5712,
+ "tasks": [
+  {
+   "id": "T6",
+   "ok": true,
+   "answer": "새 창 제목 \"New Window\", 원래 탭 주소 그대로 https://the-internet.herokuapp.com/windows",
+   "calls": 2,
+   "bytes": 520,
+   "retries": 0,
+   "longestSec": 2.9,
+   "stuck": ""
+  },
+  {
+   "id": "T7",
+   "ok": true,
+   "answer": "You successfully clicked an alert / You clicked: Ok / You clicked: Cancel",
+   "calls": 1,
+   "bytes": 110,
+   "retries": 0,
+   "longestSec": 2.8,
+   "stuck": "열고 닫기까지 한 스크립트에 넣어 호출이 1번. 결과 글의 선택자 #result 는 skill 에 없어 사이트 지식으로 썼다."
+  },
+  {
+   "id": "T8",
+   "ok": true,
+   "a
+## compare-v2 tail
+| 합 | 33/33 | 22 | 1797 | 15.52 | 2.76 | 33/33 | 22 | 2587 | 12.96 | 2.34 |
+
+호출 mab ≤ ego 과제 11/11, 바이트 합 mab 1797 ≤ ego 2587, mab 성공 33/33, ego 성공 33/33
+tasks 6 ok 6 retries 0 skillBytes 5712

@@ -1,0 +1,12 @@
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"New Window","url":"https://the-internet.herokuapp.com/windows/new","active":true,"owner":null,"openedBy":"human","opener":"t2"}]}
+mab: 탭 t3 는 사람 탭입니다(사람이 열었거나 돌려준 탭). 쓰려면 먼저 mab tab adopt t3 --space <작업 공간>
+rc=2
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"New Window","url":"https://the-internet.herokuapp.com/windows/new","active":true,"owner":null,"openedBy":"human","opener":"t2"}]}
+## 정리: 받아 쓰고 닫기
+{"space":"s4","name":"정리","tab":"t8"}
+{"tab":"t3","space":"s4"}
+{"closed":"t3"}
+rc=0
+{"space":"s4","closed":["t8"],"kept":[]}
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":true,"owner":null,"openedBy":"human"}]}
+       0
