@@ -612,3 +612,5 @@
 {"t":"2026-12-08T14:51:09.678Z","event":"note","stage":"milestone","milestone":"M7","note":"bridge 시험 고침·규칙 한 줄 243e487(조정자 지시), 전체 370/370"}
 {"t":"2026-12-08T14:55:07.874Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-8","result":"ok","dispatch":"ctx_4572f53600d5","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T14:55:07.875Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-8","terminal":"structworker_5c98faad-b30c-4106-950f-cf3443756dc8","dispatch":"ctx_4572f53600d5"}
+{"t":"2026-12-08T14:56:10.833Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-8"}
+{"t":"2026-12-08T14:56:10.834Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-8","role":"고침","note":"D-18 엄격 모드: 재현 38/38, node --test 370/370(리더 직접), run-tasks T12a·T13s·T21s 3/3 건너뜀 0, long-run 끝 1/1 알아챔 11/11 우회 0, T-05 종료 0, 앱·데몬 0","commit":"975ccf9"}
