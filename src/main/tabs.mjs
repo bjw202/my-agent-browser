@@ -179,14 +179,20 @@ export class TabManager extends EventEmitter {
     }, LATE_CHECK_MS)
   }
 
+  // 로그인 풀림 검사를 막는 사람 차례가 있나. handoff 차례는 막지 않는다(그 중 풀림이 오면 까닭이 로그인 꼴로 올라간다).
+  #blocksCheck(id) {
+    const t = this.human.turnOf(id)
+    return !!t && t.reason !== 'handoff'
+  }
+
   async #lateCheck(tab) {
     const id = tab.id
     const wc = tab.view.webContents
-    if (this.#tabs.get(id) !== tab || wc.isDestroyed() || tab.dialog || tab.checking || this.human.turnOf(id) || typeof tab.lastVisible !== 'number') return
+    if (this.#tabs.get(id) !== tab || wc.isDestroyed() || tab.dialog || tab.checking || this.#blocksCheck(id) || typeof tab.lastVisible !== 'number') return
     const since = tab.lastLoginCheckAt ?? 0
     const found = tab.loginSignals.filter((x) => x.t > since).map((x) => x.kind)
     const n = await this.visiblePasswordCount(id)
-    if (this.#tabs.get(id) !== tab || tab.checking || this.human.turnOf(id)) return
+    if (this.#tabs.get(id) !== tab || tab.checking || this.#blocksCheck(id)) return
     if (typeof n === 'number') {
       if (countGrew(tab.lastVisible, n)) found.push('newPasswordField')
       tab.lastVisible = tab.judged = n
@@ -249,7 +255,7 @@ export class TabManager extends EventEmitter {
     // 늦은 풀림(M6-7): 답이 나간 뒤 같은 문서에 칸이 새로 생겼으면, 이 동작은 엔진에 보내지 않고 사람 차례로 연다
     let late = false
     if (!tab.dialog && typeof count === 'number') {
-      if (typeof prior === 'number' && countGrew(prior, count) && !this.human.turnOf(id)) {
+      if (typeof prior === 'number' && countGrew(prior, count) && !this.#blocksCheck(id)) {
         late = true
         this.log?.(`로그인 풀림: newPasswordField (탭 ${id})`)
         this.human.open(id, 'newPasswordField', tab.workUrl || url)
