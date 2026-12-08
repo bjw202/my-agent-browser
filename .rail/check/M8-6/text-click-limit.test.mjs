@@ -14,7 +14,7 @@ test('text= click(소켓 길과 mab js 길)이 이동 한도(--timeout 1000)로 
       await env.run(tab, ['eval', `document.body.insertAdjacentHTML('beforeend','<a id=l href="${env.sim.app}/slow/head?ms=8000">Slow link</a>')`])
       const { r, ms } = await timed(async () => {
         if (way === '소켓') return env.run(tab, ['click', 'text=Slow link', '--timeout', '1000'])
-        try { return await api.tab(tab).act('click', 'text=Slow link', '--timeout', '1000') } catch (e) { return { code: e.code, stopped: undefined, err: String(e.message) } }
+        try { return await api.tab(tab).act('click', 'text=Slow link', '--timeout', '1000') } catch (e) { return { code: e.code, stopped: e.stopped, err: String(e.message) } }
       })
       const ok = ms <= 1500 && r.stopped === true && r.code === 'nav_timeout'
       if (!ok) bad.push(`${way}: ${ms}ms code=${r.code} stopped=${r.stopped} ${JSON.stringify(r).slice(0, 120)}`)
