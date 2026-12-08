@@ -1,0 +1,16 @@
+{
+ "must": [
+  {
+   "what": "같은 프로세스 iframe(같은 출처) 안 닫힌 shadow 비밀번호 칸에 초점이 있어도 초점 입력이 거절되지 않고 칸에 글자가 들어간다 (M7-15 고침이 맨 위 문서 초점만 보는 것으로 추정 — 확인 안 함)",
+   "repro": "node --test .rail/check/M7-15-open/m4-oopif-focus.test.mjs 의 '대조: 같은 출처 iframe 안 닫힌 shadow …' 세 시험(keyboard type·inserttext·press k)이 지금 실패",
+   "now": "keyboard type: 칸이 알린 값 15번(글자마다), ok=true; keyboard inserttext: 1번 ok=true; press k: 1번 ok=true. 탭은 strict=true 인데도 입력이 엔진에 나감. 주인 설계 질문(감지 우회 길)으로 올릴 것"
+  }
+ ],
+ "nice": [
+  {
+   "what": "다른 프로세스 iframe(127.0.0.1 바깥 + localhost 안쪽)은 새지 않는다: 닫힌·열린 shadow 모두 세 입력 거절, 칸이 알린 값 0번, 코드 secret_unreadable, strict=true. 다만 까닭은 초점 감지가 아니라 '다른 프로세스 iframe 이 있으면 탐침이 못 읽음(secret_unreadable)'으로 추정: 비밀번호 칸이 없는 일반 글 칸 iframe 도 같은 코드로 거절됨(참고 시험). 사이트 격리는 앱 renderer 프로세스 수 4(다른 출처) 대 3(같은 출처)로 간접 확인",
+   "repro": "위 시험 파일 앞 세 시험과 열린 shadow 대조 세 시험은 통과",
+   "now": "새지 않음"
+  }
+ ]
+}
