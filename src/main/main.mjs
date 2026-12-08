@@ -14,6 +14,11 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 app.setName(APP_NAME)
 // 사이트가 보는 브라우저 신원에서 Electron·앱 이름을 빼고 평범한 크롬처럼 보이게 한다.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(?:Electron|my-agent-browser)\/\S+/g, '')
+// 창이 가려지거나 숨어도 탭이 계속 그리고 입력을 받게 한다(가려진 창에서 진짜 누르기가 먹지 않던 일, M0-3 확인).
+// 숨은 탭 타이머가 1분에 한 번으로 줄어드는 것도 끈다(Orca configure-process.ts 와 같은 기능 이름).
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
+app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling')
 
 export async function startApp() {
   await app.whenReady()

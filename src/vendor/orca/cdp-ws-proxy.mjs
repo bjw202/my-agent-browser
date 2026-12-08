@@ -1,6 +1,6 @@
 // 출처: Orca (https://github.com/stablyai/orca) v1.4.291 커밋 98bb6c1 의 src/main/browser/cdp/transport/cdp-ws-proxy.ts
 // 라이선스: MIT, Copyright (c) 2026 Lovecast Inc. — 전문은 licenses/orca-LICENSE.txt, 목록은 THIRD_PARTY_NOTICES.md
-// 바꾼 것: TypeScript → JavaScript(타입만 벗김). 손봄: 손님 탭(<webview>)용 commands·input(이동·입력·화면 보정)과 원격 CLI 입장 검사를 빼고 디버거로 그대로 전달
+// 바꾼 것: TypeScript → JavaScript(타입만 벗김). 손봄: 손님 탭(<webview>)용 commands·input(이동·입력·화면 보정)과 원격 CLI 입장 검사를 빼고 디버거로 그대로 전달. 입력 전 초점 흉내와 누르기 전 그리기만 더함(mab: 표시)
 import { WebSocketServer } from "ws";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -37,6 +37,8 @@ class CdpWsProxy {
   port = 0;
   token = randomBytes(32).toString("hex");
   stopped = false;
+  inputQueue = Promise.resolve();
+  focusEmulated = false;
   responder = new CdpClientResponseWriter(() => this.client);
   sessions = new CdpSyntheticSessionRegistry();
   discovery;
@@ -150,6 +152,7 @@ class CdpWsProxy {
   clearClientState() {
     this.debuggerChannel.clearClientState();
     this.sessions.clear();
+    this.focusEmulated = false;
   }
   handleClientMessage(client, raw) {
     let parsed;
@@ -174,6 +177,25 @@ class CdpWsProxy {
     const effectiveSessionId = this.sessions.resolveDebuggerSessionId(msg.sessionId);
     if (msg.method === "Page.bringToFront" || msg.method === "Target.activateTarget") {
       this.responder.sendResult(clientId, {}, client);
+      return;
+    }
+    // mab: 가려진 탭·숨긴 창에서도 에이전트 입력이 먹게 한다(Orca 의 cdp/input 이 하던 일 중 두 가지만, M0-3 확인).
+    //  1) 입력 전에 한 번 "초점 있는 척"(Emulation.setFocusEmulationEnabled, Orca enablePageFocusEmulation 과 같은 명령)
+    //  2) 마우스를 누르기 직전마다 한 장 그리게 한다(capturePage). 화면에 안 보이는 탭은 저절로 그리지 않아서,
+    //     엔진이 누를 곳으로 굴린(scroll) 뒤의 위치를 브라우저가 모르고 누르기가 허공에 떨어진다
+    //  입력 순서가 바뀌지 않게 한 줄로 세운다.
+    if (msg.method.startsWith("Input.") && effectiveSessionId === void 0) {
+      const { method, params = {}, sessionId } = msg;
+      this.inputQueue = this.inputQueue.then(async () => {
+        if (!this.focusEmulated) {
+          this.focusEmulated = true;
+          await this.debuggerChannel.sendDebuggerCommand("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+        }
+        if (method === "Input.dispatchMouseEvent" && params.type === "mousePressed" && !this.webContents.isDestroyed()) {
+          await this.webContents.capturePage().catch(() => {});
+        }
+        this.debuggerChannel.forwardCommand(client, clientId, method, params, sessionId);
+      });
       return;
     }
     if (msg.method === "Target.setAutoAttach") {

@@ -78,16 +78,19 @@ export async function runAll(d, { runs = 3, shotDir, log = console.log } = {}) {
     for (const [name, fn] of Object.entries(TASKS)) {
       total++
       const t0 = performance.now()
+      // 과제가 연 탭을 모두 적어 두고, 과제가 실패해도 끝에 닫는다(남은 데몬 0, M0-3 확인)
+      const opened = []
+      const tracked = { ...d, newPage: async (url) => { const id = await d.newPage(url); opened.push(id); return id } }
       let res
       try {
-        res = await fn(d, { shotPath: `${shotDir}/${name}-run${r}.png` })
+        res = await fn(tracked, { shotPath: `${shotDir}/${name}-run${r}.png` })
         const sec = ((performance.now() - t0) / 1000).toFixed(2)
         ok++
         log(`회차 ${r} ${name} 성공 ${sec}초 — ${res.note}`)
       } catch (e) {
         log(`회차 ${r} ${name} 실패 — ${e.message}`)
       } finally {
-        for (const p of res?.pages ?? []) await d.closePage(p).catch(() => {})
+        for (const p of opened) await d.closePage(p).catch(() => {})
       }
     }
   }
