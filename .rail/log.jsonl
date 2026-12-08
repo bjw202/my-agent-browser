@@ -760,3 +760,8 @@
 {"t":"2026-12-08T20:22:09.728Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-4-fix","agent":"claude","role":"fix","terminal":"structworker_0caf671c-831a-4fea-8183-a373a92ceb12","dispatch":"ctx_ad62cacb1138","name":"M8-4-fix eval 긴 한도에서 엔진 상한이 먼저 끝나 쪽 코드를 안 끊음","spec":".orchestration/M8-4-fix-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T20:30:19.863Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-4-fix","result":"ok","dispatch":"ctx_ad62cacb1138","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T20:30:19.863Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-4-fix","terminal":"structworker_0caf671c-831a-4fea-8183-a373a92ceb12","dispatch":"ctx_ad62cacb1138"}
+{"t":"2026-12-08T20:30:19.996Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-done","step":"M8-4"}
+{"t":"2026-12-08T20:30:19.997Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"feature-check","step":"M8-4"}
+{"t":"2026-12-08T20:30:19.998Z","event":"step_done","stage":"milestone","milestone":"M8","step":"M8-4","role":"기능","note":"확인 must 1 고침(15fc84f): 재현 통과, node --test 435, 재현 121, T-06 종료 0, 시험 모드 앱 T19s·T20s 6/6(끝없는 고리 끊김 10.28초·다음 eval 0.27초, 안 풀리는 약속 10.38초·다음 eval 0.39초), 앞 앱 Orca 그대로, 남은 앱·데몬 0","commit":"15fc84f"}
+{"t":"2026-12-08T20:30:57.526Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-5"}
+{"t":"2026-12-08T20:30:57.527Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-5","role":"기능"}
