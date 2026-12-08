@@ -23,7 +23,7 @@ EOF
 - 쿠키·저장소 값은 \`<쿠키 값 가림>\`·\`<저장소 값 가림>\`, 주소의 ticket·token 값은 \`<표 가림>\` 으로 가려진다. 로그인은 사람이 앱 창에서 한다. 한계: \`eval\` 로 값을 뒤집거나 인코딩하는 것은 못 막는다 — 그래서 아래 로그인한 탭은 eval 을 아예 거절한다.
 
 ## 로그인한 탭 (탭 목록에 strict)
-비밀번호 칸이 보인 적, 사람 차례가 열린 적, 로그인한 사이트를 연 적, 칸을 읽지 못한 적이 있는 탭은 닫힐 때까지 읽기·동작만 된다: snapshot·get text|title|url|count|box|value·screenshot, open·click·fill·press·select·find·wait·upload·download·dialog. 그 밖(eval·\`p.eval\`·\`fetch\`·\`html\`·\`attr\`·\`frame\`·\`wait --fn\`·쿠키·저장소·네트워크·콘솔)은 \`strict_tab\`(종료 코드 1). 받으면 같은 일을 snapshot(프레임 안도 보임)과 ref(\`click @e3\`), get text 로 한다. 비밀번호 칸이 있는 쪽의 eval 은 \`secret_script\`.
+비밀번호 칸이 보인 적, 사람 차례가 열린 적, 로그인한 사이트를 연 적, 칸을 읽지 못한 적이 있는 탭은 닫힐 때까지 읽기·동작만 된다: snapshot·get text|title|url|count|box|value·screenshot, open·click·fill·press·select·find·wait·upload·download·dialog·\`frame <선택자>\`. 그 밖(eval·\`p.eval\`·\`fetch\`·\`html\`·\`attr\`·\`--frame\` 옵션·\`wait --fn\`·쿠키·저장소·네트워크·콘솔)은 \`strict_tab\`(종료 코드 1). 받으면 같은 일을 snapshot(프레임 안도 보임)과 ref(\`click @e3\`), get text 로 한다. 비밀번호 칸이 있는 쪽의 eval 은 \`secret_script\`.
 
 ## 전역
 - \`await newSpace(이름, { url })\` → { id, tab, newTab(url), tabs(), adopt(탭id), finish({ keep }) }

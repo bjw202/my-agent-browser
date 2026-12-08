@@ -2,7 +2,7 @@
 // 다리 주소(토큰 포함)는 이 파일 밖으로 내보내지 않고 engine 이 환경 변수로만 쓴다.
 import { EventEmitter } from 'node:events'
 import { WebContentsView } from 'electron'
-import { COOKIE_MASK, HumanTurns, cookieSecretForms, countGrew, isLocalOrigin, maskSecrets, maskTicketsInString, pickReason, storageSecretForms, ticketValuesIn, TICKET_MASK, STORAGE_MASK } from './commands.mjs'
+import { HumanTurns, maskPolicy, cookieContextForms, cookieSecretForms, countGrew, isLocalOrigin, pickReason, storageSecretForms, ticketValuesIn } from './commands.mjs'
 import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
@@ -634,7 +634,7 @@ export class TabManager extends EventEmitter {
 
   // 탭 디버거로 DOM 을 꿰뚫어(닫힌 shadow root·모든 같은 프로세스 프레임) type=password 인 input 수를 센다. 못 읽으면(디버거 없음·예외·시간 초과·이상한 답) null.
   // 값은 읽지 않고 속성 이름·값만 훑는다. 이미 붙은 디버거를 쓰고, 안 붙어 있었으면 붙였다가 뗀다.
-  async #pierceCount(tab, wc, timeoutMs, minDocs = 0) {
+  async #pierceCount(tab, wc, timeoutMs, minDocs = 0, sink = null) {
     // 기본 인증 요구가 걸린 동안은 쪽이 아직 안 열려 DOM 조회가 멈춘다(읽을 쪽 자체가 없음). 그 탭은 사람 차례라 어차피 로그인한 탭이다.
     if (tab.basicAuth) return 0
     let timer
@@ -660,6 +660,9 @@ export class TabManager extends EventEmitter {
             for (let a = 0; a + 1 < attrs[k].length; a += 2) if (str(attrs[k][a]) === 'type' && str(attrs[k][a + 1]) === 'password') n++
           }
         }
+        // 닫힌 shadow root 안 초점(M7-15 must 1): 쪽 글은 닫힌 shadow 안을 못 보니 접근성 트리의 초점 노드를 찾아 그 노드가 비밀번호 칸인지 본다.
+        // 칸이 하나라도 있을 때만 보고, 확인하지 못하면 초점이 비밀번호 칸에 있다고 친다(엄격한 쪽).
+        if (n > 0 && sink) sink.focused = await this.#axFocusIsPassword(dbg)
         return n
       } catch {
         return null
@@ -668,6 +671,26 @@ export class TabManager extends EventEmitter {
       }
     }
     return Promise.race([run(), limit]).finally(() => clearTimeout(timer))
+  }
+
+  // 초점이 있는 노드가 type=password 인 input 인가(닫힌 shadow 안까지). 읽지 못하면 true.
+  async #axFocusIsPassword(dbg) {
+    try {
+      const tree = await dbg.sendCommand('Accessibility.getFullAXTree')
+      if (!tree || !Array.isArray(tree.nodes)) return true
+      for (const nd of tree.nodes) {
+        if (!Array.isArray(nd?.properties) || !nd.properties.some((p) => p?.name === 'focused' && p?.value?.value === true)) continue
+        if (typeof nd.backendDOMNodeId !== 'number') return true
+        const d = await dbg.sendCommand('DOM.describeNode', { backendNodeId: nd.backendDOMNodeId })
+        const node = d?.node
+        if (!node || !Array.isArray(node.attributes)) return true
+        if (String(node.nodeName).toLowerCase() !== 'input') continue
+        for (let a = 0; a + 1 < node.attributes.length; a += 2) if (String(node.attributes[a]).toLowerCase() === 'type' && String(node.attributes[a + 1]).toLowerCase() === 'password') return true
+      }
+      return false
+    } catch {
+      return true
+    }
   }
 
   // 비밀번호(D-10 C): 이 탭 모든 프레임(다른 출처 포함, 열린 shadow 안까지)의 비밀번호 칸을 읽는다.
@@ -695,7 +718,8 @@ export class TabManager extends EventEmitter {
       }
       return Promise.race([job, limit.then(() => TIMED_OUT)]).finally(() => clearTimeout(timer))
     }
-    let [all, deep] = await Promise.all([Promise.all(frames.map(one)), this.#pierceCount(tab, wc, timeoutMs, frames.length)])
+    let sink = {}
+    let [all, deep] = await Promise.all([Promise.all(frames.map(one)), this.#pierceCount(tab, wc, timeoutMs, frames.length, sink)])
     // 한 프레임이라도 못 읽었으면(시간 초과·즉시 거절) 읽지 못한 것(null): 부르는 쪽이 입력을 거절하고, 가림은 마지막으로 읽은 값으로 한다.
     // 이동 도중의 일시 실패일 수 있어 한 번 더 읽어 보고, 그래도 못 읽으면 그 탭은 로그인한 탭이다(D-18 정의 4 — 못 읽으면 엄격한 쪽. 대화 상자 때문에 안 읽은 것은 위에서 이미 null 로 끝남).
     if (all.some((g) => !g || g === TIMED_OUT) || deep === null) {
@@ -707,7 +731,8 @@ export class TabManager extends EventEmitter {
         this.markStrict(id, 'probe')
         return null
       }
-      ;[all, deep] = await Promise.all([Promise.all(frames.map(one)), this.#pierceCount(tab, wc, timeoutMs, frames.length)])
+      ;sink = {}
+      ;[all, deep] = await Promise.all([Promise.all(frames.map(one)), this.#pierceCount(tab, wc, timeoutMs, frames.length, sink)])
     }
     if (all.some((g) => !g || g === TIMED_OUT) || deep === null) {
       this.markStrict(id, 'probe')
@@ -715,7 +740,7 @@ export class TabManager extends EventEmitter {
     }
     // 쪽 스크립트가 못 보는 닫힌 shadow root 안 칸(M7-9): 쪽 탐침이 이미 칸을 찾았으면 꿰뚫는 조회 결과는 더하지 않는다(중복 셈 방지)
     const pageCount = all.reduce((n, g) => n + g.count, 0)
-    const info = { count: pageCount + (pageCount > 0 ? 0 : deep), values: all.flatMap((g) => g.values), focused: all.some((g) => g.focused), frames: all.map((g) => g.all ?? null) }
+    const info = { count: pageCount + (pageCount > 0 ? 0 : deep), values: all.flatMap((g) => g.values), focused: all.some((g) => g.focused) || sink.focused === true, frames: all.map((g) => g.all ?? null) }
     tab.lastSecrets = info.values // 앱 메모리에만 둔다(탭이 닫히면 같이 버려짐, 디스크·로그에 쓰지 않음)
     if (info.count > 0) {
       // D-18 정의 1(보이든 숨든 어느 프레임이든) + 정의 3(비밀번호 칸이 보인 사이트의 호스트 이름만 목록에)
@@ -817,13 +842,15 @@ export class TabManager extends EventEmitter {
   }
 
   // 앱 기록에 쓸 글에서 쿠키 값·비밀번호·로그인 표를 가린다(동기: 캐시에 있는 값만 본다).
+  // 응답 관문(commands.gate)과 같은 함수(maskPolicy)를 쓴다(M7-15 must 3): 글 안의 표 값은 응답처럼 먼저 배워 맨몸으로 또 나와도 가린다.
   scrub(text) {
-    let t = String(text)
+    const t = String(text)
     const cookies = []
     const secrets = []
     const storage = []
     const tokens = []
     const tickets = new Set()
+    ticketValuesIn(t, tickets)
     for (const tab of this.#tabs.values()) {
       cookies.push(...(tab.cookieCache?.values ?? []))
       secrets.push(...(tab.lastSecrets ?? []))
@@ -836,13 +863,7 @@ export class TabManager extends EventEmitter {
         if (wc && !wc.isDestroyed()) ticketValuesIn(wc.getURL(), tickets)
       } catch {}
     }
-    // 응답 관문(commands.gate)과 같은 정책: 다리 토큰·비밀번호·쿠키·저장소 값·주소에서 본 표 값·표 꼴 질의(M7-13 must 8)
-    t = maskSecrets(t, tokens, '<가림>')
-    t = maskSecrets(t, secrets)
-    t = maskSecrets(t, cookieSecretForms(cookies), COOKIE_MASK)
-    t = maskSecrets(t, storageSecretForms(storage), STORAGE_MASK)
-    t = maskSecrets(t, [...tickets], TICKET_MASK)
-    return maskTicketsInString(t)
+    return maskPolicy.apply(t, { tokens, passwords: secrets, cookies: cookieSecretForms(cookies), context: cookieContextForms(cookies), storage: storageSecretForms(storage), tickets: [...tickets] })
   }
 
   // 이 탭에서 마지막으로 읽은 비밀번호 값들(지금 읽지 못할 때 가림에 쓴다).

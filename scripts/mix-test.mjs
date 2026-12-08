@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
 import { engineSocketDir } from '../src/main/paths.mjs'
+import { requireTempApp } from './runner-guard.mjs'
 
 // 이름이 *-test.mjs 라 `node --test` 가 시험 파일로 집어 든다. 이 스크립트는 떠 있는 앱이 필요한 무거운 확인이라 그때는 건너뛴다.
 if (process.env.NODE_TEST_CONTEXT) {
@@ -131,6 +132,7 @@ function liveSessions() {
   })
 }
 
+requireTempApp() // 첫 소켓 연결 전(M7-15)
 const up = await mabRaw('mix', ['tab', 'list'])
 if (up.code !== 0) {
   console.error(up.stderr)

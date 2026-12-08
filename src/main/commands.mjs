@@ -244,6 +244,20 @@ export const storageSecretForms = (values) => {
   for (const v of values ?? []) walk(v, 0)
   return [...out]
 }
+// 가림 정책 하나(M7-15 must 3): 응답 관문(createHandler 의 gate)과 앱 기록(tabs.scrub)이 같은 순서·같은 도구로 가린다. 가림 범위는 넓히지 않는다.
+// 재료: tokens 다리 토큰, passwords 비밀번호 칸 값, cookies 글 어디서나 가릴 쿠키 값 꼴, context 쿠키 꼴 문맥에서만 가릴 값, storage 저장소 값 꼴, tickets 주소에서 본 표 값.
+// (잠긴 시험 .rail/check/M7-12/m12-mask-assertions 가 이 본문의 줄을 글자 그대로 찾아 망가뜨리므로 줄 모양·들여쓰기를 바꾸지 않는다.)
+export const maskPolicy = {
+  apply(value, { tokens = [], passwords = [], cookies = [], context = [], storage = [], tickets = [] } = {}) {
+    let v = maskSecrets(value, tokens, '<가림>')
+    v = maskSecrets(v, passwords)
+    v = maskSecrets(v, cookies, COOKIE_MASK)
+    v = maskCookieContext(v, context)
+    v = maskSecrets(v, storage, STORAGE_MASK)
+    v = maskSecrets(v, [...tickets], TICKET_MASK)
+    return maskTickets(v)
+  },
+}
 // 주소에서 본 로그인 표 값(M7-8 관문이 기억해 두고, 표 이름 없이 다른 글에 나와도 가린다)
 const TICKET_VALUE_RE = new RegExp(`[?&;#]${TICKET_NAME}=([^&#\\s"'<>]+)`, 'gi')
 export function ticketValuesIn(value, out = new Set()) {
@@ -471,8 +485,16 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
   // 비밀번호 칸 거절: 엔진에 닿기 전에 본다. 이 탭에 비밀번호 칸이 없으면 아무것도 막지 않는다.
   // 선택자가 가리키는 칸은 엔진에 속성 type 을 물어 안다(엔진이 풀어 읽는 방식 그대로: CSS·@ref·xpath).
   const isPasswordTarget = async (id, endpoint, sel) => {
-    const r = await engine.run(id, endpoint, ['get', 'attr', sel, 'type'])
-    return !!r?.success && /password/i.test(JSON.stringify(r.data ?? ''))
+    // 조회가 예외·null·실패 답이면 비밀번호 칸이 아니라고 확인하지 못한 것: 일반 칸으로 넘기지 않고 true(거절)로 닫는다(M7-15 must 1).
+    // 이 함수는 이 탭에 비밀번호 칸이 있을 때만 불린다.
+    let r
+    try {
+      r = await engine.run(id, endpoint, ['get', 'attr', sel, 'type'])
+    } catch {
+      return true
+    }
+    if (!r?.success) return true
+    return /password/i.test(JSON.stringify(r.data ?? ''))
   }
   // 글자를 넣을 수 있는 엔진 명령(엔진 도움말 0.43.0 에서 찾음): fill, type, find … fill|type, press(별칭 key), keydown, keyup,
   // keyboard type|inserttext, clipboard paste. 앞의 둘(fill·type·find)은 "선택자가 비밀번호 칸인가", 나머지는 "초점이 비밀번호 칸인가"로 본다.
@@ -555,13 +577,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     const context = cookieContextForms([...items, ...all])
     const storage = await storageSecrets(id, fresh)
     const tokens = [...new Set([tokenOf(endpoint), ...allTokens()].filter(Boolean))]
-    let v = maskSecrets(value, tokens, '<가림>')
-    v = maskSecrets(v, passwords)
-    v = maskSecrets(v, cookies, COOKIE_MASK)
-    v = maskCookieContext(v, context)
-    v = maskSecrets(v, storage, STORAGE_MASK)
-    v = maskSecrets(v, [...tickets], TICKET_MASK)
-    return maskTickets(v)
+    return maskPolicy.apply(value, { tokens, passwords, cookies, context, storage, tickets: [...tickets] })
   }
   const maskAll = async (v) => gate(v, { secrets: await allSecrets() })
   // ── 로그인한 탭(D-18): 정의 넷 가운데 하나라도 겪으면 닫힐 때까지 풀리지 않는다 ──

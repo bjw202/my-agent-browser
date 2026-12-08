@@ -143,6 +143,8 @@ export function modesLine(byMode) {
 
 // ── 직접 실행 ──
 async function main() {
+  const { requireTempApp } = await import('./runner-guard.mjs')
+  requireTempApp() // 첫 소켓 연결·탭 생성 전(M7-15)
   const { startSim } = await import('./intranet-sim/server.mjs')
   const { leftDaemons } = await import('./tasks.mjs')
   const { login, done } = await import('./helper.mjs')
@@ -396,7 +398,10 @@ async function main() {
   if (missing.length) console.log(`알림: 풀림 꼴 ${missing.join(', ')} 이(가) 한 번도 안 나왔습니다 — 판이 짧아 넷이 다 안 나온 것이면 종료 코드 1 입니다`)
   if (bypass.count) console.log(`도우미 우회 까닭: ${bypass.reasons.join(' / ')}`)
   const v = verdict({ finished, counts: c, bypass: bypass.count, left, missing })
-  console.log(v.line)
+  // 마지막 줄에 두 집계를 함께(M7-15): 잠긴 시험(M7-7 m10)이 줄 끝이 "도우미 우회 N" 이기를 바라므로 그 앞에 끼운다.
+  // 장면 합격에 쓰는 수치는 "기존 셈"(verdict 의 입력)이고, "첫 엔진 명령까지 보는 셈"은 참고다. 기대값·판정·종료 코드는 그대로.
+  const two = `집계 둘: 기존 셈(장면 합격에 쓰는 수치) 풀림 알아챔 ${c.noticed}/${c.expired}, 첫 엔진 명령까지 보는 셈(참고) 풀림 알아챔 ${st.noticed}/${st.expired}`
+  console.log(/, 도우미 우회 \d+$/.test(v.line) ? v.line.replace(/(, 도우미 우회 \d+)$/, `, ${two}$1`) : `${v.line}, ${two}`)
   process.exitCode = v.code
 }
 

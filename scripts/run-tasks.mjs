@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
 import { engineSocketDir } from '../src/main/paths.mjs'
 import { basicAuth, done, helperFill, login } from './helper.mjs'
+import { requireTempApp } from './runner-guard.mjs'
 import { leftDaemons, runAll, tallyLine } from './tasks.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -63,6 +64,7 @@ function liveSessions() {
   })
 }
 
+requireTempApp() // 첫 소켓 연결 전: 임시 앱 자리·따로 둔 엔진 소켓이 아니면 요청 없이 멈춘다(M7-15)
 try {
   await mab(['tab', 'list'])
 } catch (e) {
