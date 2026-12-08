@@ -258,3 +258,8 @@
 {"t":"2026-12-08T07:18:35.075Z","event":"gate_passed","stage":"milestone","milestone":"M4","target":"step-done","step":"M4-2"}
 {"t":"2026-12-08T07:18:35.075Z","event":"gate_passed","stage":"milestone","milestone":"M4","target":"feature-check","step":"M4-2"}
 {"t":"2026-12-08T07:18:35.076Z","event":"step_done","stage":"milestone","milestone":"M4","step":"M4-2","role":"기능","note":"확인 must 1 고침(c0e485f), 재현 2/2, node --test 82, 시험 모드 T12a 성공·비밀번호 0회 · 커밋 1354865, c0e485f","commit":null}
+{"t":"2026-12-08T07:18:38.916Z","event":"gate_passed","stage":"milestone","milestone":"M4","target":"step-start","step":"M4-3"}
+{"t":"2026-12-08T07:18:38.917Z","event":"step_start","stage":"milestone","milestone":"M4","step":"M4-3","role":"기능"}
+{"t":"2026-12-08T07:18:46.593Z","event":"worker_start","stage":"milestone","milestone":"M4","step":"M4-3","agent":"claude","role":"feature","terminal":"structworker_bc0b78a9-c4ee-4cf0-9351-2669a14779b3","dispatch":"ctx_f3e18dd692db","name":"M4-3 작은 안전 셋: 쿠키·저장소 전체 지우기 막기, 없는 파일 올리기 거절, m…","spec":".orchestration/M4-3-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T07:20:16.352Z","event":"worker_done","stage":"milestone","milestone":"M4","step":"M4-3","result":"ok","dispatch":"ctx_f3e18dd692db","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T07:20:16.352Z","event":"worker_closed","stage":"milestone","milestone":"M4","step":"M4-3","terminal":"structworker_bc0b78a9-c4ee-4cf0-9351-2669a14779b3","dispatch":"ctx_f3e18dd692db"}

@@ -18,7 +18,8 @@ EOF
 - 스크립트는 Node(ESM, 꼭대기 await)에서 돈다. 페이지 안 코드는 \`p.eval(fn, arg)\` 안에만(바깥 변수 못 읽음, arg 는 JSON 하나). 파일은 \`await import("node:fs")\`.
 - 매 호출은 새 프로세스: 변수는 사라지고 탭·작업 공간 id 는 남는다. 다음 호출에서 \`tab("t5")\`, \`await space("s2")\`.
 - 마지막 줄에 \`return 값\` 하면 JSON 한 줄로 찍힌다.
-- \`mab js -e '<코드>'\` 나 \`mab js 파일.mjs\` 도 된다.
+- \`mab js -e '<코드>'\` 나 \`mab js 파일.mjs\` 도 된다. 전체 시간 한도: \`mab js --timeout-ms 60000 …\`(넘기면 멈추고 종료 코드 1, 연 탭은 남음).
+- 막힌 것: 쿠키·저장소 전체 지우기(\`cookies clear\`, \`storage local|session clear\`)는 사람의 로그인이 풀려 거절된다. 하나만 지우려면 \`cookies set <이름> "" --expires 1\` 나 \`eval\` 로 \`localStorage.removeItem\`. 없는 파일 \`upload\` 도 거절된다.
 
 ## 전역
 - \`await newSpace(이름, { url })\` → { id, tab, newTab(url), tabs(), adopt(탭id), finish({ keep }) }

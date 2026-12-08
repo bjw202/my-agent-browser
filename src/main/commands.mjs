@@ -36,11 +36,17 @@ export function textSelector(args) {
   return m ? ['find', 'text', m[1].replace(/^"(.*)"$/s, '$1'), args[0], ...args.slice(2)] : args
 }
 
+const CLEAR_MSG_COOKIES = '쿠키 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 쿠키 하나만 없애려면 mab --tab <id> cookies set <이름> "" --expires 1 (과거 시각) 로 하세요'
+const CLEAR_MSG_STORAGE = (t) => `저장소 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 키 하나만 지우려면 mab --tab <id> eval "${t === 'session' ? 'sessionStorage' : 'localStorage'}.removeItem('<키>')" 로 하세요`
+
 // 여러 동작 몰아 하기는 mab js 로만 한다(D-05 B). 엔진 batch 는 안쪽 명령이 위 검사를 돌아가는 구멍이라 막는다.
 export function blockedReason(args) {
   if (args[0] === 'batch') return '여러 동작은 mab js 로 몰아 하세요 (엔진의 batch 는 쓰지 않습니다). 쓰는 법: mab skill'
   if (args[0] === 'wait' && args.includes('--download')) return '내려받기는 mab --tab <id> download <누를 곳> <저장 경로> 로 하세요'
   if (args[0] === 'tab') return '탭은 mab tab list / create / close / show 로 다루세요 (엔진의 tab 명령은 쓰지 않습니다)'
+  // 쿠키 칸은 모든 탭이 같이 쓴다: 전체 지우기는 사람이 한 로그인까지 푼다(G38). 엔진에는 이름 하나만 지우는 명령이 없어 대신 할 길을 적는다.
+  if (args[0] === 'cookies' && args[1] === 'clear') return CLEAR_MSG_COOKIES
+  if (args[0] === 'storage' && args[2] === 'clear') return CLEAR_MSG_STORAGE(args[1])
   if (BLOCKED_COMMANDS.has(args[0])) return `mab 에서는 쓰지 않는 명령입니다: ${args[0]}`
   if (args[0] === 'get' && args[1] === 'cdp-url') return '조종 주소는 mab 밖으로 내보내지 않습니다'
   const bad = args.find((a) => BLOCKED_OPTIONS.has(a.split('=')[0]))
@@ -223,6 +229,11 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (testMode && req.helper === true && args[0] === 'fill' && args.length === 3 && tabs.helperFill) {
         const done = await tabs.helperFill(id, args[1], args[2])
         return done ? { ok: true, data: { filled: true }, tab: id } : { ok: false, error: `시험 도우미: ${args[1]} 칸을 찾지 못했습니다`, tab: id }
+      }
+      // 없는 파일 올리기: 엔진을 부르기 전에 어느 파일인지 알려 거절한다(G8). 상대 경로는 부른 쪽 폴더(cwd) 기준.
+      if (args[0] === 'upload' && args.length > 2) {
+        const missing = args.slice(2).filter((f) => !f.startsWith('-')).find((f) => !fs.existsSync(path.resolve(req.cwd ?? '/', f)))
+        if (missing) return { ok: false, code: 'usage', error: `올릴 파일이 없습니다: ${path.resolve(req.cwd ?? '/', missing)}`, tab: id }
       }
       const info = typeof tabs.passwordInfo === 'function' ? await tabs.passwordInfo(id) : null
       const unreadable = typeof tabs.passwordInfo === 'function' && !info

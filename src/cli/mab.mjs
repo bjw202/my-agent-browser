@@ -12,7 +12,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
       예) get title | snapshot -i | click "li.next a" | fill "#q" "글자" | open <주소>
           wait --url "**/done" | wait --text "끝" | eval "document.title" | screenshot a.png
           upload "#file" a.txt | download "a.pdf-link" 저장.pdf | dialog accept [글] | dialog dismiss
-  mab js [파일 | -e '<코드>' | 표준 입력]  스크립트 한 번에 여러 동작 (tab("t3"), newTab(주소), tabs())
+  mab js [--timeout-ms <ms>] [파일 | -e '<코드>' | 표준 입력]  스크립트 한 번에 여러 동작 (tab("t3"), newTab(주소), tabs())
 
   동작 답에는 일이 있을 때만 receipt 가 붙음: popups(새 창이 된 탭 id), dialog(떠 있는 대화 상자), url(바뀐 주소), downloads
   --session <이름>   탭을 만든 에이전트 이름(탭 줄에 표시). 환경 변수 MAB_SESSION 도 됨
@@ -48,7 +48,18 @@ export function parseArgs(argv, env = process.env) {
   if (rest.length === 0 && tab !== null) return { error: `탭 ${tab || ''} 에 보낼 명령을 적으세요 (예: mab --tab ${tab || 't1'} get title)` }
   if (rest.length === 0 || rest[0] === '--help' || rest[0] === '-h' || rest[0] === 'help') return { help: true }
   // mab js: 스크립트 한 번에 여러 동작(D-05 B). 탭은 스크립트 안에서 tab("t3") 로 적는다.
-  if (rest[0] === 'js') return { script: rest.slice(1), session }
+  if (rest[0] === 'js') {
+    let args = rest.slice(1)
+    let timeoutMs
+    const i = args.findIndex((a) => a === '--timeout-ms' || a.startsWith('--timeout-ms='))
+    if (i === 0) {
+      const raw = args[i].includes('=') ? args[i].slice(args[i].indexOf('=') + 1) : args[i + 1]
+      timeoutMs = Number(raw)
+      if (raw === undefined || raw.trim() === '' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return { error: '쓰는 법: mab js --timeout-ms <밀리초, 0보다 큼> [파일 | -e \'<코드>\']' }
+      args = args.filter((_, k) => k !== i && !(k === i + 1 && !args[i].includes('=')))
+    }
+    return { script: args, session, timeoutMs }
+  }
   if (rest[0] === 'skill') return { skill: true }
   // 작업 공간: space create [이름] [--url 주소] | list | finish <s> [--keep t3,t5] | handoff <s>(다음 판)
   if (rest[0] === 'space') {
@@ -146,7 +157,7 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
       return err.write(`mab js: 스크립트를 읽지 못했습니다 (${e.message})\n`), 2
     }
     try {
-      await runScript(code, { send, session: p.session, out })
+      await runScript(code, { send, session: p.session, out, timeoutMs: p.timeoutMs })
       return 0
     } catch (e) {
       err.write(`mab js: ${String(e?.message ?? e).split('\n')[0]}\n`)

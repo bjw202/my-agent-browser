@@ -181,18 +181,40 @@ export function makeApi({ send, session = null }) {
     async spaces() { return (await call({ op: 'space-list' })).spaces },
     release(tabId) { return call({ op: 'tab-release', tab: tabId }) },
     async tabs() { return (await call({ op: 'tab-list' })).tabs },
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms).unref()), // 한도로 멈춘 스크립트가 sleep 때문에 프로세스를 붙잡지 않게
     MabError,
   }
 }
 
 // 스크립트 글을 async 함수 몸으로 돌린다. 꼭대기 await 가 되고, import 는 await import("node:fs") 꼴로 쓴다.
-export async function runScript(code, { send, session, out = process.stdout }) {
-  const api = makeApi({ send, session })
+// timeoutMs 를 주면 스크립트 전체가 그 시간을 넘길 때 TIMEOUT 오류로 멈춘다(G40). 이미 연 탭은 그대로 남는다.
+export async function runScript(code, { send, session, out = process.stdout, timeoutMs }) {
+  let stopped = false
+  const guarded = async (req) => {
+    if (stopped) return new Promise(() => {}) // 멈춘 뒤 남은 걸음은 앱에 보내지 않는다
+    return send(req)
+  }
+  const api = makeApi({ send: guarded, session })
   const names = Object.keys(api)
   const AsyncFunction = (async () => {}).constructor
   const fn = new AsyncFunction(...names, code)
-  const value = await fn(...names.map((n) => api[n]))
+  let timer
+  const limit = timeoutMs
+    ? new Promise((_, rej) => {
+        timer = setTimeout(() => {
+          stopped = true
+          const e = new Error(`${timeoutMs}ms 한도를 넘겨 스크립트를 멈췄습니다 (이미 연 탭은 그대로 있습니다: mab tab list)`)
+          e.code = 'script_timeout'
+          rej(e)
+        }, timeoutMs)
+      })
+    : null
+  let value
+  try {
+    value = await (limit ? Promise.race([fn(...names.map((n) => api[n])), limit]) : fn(...names.map((n) => api[n])))
+  } finally {
+    clearTimeout(timer)
+  }
   if (value !== undefined) out.write((typeof value === 'string' ? value : JSON.stringify(value)) + '\n')
 }
 
