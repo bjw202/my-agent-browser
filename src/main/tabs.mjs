@@ -5,6 +5,7 @@ import { WebContentsView } from 'electron'
 import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
+const TIMED_OUT = Symbol('timed-out')
 
 // 한 프레임 안의 비밀번호 칸을 읽는 글(열린 shadow root 안까지 돈다)
 const PASSWORD_PROBE = `(() => {
@@ -127,10 +128,20 @@ export class TabManager extends EventEmitter {
     const one = (f) => {
       let timer
       const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
-      return Promise.race([f.executeJavaScript(PASSWORD_PROBE).catch(() => null), limit]).finally(() => clearTimeout(timer))
+      return Promise.race([f.executeJavaScript(PASSWORD_PROBE).catch(() => null), limit.then(() => TIMED_OUT)]).finally(() => clearTimeout(timer))
     }
-    const got = (await Promise.all(frames.map(one))).filter(Boolean)
-    return { count: got.reduce((n, g) => n + g.count, 0), values: got.flatMap((g) => g.values), focused: got.some((g) => g.focused) }
+    const all = await Promise.all(frames.map(one))
+    // 시간 안에 못 읽은 프레임이 있으면 읽지 못한 것(null): 부르는 쪽이 입력을 거절하고, 가림은 마지막으로 읽은 값으로 한다.
+    if (all.includes(TIMED_OUT)) return null
+    const got = all.filter(Boolean)
+    const info = { count: got.reduce((n, g) => n + g.count, 0), values: got.flatMap((g) => g.values), focused: got.some((g) => g.focused) }
+    tab.lastSecrets = info.values // 앱 메모리에만 둔다(탭이 닫히면 같이 버려짐, 디스크·로그에 쓰지 않음)
+    return info
+  }
+
+  // 이 탭에서 마지막으로 읽은 비밀번호 값들(지금 읽지 못할 때 가림에 쓴다).
+  lastSecretsOf(id) {
+    return this.#tabs.get(id)?.lastSecrets ?? []
   }
 
   async secretsOf(id) {

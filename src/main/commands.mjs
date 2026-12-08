@@ -138,16 +138,30 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     const r = await engine.run(id, endpoint, ['get', 'attr', sel, 'type'])
     return !!r?.success && /password/i.test(JSON.stringify(r.data ?? ''))
   }
-  const secretGuard = async (id, endpoint, args, info) => {
-    if (!info) return null
+  // 글자를 넣을 수 있는 엔진 명령(엔진 도움말 0.43.0 에서 찾음): fill, type, find … fill|type, press(별칭 key), keydown, keyup,
+  // keyboard type|inserttext, clipboard paste. 앞의 둘(fill·type·find)은 "선택자가 비밀번호 칸인가", 나머지는 "초점이 비밀번호 칸인가"로 본다.
+  const inputKind = (args) => {
     const [a0, a1] = args
-    if (a0 === 'get' && a1 === 'value' && args[2] && info.count > 0)
-      return (await isPasswordTarget(id, endpoint, args[2])) ? { ok: false, code: 'secret_input', error: SECRET_READ_MSG, tab: id } : null
+    if ((a0 === 'fill' || a0 === 'type') && a1) return 'target'
+    if (a0 === 'find' && args.slice(2).some((x) => x === 'fill' || x === 'type')) return 'find'
+    if ((a0 === 'press' || a0 === 'key' || a0 === 'keydown' || a0 === 'keyup') && isCharKey(a1)) return 'focus'
+    if (a0 === 'keyboard' && (a1 === 'type' || a1 === 'inserttext')) return 'focus'
+    if (a0 === 'clipboard' && a1 === 'paste') return 'focus'
+    return null
+  }
+  const secretGuard = async (id, endpoint, args, info, unreadable) => {
+    const [a0, a1] = args
+    const kind = inputKind(args)
+    const reading = a0 === 'get' && a1 === 'value' && args[2]
+    // 비밀번호 칸 정보를 읽지 못했으면(시간 초과) 입력·값 읽기는 열어 두지 않고 거절한다.
+    if (unreadable && (kind || reading)) return { ok: false, code: 'secret_unreadable', error: '비밀번호 칸 정보를 지금 읽지 못했습니다. 잠시 뒤 다시 하세요', tab: id }
+    if (!info) return null
+    if (reading && info.count > 0) return (await isPasswordTarget(id, endpoint, args[2])) ? { ok: false, code: 'secret_input', error: SECRET_READ_MSG, tab: id } : null
     const refuse = { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG, tab: id }
-    if ((a0 === 'fill' || a0 === 'type') && a1 && info.count > 0) return (await isPasswordTarget(id, endpoint, a1)) ? refuse : null
+    if (kind === 'target' && info.count > 0) return (await isPasswordTarget(id, endpoint, a1)) ? refuse : null
     // find <찾는 법> <값> fill|type: 어느 칸이 걸릴지 앱이 미리 알 수 없으므로, 비밀번호 칸이 있는 탭에서는 거절한다
-    if (a0 === 'find' && info.count > 0 && args.slice(2).some((x) => x === 'fill' || x === 'type')) return refuse
-    if (info.focused && ((a0 === 'keyboard' && (a1 === 'type' || a1 === 'inserttext')) || ((a0 === 'press' || a0 === 'keydown' || a0 === 'keyup') && isCharKey(a1)))) return refuse
+    if (kind === 'find' && info.count > 0) return refuse
+    if (kind === 'focus' && info.focused) return refuse
     return null
   }
   return async function handle(req) {
@@ -211,7 +225,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         return done ? { ok: true, data: { filled: true }, tab: id } : { ok: false, error: `시험 도우미: ${args[1]} 칸을 찾지 못했습니다`, tab: id }
       }
       const info = typeof tabs.passwordInfo === 'function' ? await tabs.passwordInfo(id) : null
-      const refused = await secretGuard(id, endpoint, args, info)
+      const unreadable = typeof tabs.passwordInfo === 'function' && !info
+      const refused = await secretGuard(id, endpoint, args, info, unreadable)
       if (refused) return refused
       const urlBefore = tabs.urlOf?.(id)
       let r
@@ -269,7 +284,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
       const receipt = await receiptOf(id, args, urlBefore)
       // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
-      const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? [])] : []
+      const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? []), ...(tabs.lastSecretsOf?.(id) ?? [])] : []
       const out = (v) => maskSecrets(redact(v, endpoint), secrets)
       if (!r.success) return { ok: false, error: out(r.error), tab: id, ...(receipt ? { receipt: out(receipt) } : {}) }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
