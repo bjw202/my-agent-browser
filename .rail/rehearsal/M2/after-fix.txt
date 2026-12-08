@@ -1,0 +1,6 @@
+리허설 실패 2·3·7 을 고친 뒤(커밋 9ab4db8) 리더가 같은 순서로 다시 해 본 것 (2026-12-08 15:14, 자기 자리 /tmp/mab-rc)
+- 과제 T7 3회: 성공 3/3 (4.68·2.82·2.88초)
+- 2: click "text=Click for JS Confirm" 종료 0, 1초, receipt.dialog confirm "I am a JS Confirm" → get title 0초 종료 1 "대화 상자가 떠 있습니다 (confirm "I am a JS Confirm"). 먼저 mab --tab t5 dialog accept 또는 dialog dismiss" → dialog dismiss 0 → #result "You clicked: Cancel"
+- 3: click "text=Click Here" 종료 0, receipt.popups ["t6"] → t6 get title "New Window", t5 get url …/windows 그대로
+- 7: 탭 닫은 뒤 tab list 는 t1 사람 하나, 창 위 남은 상자 없음(7-after-fix.png). 대조: 닫기 신호를 뺀 판에서는 alert 를 dialog accept 로 푼 뒤에도 상자가 남음(7-before-fix-control.png). 앱 끈 뒤 프로세스 0
+- 리허설 작업자가 아니라 리더가 한 확인이다(새 리허설은 돌리지 않음)
