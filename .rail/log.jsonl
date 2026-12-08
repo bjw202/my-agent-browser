@@ -765,3 +765,6 @@
 {"t":"2026-12-08T20:30:19.998Z","event":"step_done","stage":"milestone","milestone":"M8","step":"M8-4","role":"기능","note":"확인 must 1 고침(15fc84f): 재현 통과, node --test 435, 재현 121, T-06 종료 0, 시험 모드 앱 T19s·T20s 6/6(끝없는 고리 끊김 10.28초·다음 eval 0.27초, 안 풀리는 약속 10.38초·다음 eval 0.39초), 앞 앱 Orca 그대로, 남은 앱·데몬 0","commit":"15fc84f"}
 {"t":"2026-12-08T20:30:57.526Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-5"}
 {"t":"2026-12-08T20:30:57.527Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-5","role":"기능"}
+{"t":"2026-12-08T20:31:00.624Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-5","agent":"claude","role":"feature","terminal":"structworker_c60643f9-cf0d-43e4-9954-0ab3befdf992","dispatch":"ctx_8cd1f893b245","name":"M8-5 나가기 전 확인 쪽에서 open 이 곧바로 실패하고 까닭을 알린다 (장면 S…","spec":".orchestration/M8-5-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T20:38:45.636Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-5","result":"ok","dispatch":"ctx_8cd1f893b245","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T20:38:45.636Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-5","terminal":"structworker_c60643f9-cf0d-43e4-9954-0ab3befdf992","dispatch":"ctx_8cd1f893b245"}
