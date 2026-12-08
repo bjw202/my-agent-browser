@@ -36,7 +36,7 @@ const state = { probe: { count: 0, values: [], all: [], focused: false }, reject
 const VIS_PROBE = { n: 0, kids: [], zero: false }
 globalThis.__m78NewView = () => {
   const frame = { processId: 1, routingId: 1, get url() { return state.url }, frames: [], executeJavaScript: (code) => (String(code).includes('getClientRects') ? Promise.resolve(VIS_PROBE) : String(code).includes('localStorage') ? Promise.resolve([]) : state.reject ? Promise.reject(new Error('Script failed to execute')) : Promise.resolve(state.probe)) }
-  const wc = loose({ id: 1, session: loose({ webRequest: loose({}), cookies: loose({}) }), debugger: loose({ isAttached: () => true }), mainFrame: { ...frame, framesInSubtree: [frame] }, isDestroyed: () => false, isLoading: () => false, getURL: () => state.url, getTitle: () => 't', loadURL: async () => {} })
+  const wc = loose({ id: 1, session: loose({ webRequest: loose({}), cookies: loose({}) }), debugger: loose({ isAttached: () => true, sendCommand: async () => ({ documents: [{ nodes: { nodeName: [], attributes: [] } }], strings: [] }) }), mainFrame: { ...frame, framesInSubtree: [frame] }, isDestroyed: () => false, isLoading: () => false, getURL: () => state.url, getTitle: () => 't', loadURL: async () => {} })
   return loose({ webContents: wc })
 }
 const { TabManager } = await import('../src/main/tabs.mjs?m78')

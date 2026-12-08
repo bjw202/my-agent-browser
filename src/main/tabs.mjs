@@ -616,6 +616,42 @@ export class TabManager extends EventEmitter {
     } catch {}
   }
 
+  // 탭 디버거로 DOM 을 꿰뚫어(닫힌 shadow root·모든 같은 프로세스 프레임) type=password 인 input 수를 센다. 못 읽으면(디버거 없음·예외·시간 초과·이상한 답) null.
+  // 값은 읽지 않고 속성 이름·값만 훑는다. 이미 붙은 디버거를 쓰고, 안 붙어 있었으면 붙였다가 뗀다.
+  async #pierceCount(tab, wc, timeoutMs) {
+    // 기본 인증 요구가 걸린 동안은 쪽이 아직 안 열려 DOM 조회가 멈춘다(읽을 쪽 자체가 없음). 그 탭은 사람 차례라 어차피 로그인한 탭이다.
+    if (tab.basicAuth) return 0
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = async () => {
+      const dbg = wc.debugger
+      const mine = !dbg.isAttached()
+      try {
+        if (mine) dbg.attach('1.3')
+        // DOM 조회 도메인은 켜야 해서 엔진과 나눠 쓰는 디버거에 상태를 남긴다. DOMSnapshot 은 켜지 않아도 되고 닫힌 shadow root·iframe 안까지 담긴다.
+        const r = await dbg.sendCommand('DOMSnapshot.captureSnapshot', { computedStyles: [] })
+        if (!r || !Array.isArray(r.documents) || !Array.isArray(r.strings)) return null
+        const str = (k) => String(r.strings[k] ?? '').toLowerCase()
+        let n = 0
+        for (const d of r.documents) {
+          const names = d?.nodes?.nodeName
+          const attrs = d?.nodes?.attributes
+          if (!Array.isArray(names) || !Array.isArray(attrs)) return null
+          for (let k = 0; k < names.length; k++) {
+            if (str(names[k]) !== 'input' || !Array.isArray(attrs[k])) continue
+            for (let a = 0; a + 1 < attrs[k].length; a += 2) if (str(attrs[k][a]) === 'type' && str(attrs[k][a + 1]) === 'password') n++
+          }
+        }
+        return n
+      } catch {
+        return null
+      } finally {
+        if (mine) try { dbg.detach() } catch {}
+      }
+    }
+    return Promise.race([run(), limit]).finally(() => clearTimeout(timer))
+  }
+
   // 비밀번호(D-10 C): 이 탭 모든 프레임(다른 출처 포함, 열린 shadow 안까지)의 비밀번호 칸을 읽는다.
   // { count: 칸 수(빈 칸 포함), values: 빈 값 아닌 지금 값들, focused: 초점이 비밀번호 칸에 있나 }. 없는 탭·닫힌 탭·대화 상자 뜬 탭은 null(대화 상자가 뜨면 실행이 멈춘다).
   async passwordInfo(id, timeoutMs = 2000) {
@@ -633,10 +669,10 @@ export class TabManager extends EventEmitter {
       const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
       return Promise.race([f.executeJavaScript(PASSWORD_PROBE).catch(() => null), limit.then(() => TIMED_OUT)]).finally(() => clearTimeout(timer))
     }
-    let all = await Promise.all(frames.map(one))
+    let [all, deep] = await Promise.all([Promise.all(frames.map(one)), this.#pierceCount(tab, wc, timeoutMs)])
     // 한 프레임이라도 못 읽었으면(시간 초과·즉시 거절) 읽지 못한 것(null): 부르는 쪽이 입력을 거절하고, 가림은 마지막으로 읽은 값으로 한다.
     // 이동 도중의 일시 실패일 수 있어 한 번 더 읽어 보고, 그래도 못 읽으면 그 탭은 로그인한 탭이다(D-18 정의 4 — 못 읽으면 엄격한 쪽. 대화 상자 때문에 안 읽은 것은 위에서 이미 null 로 끝남).
-    if (all.some((g) => !g || g === TIMED_OUT)) {
+    if (all.some((g) => !g || g === TIMED_OUT) || deep === null) {
       await wait(100)
       if (tab.dialog || wc.isDestroyed()) return null
       try {
@@ -644,13 +680,15 @@ export class TabManager extends EventEmitter {
       } catch {
         return null
       }
-      all = await Promise.all(frames.map(one))
+      ;[all, deep] = await Promise.all([Promise.all(frames.map(one)), this.#pierceCount(tab, wc, timeoutMs)])
     }
-    if (all.some((g) => !g || g === TIMED_OUT)) {
+    if (all.some((g) => !g || g === TIMED_OUT) || deep === null) {
       this.markStrict(id, 'probe')
       return null
     }
-    const info = { count: all.reduce((n, g) => n + g.count, 0), values: all.flatMap((g) => g.values), focused: all.some((g) => g.focused), frames: all.map((g) => g.all ?? null) }
+    // 쪽 스크립트가 못 보는 닫힌 shadow root 안 칸(M7-9): 쪽 탐침이 이미 칸을 찾았으면 꿰뚫는 조회 결과는 더하지 않는다(중복 셈 방지)
+    const pageCount = all.reduce((n, g) => n + g.count, 0)
+    const info = { count: pageCount + (pageCount > 0 ? 0 : deep), values: all.flatMap((g) => g.values), focused: all.some((g) => g.focused), frames: all.map((g) => g.all ?? null) }
     tab.lastSecrets = info.values // 앱 메모리에만 둔다(탭이 닫히면 같이 버려짐, 디스크·로그에 쓰지 않음)
     if (info.count > 0) {
       // D-18 정의 1(보이든 숨든 어느 프레임이든) + 정의 3(비밀번호 칸이 보인 사이트의 호스트 이름만 목록에)
