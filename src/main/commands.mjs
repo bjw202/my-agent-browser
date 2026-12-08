@@ -106,6 +106,11 @@ export function redact(value, endpoint) {
 // 비밀번호(D-10 C): 사람이 앱 창에서 친 비밀번호는 에이전트가 읽는 어떤 답에도 나가지 않고, 에이전트는 비밀번호 칸에 글을 넣지 못한다.
 export const SECRET_MASK = '<비밀번호 가림>'
 export const SECRET_INPUT_MSG = '비밀번호는 사람이 직접 넣습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 끝났다는 답을 받은 뒤 이어서 하세요'
+export const SECRET_SCRIPT_MSG = '비밀번호 칸이 있거나 사람 차례인 쪽에서는 쪽 안 스크립트(eval·wait --fn)를 돌리지 않습니다. 읽기는 snapshot·get 으로 하고, 로그인은 사람에게 앱 창에서 직접 해 달라고 한 뒤 mab --tab <id> wait-human 으로 기다리세요'
+// 쪽 안에서 임의 스크립트를 돌리는 엔진 명령(엔진 도움말 0.43.0): eval(-b·--stdin 포함), wait --fn, 옵션 --restore-check-fn, webmcp invoke(쪽이 내놓은 도구 실행).
+// 시작 때 끼는 init script 는 --init-script·--enable 로 이미 막혀 있다.
+const isScriptCommand = (view, raw) =>
+  view[0] === 'eval' || (view[0] === 'wait' && raw.some((a) => a === '--fn' || a.startsWith('--fn='))) || (view[0] === 'webmcp' && view[1] === 'invoke') || raw.some((a) => a === '--restore-check-fn' || a.startsWith('--restore-check-fn='))
 export const SECRET_READ_MSG = '비밀번호 칸의 값은 읽지 않습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 로그인이 끝난 뒤의 화면을 읽으세요'
 const jsonEsc = (s) => JSON.stringify(s).slice(1, -1)
 // 답 전체(data·error·receipt)의 글자 값에서 비밀번호를 가린다. 글자 그대로, JSON 으로 한 겹·두 겹 감싼 꼴, 주소 부호 꼴을 모두 본다.
@@ -548,6 +553,11 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const loginBegin = watch ? await tabs.loginBegin(id) : null
       // 답이 나간 뒤 같은 문서에 로그인 칸이 새로 생긴 것(늦은 풀림): 이 동작은 엔진에 보내지 않고 사람 차례로 거절한다(M6-7)
       if (loginBegin?.late && !(testMode && req.helper === true)) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
+      // 쪽 안 스크립트: 어느 프레임에든 비밀번호 칸이 있거나(숨은 칸 포함) 사람 차례이면 실행 전에 거절, 칸 정보를 못 읽어도 거절(모르면 막는다, M7-2)
+      if (isScriptCommand(view, args)) {
+        if (unreadable) return { ok: false, code: 'secret_unreadable', error: '비밀번호 칸 정보를 지금 읽지 못했습니다. 잠시 뒤 다시 하세요', tab: id }
+        if (info?.count > 0 || tabs.humanTurnOf?.(id)) return { ok: false, code: 'secret_script', error: SECRET_SCRIPT_MSG, tab: id }
+      }
       let r
       if (args[0] === 'dialog' && tabs.handleDialog) {
         // 대화 상자는 앱이 그 탭 디버거로 바로 푼다(엔진은 대화 상자가 뜬 쪽에 새로 붙지 못해 16초 뒤 실패, M2-4 리뷰).
@@ -595,9 +605,9 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         }
       }
       // eval 은 임의 코드라 글로 판정하지 못한다. 앞뒤로 비밀번호 칸 값을 견주어, 바뀌었으면 앞 값으로 되돌리고 거절한다(M4-4 리뷰 must 2).
-      if (view[0] === 'eval' && info?.count > 0 && info.frames && typeof tabs.passwordInfo === 'function') {
+      if (view[0] === 'eval' && info?.frames && typeof tabs.passwordInfo === 'function') {
         const after = await tabs.passwordInfo(id)
-        if (after?.frames && JSON.stringify(after.frames) !== JSON.stringify(info.frames)) {
+        if (after?.frames && (info.count > 0 || after.values?.length > 0) && JSON.stringify(after.frames) !== JSON.stringify(info.frames)) {
           await tabs.restorePasswords?.(id, info.frames)
           await tabs.passwordInfo(id)
           return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG, tab: id }

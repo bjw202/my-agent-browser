@@ -47,11 +47,14 @@ test('must 2: eval 이 비밀번호 칸 값을 바꾸면 앞 값으로 되돌리
   const s = setup({ evalWrites: 'AGENT-WROTE-9999' })
   const r = await run(s.handle, ['eval', "document.querySelector('#pw').value='x'"])
   assert.equal(r.ok, false)
-  assert.equal(r.code, 'secret_input')
+  // M7-2: 비밀번호 칸이 있는 쪽의 eval 은 실행 전에 거절한다(조정자 허락 2026-12-08, 실행 뒤 되돌림 → 실행 전 거절)
+  assert.equal(r.code, 'secret_script')
   assert.equal(s.field(), PW)
-  // 값을 바꾸지 않는 eval 은 지나간다
+  // 값을 바꾸지 않는 eval 도 비밀번호 칸이 있는 쪽이면 거절(칸 없는 쪽의 eval 은 tests/m7-2-script-guard.test.mjs 가 본다)
   const ok = setup()
-  assert.equal((await run(ok.handle, ['eval', 'document.title'])).ok, true)
+  const r2 = await run(ok.handle, ['eval', 'document.title'])
+  assert.equal(r2.ok, false)
+  assert.equal(r2.code, 'secret_script')
 })
 
 test('must 3: 탭 제목에 든 비밀번호는 tab-list 에서 가려진다', async () => {

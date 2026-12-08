@@ -493,3 +493,15 @@
 {"t":"2026-12-08T11:28:15.652Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-2"}
 {"t":"2026-12-08T11:28:15.653Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-2","role":"기능"}
 {"t":"2026-12-08T11:28:23.178Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-2","agent":"claude","role":"feature","terminal":"structworker_9b3f36ae-de39-4cfe-b560-d41f2f480adb","dispatch":"ctx_c02a1e321cbd","name":"M7-2 비밀번호 칸 쪽 스크립트 실행 전 거절","spec":".orchestration/M7-2-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T11:29:00.050Z","event":"compact_started","stage":"milestone","milestone":"M7","trigger":"auto","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00"}
+{"t":"2026-12-08T11:30:11.338Z","event":"compact_resumed","stage":"milestone","milestone":"M7","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00","source":"compact"}
+{"t":"2026-12-08T11:30:54.146Z","event":"hook_passed","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"worker-busy","workers":["M7-2"]}
+{"t":"2026-12-08T11:36:07.641Z","event":"hook_held","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":1}
+{"t":"2026-12-08T11:37:46.027Z","event":"hook_held","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":2}
+{"t":"2026-12-08T11:40:18.607Z","event":"hook_held","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":1}
+{"t":"2026-12-08T11:40:41.051Z","event":"hook_held","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":2}
+{"t":"2026-12-08T11:41:03.790Z","event":"note","stage":"milestone","milestone":"M7","text":"M7-2: 잠긴 시험 m4-4-review must 2 기대 변경(secret_input→secret_script, 같은 쪽 무변경 eval 통과→거절) 허락을 조정자에게 물음 msg_d3f7b18e3c16. node --test 190/191"}
+{"t":"2026-12-08T11:41:28.026Z","event":"note","stage":"milestone","milestone":"M7","text":"조정자 답 msg_f80669b6cec8: m4-4-review must 2 두 줄 고치기 허락. 조건: 칸 값 그대로 단언 유지, m7-2 시험에 칸 없는 쪽 eval 실행·숨은 칸만 있는 쪽 거절 둘 다 확인, 191 전체 통과 다시 적기"}
+{"t":"2026-12-08T11:41:32.655Z","event":"hook_blocked","stage":"milestone","milestone":"M7","hook":"guard-tests","file":"tests/m4-4-review.test.mjs","tool":"Edit"}
+{"t":"2026-12-08T11:42:02.526Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-2","result":"ok","dispatch":"ctx_c02a1e321cbd","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T11:42:02.526Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-2","terminal":"structworker_9b3f36ae-de39-4cfe-b560-d41f2f480adb","dispatch":"ctx_c02a1e321cbd"}
