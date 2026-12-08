@@ -90,3 +90,17 @@
 {"t":"2026-12-08T03:41:16.269Z","event":"milestone_closed","stage":"check","milestone":"M1","scene":{"result":"pass","note":"(조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: M1 섞임 막기 장면 S2 됨)","at":"2026-12-08T03:40:51.536Z","rehearsal":{"pass":8,"total":8}},"sheet_marked":true,"grade":"누적 0번","unplanned":{"now":0,"total":0}}
 {"t":"2026-12-08T03:41:16.270Z","event":"stage_advance","stage":"done","milestone":null,"from":"check","to":"done"}
 {"t":"2026-12-08T04:24:00.210Z","event":"human_ask","stage":"done","milestone":null,"q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve"}
+{"t":"2026-12-08T05:36:26.233Z","event":"human_answer","stage":"done","milestone":null,"q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve","text":"맞음, 결정 다섯도 추천대로","wait_sec":4346}
+{"t":"2026-12-08T05:36:28.363Z","event":"gate_passed","stage":"done","milestone":null,"target":"decide","via":"advance"}
+{"t":"2026-12-08T05:36:28.365Z","event":"stage_advance","stage":"decide","milestone":"M2","from":"done","to":"decide"}
+{"t":"2026-12-08T05:36:59.208Z","event":"gate_passed","stage":"decide","milestone":"M2","target":"milestone","via":"advance"}
+{"t":"2026-12-08T05:36:59.209Z","event":"stage_advance","stage":"milestone","milestone":"M2","from":"decide","to":"milestone"}
+{"t":"2026-12-08T05:37:18.664Z","event":"human_ask","stage":"milestone","milestone":"M2","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve"}
+{"t":"2026-12-08T05:38:01.480Z","event":"human_answer","stage":"milestone","milestone":"M2","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve","text":"시작 (조정자가 대신 승인: 주인이 기획서와 결정 다섯을 승인했고 기능 목록 시작 승인은 조정자가 대신한다)","wait_sec":43,"steps":["M2-1","M2-2","M2-3","M2-4"]}
+{"t":"2026-12-08T05:38:06.561Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-1"}
+{"t":"2026-12-08T05:38:06.562Z","event":"step_start","stage":"milestone","milestone":"M2","step":"M2-1","role":"기능"}
+{"t":"2026-12-08T05:38:06.595Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-2"}
+{"t":"2026-12-08T05:38:06.595Z","event":"step_start","stage":"milestone","milestone":"M2","step":"M2-2","role":"기능","alongside":["M2-1"]}
+{"t":"2026-12-08T05:38:06.631Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-3"}
+{"t":"2026-12-08T05:38:06.632Z","event":"step_start","stage":"milestone","milestone":"M2","step":"M2-3","role":"기능","alongside":["M2-1","M2-2"]}
+{"t":"2026-12-08T05:38:06.633Z","event":"gate_warning","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-3","warnings":["docs/plan/M2.md M2-2: 뒤 step M2-3 이 시작됐는데 이 step 의 \"상태\" 칸이 ✅ 가 아닙니다"]}

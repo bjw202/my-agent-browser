@@ -13,6 +13,8 @@ import { TAB_BAR_HEIGHT, TabManager } from './tabs.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 app.setName(APP_NAME)
+// 시험·확인 작업자가 MAB_HOME 을 따로 주면 Electron 자료 폴더도 따로 써서, 주인의 앱과 동시에 떠도 "한 번에 하나" 잠금에 걸리지 않는다.
+if (process.env.MAB_HOME?.trim()) app.setPath('userData', path.join(mabHome(), 'electron'))
 // 사이트가 보는 브라우저 신원에서 Electron·앱 이름을 빼고 평범한 크롬처럼 보이게 한다.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(?:Electron|my-agent-browser)\/\S+/g, '')
 // 창이 가려지거나 숨어도 탭이 계속 그리고 입력을 받게 한다(가려진 창에서 진짜 누르기가 먹지 않던 일, M0-3 확인).

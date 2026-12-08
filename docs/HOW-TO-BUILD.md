@@ -134,6 +134,12 @@ $ mab --tab t2 get title
 
 확인: `node scripts/run-tasks.mjs --runs 3` → T1~T11 "성공 33/33". `node scripts/compare.mjs --runs 3` → 같은 과제를 mab 와 ego-lite 로 돌린 표(두 도구 스크립트는 `scripts/compare/` 에 나란히).
 
+## 알려진 한계
+
+- **`prompt()` 창이 없습니다.** Electron 은 웹 페이지의 `window.prompt()` 를 지원하지 않아 페이지에 늘 `null` 을 돌려줍니다(창이 뜨지 않고, `dialog status` 도 "없음"). alert·confirm 은 됩니다. 사내 시스템에 prompt 로 값을 받는 화면이 있으면 다음 판에서 페이지 앞에 흉내 함수를 심는 길을 봅니다(2026-12-08, 주인이 감수하기로 함).
+- 다른 출처(다른 사이트 주소)의 프레임 안에는 `p.frame()` 으로 들어가지 못합니다. 같은 출처 프레임만 됩니다.
+- 새 창은 같은 주인의 새 탭으로 열려 `window.opener` 가 없습니다. 로그인 팝업처럼 원래 창과 주고받는 창은 다음 판(로그인 유지와 함께)에서 봅니다.
+
 ## 안전 약속 (시험이 지킵니다)
 
 | 약속 | 지키는 시험 |

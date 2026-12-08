@@ -1,14 +1,10 @@
 {
   "project": "timingila",
-  "stage": "done",
-  "milestone": null,
-  "step": null,
-  "waiting_for": "human",
-  "human_ask": {
-    "q": "이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)",
-    "kind": "approve",
-    "at": "2026-12-08T04:24:00.210Z"
-  },
+  "stage": "milestone",
+  "milestone": "M2",
+  "step": "M2-3",
+  "waiting_for": "none",
+  "human_ask": null,
   "interview": {
     "asked": 4
   },
@@ -63,6 +59,20 @@
         "D-04",
         "T-01",
         "T-02"
+      ],
+      "M2": [
+        "D-01",
+        "D-02",
+        "D-03",
+        "D-04",
+        "D-05",
+        "D-06",
+        "D-07",
+        "D-08",
+        "D-09",
+        "T-01",
+        "T-02",
+        "T-03"
       ]
     },
     "unplanned": {
@@ -74,11 +84,11 @@
     "M0",
     "M1"
   ],
-  "updated": "2026-12-08T04:24:00.210Z",
+  "updated": "2026-12-08T05:38:06.632Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T04:23:57.179Z",
-    "cmd": "status"
+    "at": "2026-12-08T05:37:28.886Z",
+    "cmd": "worker"
   },
   "leader_session": "903722d5-6c14-4fef-85c4-438287798294"
 }

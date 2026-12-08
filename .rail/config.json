@@ -2,7 +2,13 @@
   "checkCommand": "node --test",
   "commitPolicy": "auto-local",
   "appStart": "",
-  "verify": [],
+  "verify": [
+    {
+      "name": "T-03",
+      "command": "node scripts/run-tasks.mjs --runs 1 --only T6-T11",
+      "why": "다리 너머 대화 상자·새 창·내려받기·올리기·여러 쪽·프레임(앱이 꺼져 있으면 3 건너뜀)"
+    }
+  ],
   "codexRoles": [],
   "autonomy": {
     "mode": "off"
