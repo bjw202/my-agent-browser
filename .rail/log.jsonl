@@ -32,3 +32,11 @@
 {"t":"2026-12-08T01:40:09.021Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-2"}
 {"t":"2026-12-08T01:40:09.022Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"feature-check","step":"M0-2"}
 {"t":"2026-12-08T01:40:09.023Z","event":"step_done","stage":"milestone","milestone":"M0","step":"M0-2","role":"기능","note":"node --test 13개 통과, 앱에서 get title·탭 닫은 뒤 데몬 0·죽은 뒤 재시작 정리 확인, 확인 must 1 고침(28abd67) nice 3 반영","commit":"4ca4997"}
+{"t":"2026-12-08T01:45:00.862Z","event":"compact_started","stage":"milestone","milestone":"M0","trigger":"auto","session":"135e526e-da0c-4023-a1c2-0a3431af4363"}
+{"t":"2026-12-08T01:46:40.893Z","event":"compact_resumed","stage":"milestone","milestone":"M0","session":"135e526e-da0c-4023-a1c2-0a3431af4363","source":"compact"}
+{"t":"2026-12-08T01:50:30.174Z","event":"worker_start","stage":"milestone","milestone":"M0","step":"M0-3-fix","role":"fix","via":"leader","note":"주인 지시(만들기는 리더가 직접)로 리더가 고침, 작업자 창 없음"}
+{"t":"2026-12-08T01:50:30.206Z","event":"worker_closed","stage":"milestone","milestone":"M0","step":"M0-3-fix","via":"leader","note":"리더 직접 고침 끝(2266d02): 재현 시험 leak-on-failure 통과, tests/tasks-leak.test.mjs 로 옮김, 숨긴 창 run-tasks 15/15 두 번·보이는 창 15/15 한 번"}
+{"t":"2026-12-08T01:50:30.238Z","event":"gate_blocked","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-3","problems":["M0-3 는 이미 끝났습니다 (✅)"],"back":"milestone"}
+{"t":"2026-12-08T01:50:34.587Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-3"}
+{"t":"2026-12-08T01:50:34.588Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"feature-check","step":"M0-3"}
+{"t":"2026-12-08T01:50:34.588Z","event":"step_done","stage":"milestone","milestone":"M0","step":"M0-3","role":"기능","note":"node --test 14개 통과와 재현 시험 별도 통과, 숨긴 창 run-tasks 3회 15/15 두 번·보이는 창 15/15, 남은 데몬 0. 확인 must 2 고침(2266d02) nice 2 반영","commit":"5a6fb09"}
