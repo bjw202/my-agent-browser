@@ -1,0 +1,6 @@
+{"must":[],"nice":[
+{"what":"'127.0.0.1 에만 열림' 시험은 주소 문자열만 확인하고 실제 소켓이 어느 주소에 묶였는지는 보지 않는다(코드는 listen(0,'127.0.0.1')이라 지금은 맞음)."},
+{"what":"'탭 둘이 서로 다른 제목' 은 커밋된 시험에 없고(가짜 webContents 로 명령 분리만 확인) 버리는 하네스(.rail/trial, git 제외)로만 확인된다. 실제 앱 하네스는 직접 돌려 통과했으나 네트워크(quotes/books.toscrape.com)에 의존한다."},
+{"what":"remote-debugging-port 검사가 src·bin·scripts·package.json 만 훑고 'remote-debugging-pipe' 같은 비슷한 스위치나 appendSwitch 는 보지 않는다."},
+{"what":"main.mjs 는 requestSingleInstanceLock 실패 시 app.quit() 만 부르고 startApp 은 계속 시작한다(두 번째 실행에서 창이 잠깐 뜰 수 있음)."}
+]}
