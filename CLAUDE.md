@@ -10,10 +10,10 @@
 - 이 파일은 모든 세션에 통째로 들어가므로 늘 읽힐 것(무엇·코드 지도·꼭 지킬 몇 줄)만 짧게 둔다(한도 `.rail/config.json` 의 `sizeKB`, 넘으면 닫기가 막힌다). 특정 파일을 만질 때만 필요한 규칙은 `.claude/rules/<이름>.md` 에 머리말 `paths:`(glob 목록)로 두거나 그 폴더의 `CLAUDE.md` 에 둔다(그 파일을 읽고 쓸 때만 읽힌다). `@` 가져오기는 시작 때 다 읽히므로 쓰지 않는다.
 
 ## 코드 지도
-- `src/main/` 앱: 창·탭 줄(main, tabbar.*), 탭마다 WebContentsView+다리(tabs), 소켓 서버(server), 요청 나누기·거절(commands), 엔진 부르기·데몬 정리(engine) — `.claude/rules/engine.md`
+- `src/main/` 앱: 창·탭 줄(main, tabbar.*), 탭마다 WebContentsView+다리+대화 상자·새 창 신호(tabs), 소켓 서버(server), 요청 나누기·거절·영수증(commands), 엔진 부르기·데몬 정리(engine), 내려받기(downloads), 작업 공간(spaces), 맥 전용 자리(paths) — `.claude/rules/engine.md`
 - `src/vendor/orca/` Orca 에서 잘라 온 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
-- `src/cli/mab.mjs`, `bin/mab.mjs` 명령줄: 소켓에 JSON 한 줄 — `.claude/rules/engine.md`
-- `scripts/` T1~T5 실행기(`run-tasks.mjs`, S1 자동 확인), 섞임 시험(`mix-test.mjs`, S2 자동 확인)
+- `src/cli/mab.mjs`, `bin/mab.mjs` 명령줄: 소켓에 JSON 한 줄. `mab js` 실행기(script.mjs, 걸음마다 소켓 요청), 에이전트 안내 `mab skill`(skill.mjs, 8KB 이하) — `.claude/rules/engine.md`
+- `scripts/` T1~T11 실행기(`run-tasks.mjs`, S1·S3), 섞임 시험(`mix-test.mjs`, S2), ego-lite 비교(`compare.mjs` + `compare/<도구>/Tn.js`, S4)
 - 흐름: 에이전트 `mab --tab t2 click …` → `~/Library/Application Support/my-agent-browser/mab.sock` → commands → engine(agent-browser, 환경 변수로 다리 주소) → 탭 다리 → 페이지
 - 약속: 다리는 127.0.0.1+64자 토큰, 없으면 404, Origin 403 (tests/bridge.test.mjs)
 - 약속: 다리 주소는 엔진 인자·mab 답에 없다 (tests/cli.test.mjs, tests/run-guard.test.mjs)
@@ -21,7 +21,10 @@
 - 약속: 탭을 적지 않은 탭 명령은 CLI·앱 둘 다 종료 코드 2 와 한 줄로 거절(D-03) (tests/need-tab.test.mjs)
 - 약속: 탭 닫기·앱 끄기 뒤 이 앱 데몬 0 (tests/stray-daemon.test.mjs, tests/tasks-leak.test.mjs)
 - 약속: 엔진의 토큰 없는 화면 송출은 끈다 (시험 없음)
-- 결정: D-01 엔진, D-02 다리, D-03 섞임 막기, D-04 잘라 오기(docs/PLAN.md)
+- 약속: 엔진 batch 막음, 대화 상자 뜬 탭은 곧바로 거절, mab js 걸음도 같은 검사 (tests/v2-guard.test.mjs)
+- 약속: 사람 탭은 adopt 전에는 닫지 않음 (tests/space.test.mjs) · mab skill 8KB 이하 (tests/skill.test.mjs)
+- 새 층(mab js·영수증·작업 공간·skill)은 운영체제를 모르게 둔다. 맥 가정은 paths.mjs 와 engine.mjs 엔진 패키지 이름에만(기획서 "Windows로 옮길 때 바꿀 곳")
+- 결정: D-01 엔진, D-02 다리, D-03 섞임 막기, D-04 잘라 오기, D-05~D-09 2판(docs/PLAN.md)
 
 ## 이 레포에서 배운 규칙
 마일스톤을 닫을 때 레일이 제안하고 사람이 승인한 규칙만 한 줄씩 더한다.

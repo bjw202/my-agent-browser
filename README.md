@@ -5,10 +5,12 @@
 ## 쓰는 법 세 줄
 
 ```
-npm install && npm start                                  # 앱(창)을 띄운다
-node bin/mab.mjs tab create --url https://quotes.toscrape.com/   # 새 탭 → {"id":"t2",...}
-node bin/mab.mjs --tab t2 get title                       # 그 탭에 명령. --tab 은 꼭 적는다 (snapshot -i, click, fill, screenshot …)
+npm install && npm start      # 앱(창)을 띄운다
+node bin/mab.mjs skill        # 에이전트용 안내(약 6KB). 에이전트에게 이것만 읽힌다
+node bin/mab.mjs js -e 'const s = await newSpace("일"), p = s.tab; await p.goto("https://quotes.toscrape.com/"); console.log(s.id, await p.title())'
 ```
+
+`mab js` 는 스크립트 한 번에 열기·누르기·읽기를 몰아 한다(표준 입력이나 파일도 됨). 끝나면 `mab space finish s1`. 한 줄 명령도 된다: `mab --tab t2 get title` (--tab 은 꼭 적는다).
 
 `npm link` 하면 `mab` 로 바로 부를 수 있다. 전체 도움말은 `mab --help`.
 

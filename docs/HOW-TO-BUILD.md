@@ -113,6 +113,27 @@ $ mab --tab t2 get title
 4. 시험이 섞임을 정말 잡는지도 봤습니다. 탭마다 처음에 표지(`window.name`)를 심어 두고 회차마다 읽어서, 명령이 남의 탭으로 가면 표지가 달라 바로 잡힙니다. 두 작업자가 일부러 같은 양식 탭을 쓰게 만든 사본으로 돌리면 3회 만에 섞임 5건이 나오고 실패(종료 코드 1)로 끝납니다.
 5. 엔진의 `tab` 명령(엔진 안 번호를 돌려줘 mab 탭 id 와 헷갈림)도 거절하고 `mab tab list` 를 쓰라고 알려 줍니다.
 
+## 단계 5 — AI 가 조작하기 편하게 (2판, M2·M3)
+
+1판은 명령 하나에 호출 하나라 과제 하나에 3~10번을 불렀고, 새 창·대화 상자·내려받기에서 헛걸음을 했습니다. 2판은 ego-lite(에이전트용 브라우저)의 사용감을 본떠 다섯 가지를 더했습니다. 모두 운영체제를 모르는 층이라 Windows 로 옮길 때 그대로 씁니다.
+
+1. **스크립트 한 번에 여러 동작(`mab js`)** — 에이전트가 짠 Node 스크립트를 `mab` 명령줄 프로세스에서 돌립니다(`src/cli/script.mjs`). 걸음 하나하나는 한 줄 명령과 같은 소켓 요청이라 탭 거절·막힌 옵션·토큰 가림을 그대로 받습니다. 앱 안에서는 남의 코드를 돌리지 않습니다. 엔진의 `batch` 는 안쪽 명령이 검사를 돌아가는 구멍이라 막았습니다.
+   ```
+   mab js <<'END'
+   const s = await newSpace("책 모으기"), p = s.tab
+   await p.goto("https://books.toscrape.com/"); await p.click("text=Travel")
+   console.log(await p.eval(() => [...document.querySelectorAll("h3 a")].map(a => a.title)))
+   END
+   ```
+2. **동작 영수증(receipt)** — 누르기·채우기·이동 답에 일이 있을 때만 붙습니다: 새 창이 된 탭 id(`popups`), 떠 있는 대화 상자(`dialog`), 바뀐 주소(`url`), 받은 파일(`downloads`). 새 창은 막지 않고 같은 주인의 새 탭으로 엽니다(원래 탭은 그대로).
+3. **대화 상자** — 다리가 붙을 때 켜 둔 디버거 신호(`Page.javascriptDialogOpening`)로 앱이 탭마다 대화 상자 상태를 압니다. 떠 있는 탭에 다른 명령이 오면 엔진을 부르지 않고 곧바로 "대화 상자가 떠 있습니다 … dialog accept 또는 dialog dismiss" 로 답합니다(1판은 60초 멈춤). Electron 에는 `prompt()` 창이 없습니다.
+4. **파일** — 올리기는 엔진 `upload` 가 다리로 됩니다. 내려받기는 엔진이 다리 연결에서 거절하므로 앱이 Electron 의 `will-download` 를 받아, 신호를 보낸 탭(webContents)을 가려 정한 경로에 저장합니다(`src/main/downloads.mjs`). 페이지 쿠키로 받는 `p.fetch(url, { saveAs })` 도 있습니다.
+5. **작업 공간과 `mab skill`** — 일 하나에 작업 공간 하나(`newSpace`), 끝나면 `finish({ keep })` 로 남길 탭만 사람에게 돌려주고 나머지를 닫습니다. 사람 탭은 받아 쓰기(`adopt`) 전에는 닫지 않습니다(`src/main/spaces.mjs`). 처음 보는 에이전트는 `mab skill`(약 6KB) 하나만 읽으면 됩니다.
+
+고치며 배운 것 둘: 엔진은 화면 밖 요소를 누르지 않고 거절할 때가 있어 앱이 화면 안으로 굴린 뒤 한 번 다시 합니다. 엔진의 `wait --url` 은 쪽이 넘어가는 도중에 시작하면 주소가 맞아도 끝까지 기다려서, 주소 기다리기는 앱이 탭 주소를 직접 봅니다.
+
+확인: `node scripts/run-tasks.mjs --runs 3` → T1~T11 "성공 33/33". `node scripts/compare.mjs --runs 3` → 같은 과제를 mab 와 ego-lite 로 돌린 표(두 도구 스크립트는 `scripts/compare/` 에 나란히).
+
 ## 안전 약속 (시험이 지킵니다)
 
 | 약속 | 지키는 시험 |
@@ -124,10 +145,13 @@ $ mab --tab t2 get title
 | `--tab` 없는 탭 명령은 CLI·앱 둘 다 종료 코드 2 와 한 줄로 거절 | tests/need-tab.test.mjs |
 | 조종 주소(토큰)는 mab 답·오류에 나가지 않음(`get cdp-url` 거절, 답의 토큰 가림) | tests/run-guard.test.mjs |
 | 세션 이름·연결 대상·브라우저 띄우기를 바꾸는 엔진 옵션(`--session`, `--cdp`, `--profile` 등)과 명령(`connect`, `stream` 등)은 엔진에 넘기지 않음 | tests/run-guard.test.mjs |
+| 여러 동작 몰아 하기는 `mab js` 로만: 엔진 `batch`·`wait --download` 는 엔진에 넘기지 않고, `mab js` 걸음도 탭 거절·토큰 가림을 그대로 받음 | tests/v2-guard.test.mjs |
+| 대화 상자가 뜬 탭에 다른 명령은 엔진을 부르지 않고 곧바로 거절, 내려받기는 그 탭 것만 그 탭에 | tests/v2-guard.test.mjs |
+| 사람 탭은 받아 쓰기 전에는 `tab close`·`space finish` 로 닫히지 않음 | tests/space.test.mjs |
 | 엔진 데몬이 여는 토큰 없는 화면 송출 포트는 명령마다 확인해 끔(`stream disable`) | (시험 없음, 앱에서 `stream status` 로 enabled:false 확인) |
 
 **리뷰에서 배운 것**: 엔진(agent-browser)은 데몬이 뜰 때마다 화면 송출용 웹소켓을 127.0.0.1 에 토큰 없이 엽니다. 다리의 토큰 검사를 돌아가는 뒷문이라, 이 앱은 명령 뒤에 그 표지 파일이 보이면 바로 끕니다. 또 엔진의 옵션은 명령 어디에 붙어도 먹으므로, mab 가 위험한 옵션을 걸러야 합니다.
 
 ## 다음 판
 
-이 순서로 만든 것은 맥 최소판과 섞임 막기까지입니다. 다음 후보(Windows, 로그인 유지·프로필, 서명된 앱 등)는 [docs/NEXT.md](NEXT.md) 에 있습니다.
+이 순서로 만든 것은 맥 최소판, 섞임 막기, AI 가 조작하기 편한 2판까지입니다. Windows 로 옮길 때 바꿀 곳은 기획서 `docs/PLAN.md` 의 같은 이름 절에 있습니다. 다음 후보(Windows, 로그인 유지·프로필, 서명된 앱 등)는 [docs/NEXT.md](NEXT.md) 에 있습니다.
