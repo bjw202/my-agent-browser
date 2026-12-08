@@ -1,0 +1,6 @@
+{"must":[],"nice":[
+{"what":"닫힌(closed) shadow root 안의 비밀번호 칸은 칸 수에 안 잡혀 그 쪽에서 eval 이 실행되고 제목이 바뀐다(실제 앱 확인: closed_shadow 쪽 eval OK). 열린 shadow·숨은 칸·iframe 안 칸은 모두 거절됨. 감사 ② '어느 프레임에든 있는 칸'의 좁은 구멍이지만 PASSWORD_PROBE 의 기존 한계라 새 회귀는 아님"},
+{"what":"보이는 비밀번호 칸이 있는 쪽·보이는 iframe 안 칸·열린 shadow 는 실제 앱에서 secret_script 가 아니라 human_turn 으로 거절된다(사람 차례 검사가 먼저 걸림). 실행 전 거절·제목 불변은 맞음. 숨은 칸(display:none, 0×0, 숨은 iframe)만 secret_script. 새 시험은 가짜 탭이라 이 코드 차이를 못 봄"},
+{"what":"m4-4-review 잠긴 시험 변경(secret_input→secret_script, 안 바꾸는 eval 도 거절)은 더 엄해지는 방향이라 약속을 느슨하게 하지 않음. 다만 commands.mjs 의 실행 뒤 되돌림(eval 뒤 secret_input)은 이제 칸이 막 생기는 경주 상황에서만 닿는 겹침 코드"},
+{"what":"칸이 eval 직전 약 1초 안에 동적으로 생기는 경우(later 쪽, 1.2초 시점 eval 은 통과)는 칸 읽기와 실행 사이 틈이라 실행 전 거절로는 못 막음(되돌림이 겹쳐 있음)"}
+]}

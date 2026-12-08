@@ -505,3 +505,6 @@
 {"t":"2026-12-08T11:41:32.655Z","event":"hook_blocked","stage":"milestone","milestone":"M7","hook":"guard-tests","file":"tests/m4-4-review.test.mjs","tool":"Edit"}
 {"t":"2026-12-08T11:42:02.526Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-2","result":"ok","dispatch":"ctx_c02a1e321cbd","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T11:42:02.526Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-2","terminal":"structworker_9b3f36ae-de39-4cfe-b560-d41f2f480adb","dispatch":"ctx_c02a1e321cbd"}
+{"t":"2026-12-08T11:42:41.404Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-2-check","agent":"claude","role":"check","terminal":"structworker_bcbdd332-37a1-4e1d-a6c8-45fa27653e01","dispatch":"ctx_46509e8ecc6a","name":"M7-2-check 비밀번호 칸 쪽 스크립트 실행 전 거절 확인","spec":".orchestration/M7-2-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T11:46:08.925Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-2-check","result":"ok","dispatch":"ctx_46509e8ecc6a","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T11:46:08.926Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-2-check","terminal":"structworker_bcbdd332-37a1-4e1d-a6c8-45fa27653e01","dispatch":"ctx_46509e8ecc6a"}
