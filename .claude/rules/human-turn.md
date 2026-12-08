@@ -21,3 +21,4 @@ paths:
 - 창 앞으로·알림은 main 이 주입하는 함수. `MAB_QUIET=1` 또는 `MAB_TEST_MODE=1` 이면 창을 show:false 로 만들고 showInactive, 앞으로·독 튕기기·알림을 하지 않는다(주인 키보드 포커스). Electron 알림은 맥 개발판에서 실패 → 앱 기록 한 줄과 독 튕기기.
 - `wait-human`: 기본 30분, 타이머 한도(2^31-1ms) 안으로 자름. 풀리면 `{waited:true, before, now}`(before 는 튕기기 전 주소).
 - 흉내 사이트(`scripts/intranet-sim/server.mjs`): 풀림 꼴 redirect·frame·alert·same200(`--expire-mode`, 표준 입력 `expire`·`mode 꼴`), 기본 인증 `/basic/`. 긴 시험 `scripts/long-run.mjs` 셈은 순수 함수(countRun·finalLine·missingModes), alert 꼴은 대화 상자 닫은 답에서 알아채면 알아챔(docs/plan/M6.md "셈의 뜻"). 시험: tests/long-run.test.mjs
+- 넘긴(handoff) 탭(M8-8): 요소를 기다리던 동작은 기다리는 동안과 엔진 직전에 사람 차례를 다시 봐 `human_turn` 으로 멈춘다(넘긴 뒤 엔진 click 0회). 시험: tests/m8-8-handoff-wait.test.mjs, .rail/check/M8-6/handoff-wait.test.mjs
