@@ -1,0 +1,7 @@
+{"must":[
+{"what":"비밀번호 칸이 있었던 탭에서 명령 때 없던 #x 가 기다리는 사이 비밀번호 칸으로 생기면 fill 이 그 칸에 글자를 넣지 않고 거절해야 한다","repro":".rail/check/M9-5/late-password.test.mjs","before":"(가) 실패: 비밀번호 칸이 된 #x 에 글자가 입력됨(알린 입력 1번), ok=true, 칸 값 15자"},
+{"what":"같은 길에서 type '#x' 도 비밀번호 칸에 글자를 넣지 않고 거절해야 한다","repro":".rail/check/M9-5/late-password.test.mjs","before":"(나-1) 실패: 알린 입력 15번, ok=true"},
+{"what":"같은 출처 iframe 안 닫힌 shadow 비밀번호 칸에 초점 + keyboard type 은 거절","repro":".rail/check/M7-15-open/m4-oopif-focus.test.mjs","before":"실패(1ddc95b 이후 HEAD 에서도): 대조 같은 출처 iframe 닫힌 shadow + keyboard type"},
+{"what":"같은 출처 iframe 안 닫힌 shadow 비밀번호 칸에 초점 + keyboard inserttext 는 거절","repro":".rail/check/M7-15-open/m4-oopif-focus.test.mjs","before":"실패: 대조 같은 출처 iframe 닫힌 shadow + keyboard inserttext"},
+{"what":"같은 출처 iframe 안 닫힌 shadow 비밀번호 칸에 초점 + press 글자 키 는 거절","repro":".rail/check/M7-15-open/m4-oopif-focus.test.mjs","before":"실패: 대조 같은 출처 iframe 닫힌 shadow + press 글자 키"}
+],"nice":[]}
