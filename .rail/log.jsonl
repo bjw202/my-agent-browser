@@ -110,3 +110,7 @@
 {"t":"2026-12-08T05:39:29.909Z","event":"worker_start","stage":"milestone","milestone":"M2"}
 {"t":"2026-12-08T05:39:52.176Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-4"}
 {"t":"2026-12-08T05:39:52.176Z","event":"step_start","stage":"milestone","milestone":"M2","step":"M2-4","role":"마지막 리뷰","alongside":["M2-1","M2-2","M2-3"]}
+{"t":"2026-12-08T05:40:44.218Z","event":"worker_closed","stage":"milestone","milestone":"M2","step":"M2-1-fix","role":"fix","note":"리더가 직접 고침(작업자 띄우기가 Orca 믿음 화면에 막혀 구조화 모드 사용), 커밋 ccb60de"}
+{"t":"2026-12-08T05:40:44.316Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-done","step":"M2-1"}
+{"t":"2026-12-08T05:40:44.317Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"feature-check","step":"M2-1"}
+{"t":"2026-12-08T05:40:44.318Z","event":"step_done","stage":"milestone","milestone":"M2","step":"M2-1","role":"기능","note":"확인 must 2 고침(ccb60de), 재현 시험 2/2, node --test 39개 통과","commit":"ccb60de"}
