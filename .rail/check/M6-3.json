@@ -1,0 +1,7 @@
+{"must":[],"nice":[
+{"what":"wait-human 한도가 2^31ms(약 24.8일)를 넘으면 Node 타이머가 넘쳐 1ms 뒤 곧바로 wait_timeout 이 난다(`--timeout-ms 3000000000` 이 5ms 만에 '3000000초 안에 …' 거짓 문구로 끝남). 한도를 2^31-1 로 눌러 주거나 큰 값은 거절하면 좋다 (src/main/commands.mjs HumanTurns.wait, src/cli/mab.mjs sendTimeoutMs 도 같은 꼴). 재현: .rail/check/M6-3/probe.test.mjs '큰 한도'"},
+{"what":"사람 차례 탭이 둘 이상이면 띠는 지금 탭 것만 보여, 지금 탭이 아닌 쪽의 '다 했음'은 그 탭으로 먼저 옮겨 가야 누를 수 있다(탭 표지 색만 알림). 한 탭이 풀려도 다른 탭 띠로 자동으로 넘어가지 않는다"},
+{"what":"`open <주소>` 가 곧바로 로그인으로 튕겨 사람 차례가 되면 wait-human 의 before 는 명령 앞 업무 주소이고 에이전트가 가려던 주소는 아니다(예: /home 에서 open /list → before=/home). 에이전트가 자기 목표 주소를 기억해야 한다. skill 문구에 '가려던 쪽은 스스로 기억' 한 줄을 더하면 좋다"},
+{"what":"읽기 허용 목록이 좁아(console·errors·network·wait·find 읽기 거절) 사람 차례 동안 에이전트가 쓸 수 있는 읽기는 snapshot·get·is·screenshot·dialog 뿐이다. 완료 기준(머리 문단)과는 맞지만 find text 읽기는 막힌 채 human_turn 으로 거절된다"}
+],
+"checked":{"node --test":"152개 통과(직접 실행)","node checks/T-05.mjs":"종료 코드 0, 풀림 표시 8/8·오알림 0/2·닿음 10/10·남은 데몬 0","T12a":"시험 모드 앱(임시 MAB_HOME)에서 node scripts/run-tasks.mjs --only T12a 성공 1/1, 남은 데몬 0","skill":"7257바이트(8KB 이하)","앞 앱":"시험 시작 전·중·후 모두 Aside(바뀌지 않음), 앱은 MAB_TEST_MODE=1 조용함으로만 띄움","경로":"읽기 허용 목록 밖 변종(find·wait·scroll·hover·focus·cookies·storage·network·console·errors·highlight·SNAPSHOT 대문자·Click)은 모두 human_turn, get cdp-url 거절, mab js 에서 읽기 뒤 eval 은 human_turn, 두 에이전트 동시 wait-human 과 탭 닫힘은 둘 다 '닫혔습니다' 한 줄"}}

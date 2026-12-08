@@ -260,11 +260,11 @@
     "M4",
     "M5"
   ],
-  "updated": "2026-12-08T09:22:20.910Z",
+  "updated": "2026-12-08T09:25:46.949Z",
   "busy": {
-    "who": "claude:3387cc34-d7a3-4f1c-b3d9-bc7909b3fab8",
-    "at": "2026-12-08T09:22:20.907Z",
-    "cmd": "status"
+    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
+    "at": "2026-12-08T09:25:46.949Z",
+    "cmd": "worker done M6-3-check"
   },
-  "leader_session": "3387cc34-d7a3-4f1c-b3d9-bc7909b3fab8"
+  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
