@@ -4,19 +4,22 @@
       "what": "엔진 명령 `get cdp-url` 이 그대로 통과해, 토큰이 붙은 다리 주소(ws://127.0.0.1:포트/64자 토큰)가 mab 표준 출력에 찍힌다. '조종 주소는 환경 변수로만, mab 출력·로그에 남기지 않는다'는 안전 약속을 어긴다(에이전트 대화 기록·터미널 로그에 주소가 남는다). 고칠 방향: commands.mjs 의 run 에서 `get cdp-url`(그리고 주소를 돌려주는 다른 명령)을 거절하거나, 답에서 이 탭 endpoint 문자열을 가린다. 시험 하나를 더한다. 참고: 엔진이 실패할 때 data.lifecycle 안에도 주소가 들어 있지만 commands.mjs 가 실패 때 error 만 돌려주고 lifecycle 을 지워 mab 로는 나오지 않았다(가짜 주소로 직접 확인). 이 지우기가 빠지면 새는 길이 되니 같은 시험으로 묶어 지킨다.",
       "where": "src/main/commands.mjs:26-37 (run 이 req.args 를 거르지 않고 35줄에서 engine.run 으로 넘김)",
       "repro": "앱을 띄우고 `node bin/mab.mjs tab create --url https://quotes.toscrape.com/` 뒤 `node bin/mab.mjs --tab <id> get cdp-url` → {\"cdpUrl\":\"ws://127.0.0.1:49221/<64자 토큰>\"} 가 찍힌다(직접 확인).",
-      "outcome": "fixed: commands.mjs 가 get cdp-url 을 거절하고 답·오류의 토큰을 가린다(tests/run-guard.test.mjs, 앱에서 종료 코드 2 확인)"
+      "outcome": "fixed: commands.mjs 가 get cdp-url 을 거절하고 답·오류의 토큰을 가린다(tests/run-guard.test.mjs, 앱에서 종료 코드 2 확인)",
+      "fixed": "M0-4 ad8e1c1"
     },
     {
       "what": "명령 가운데에 낀 `--session <이름>` 이 엔진으로 넘어가 엔진의 세션 이름을 덮어쓴다. 그러면 `mab-` 로 시작하지 않는 이름의 데몬이 따로 뜨고, 이 데몬은 탭 닫기·앱 끄기·다음 시작 때 쓸기(sweep 은 mab- 만 본다) 어디서도 닫히지 않는다(10분 놀면 스스로 끝날 뿐). mab 는 자기 `--session` 을 맨 앞과 맨 끝에서만 읽으므로 `mab --tab t2 click x --session A --json` 처럼 뒤에 다른 옵션이 붙으면 그대로 생긴다. '탭 닫기·앱 끄기 뒤 이 앱 데몬 0' 완료 기준을 어긴다. run-tasks 의 '남은 데몬' 셈도 이름 끝이 탭 id 인 것만 세어 못 잡는다. 고칠 방향: run 인자에서 `--session`(과 `--session=`)을 거절하고, sweep·closeAll 은 이 앱 소켓 폴더의 세션을 이름과 상관없이 모두 닫는다.",
       "where": "src/cli/mab.mjs:28-46 (자기 옵션을 앞·꼬리에서만 읽음), src/main/engine.mjs:33 (인자 맨 앞 --session 뒤에 온 --session 이 이김), src/main/engine.mjs:80 (sweep 이 mab- 만)",
       "repro": "`node bin/mab.mjs --tab <id> get --session zz title` → 성공. `node bin/mab.mjs tab close <id>` 와 앱 종료(pkill -TERM) 뒤 `AGENT_BROWSER_SOCKET_DIR=/tmp/mab-ab-$(id -u) node_modules/@agent-browser/cli-darwin-arm64/bin/agent-browser session list --json` → {\"sessions\":[\"zz\"]}, ps 에 agent-browser 프로세스 1개가 남는다(직접 확인).",
-      "outcome": "fixed: run 인자의 --session·--cdp·--profile 등 엔진 옵션과 connect·stream 등 명령을 거절, sweep 이 이 앱 소켓 폴더 세션을 이름과 상관없이 닫고 앱 끌 때도 sweep(tests/run-guard.test.mjs, 앱에서 종료 코드 2·끈 뒤 데몬 0 확인)"
+      "outcome": "fixed: run 인자의 --session·--cdp·--profile 등 엔진 옵션과 connect·stream 등 명령을 거절, sweep 이 이 앱 소켓 폴더 세션을 이름과 상관없이 닫고 앱 끌 때도 sweep(tests/run-guard.test.mjs, 앱에서 종료 코드 2·끈 뒤 데몬 0 확인)",
+      "fixed": "M0-4 ad8e1c1"
     },
     {
       "what": "엔진 데몬이 탭(세션)마다 토큰 없는 '화면 송출(stream)' 웹소켓을 127.0.0.1 임의 포트에 연다(포트 번호는 /tmp/mab-ab-<uid>/<세션>.stream 파일). 토큰 없이 붙으면 그 탭의 제목·주소 목록이 오고 화면 송출이 켜진다(screencasting:true 까지 직접 확인). agent-browser 의 stream 규약에는 마우스·키 입력 넣기도 있어 조종까지 될 것으로 보인다(입력 넣기는 확인하지 않은 추정). Origin 머리가 붙은 요청은 403 이라 웹 페이지는 막히지만, 같은 맥의 다른 프로그램·다른 사용자는 포트만 훑으면 다리의 토큰 검사를 돌아서 탭을 본다. HOW-TO-BUILD 의 '같은 맥의 다른 프로그램이 탭을 조종하지 못하게 막는 문' 설명과 어긋난다. 0.43.0 실행 파일 안에는 끄는 환경 변수가 보이지 않고(AGENT_BROWSER_STREAM_PORT·QUALITY·MAX_* 만 있음) Orca 도 끄지 않는다. 고칠 방향: 끄는 설정(config 의 stream 항목 등)이 있는지 엔진 문서에서 찾아 끄고, 없으면 감수할 위험으로 기획서·HOW-TO-BUILD 안전 약속에 적고 미룬다(주인 결정).",
       "where": "src/main/engine.mjs:17-25 (engineEnv 에 stream 을 막는 값 없음), docs/HOW-TO-BUILD.md 안전 약속 표",
       "repro": "탭에 명령을 한 번 보낸 뒤 `cat /tmp/mab-ab-$(id -u)/mab-*-t*.stream` 의 포트로 `new WebSocket('ws://127.0.0.1:<포트>/')`(ws 패키지, 머리 없음) → 열리고 {\"type\":\"status\",...} 와 탭 목록, 이어서 \"screencasting\":true 가 온다(직접 확인). Origin 을 붙이면 403.",
-      "outcome": "fixed: Engine.run 이 명령 뒤 <세션>.stream 표지가 있으면 stream disable(앱에서 stream status enabled:false, 표지 0 확인, 시험 없음)"
+      "outcome": "fixed: Engine.run 이 명령 뒤 <세션>.stream 표지가 있으면 stream disable(앱에서 stream status enabled:false, 표지 0 확인, 시험 없음)",
+      "fixed": "M0-4 ad8e1c1"
     }
   ],
   "nice": [
