@@ -1,0 +1,13 @@
+{"t":"2026-12-08T01:09:28.243Z","event":"human_ask","stage":"plan","milestone":null,"q":"누가 언제 무엇을 하려고 이 브라우저를 쓰나요?","kind":"interview","n":1}
+{"t":"2026-12-08T01:09:28.290Z","event":"rail_size","stage":"plan","milestone":null,"version":"70d616d","lines":3630,"files":37,"parts":11}
+{"t":"2026-12-08T01:09:28.290Z","event":"human_answer","stage":"plan","milestone":null,"q":"누가 언제 무엇을 하려고 이 브라우저를 쓰나요?","kind":"interview","text":"(주인이 과제 지시문에 미리 정함) 내 맥에서 쓰는 작은 단독 브라우저. 에이전트(Claude Code·Codex 세션이나 Orca 봇)가 명령줄 도구로 탭을 열고 읽고 누르고 입력하고 사진을 찍는다. ego-browser 수준을 목표로 한다. 손쉽게 나만의 브라우저로 만드는 방법도 결과물이다 — 이 레포 자체가 따라 만들 수 있는 본보기여야 하고, docs/HOW-TO-BUILD.md 에 비개발자도 따라 할 순서를 남긴다.","wait_sec":0}
+{"t":"2026-12-08T01:09:28.328Z","event":"human_ask","stage":"plan","milestone":null,"q":"이번엔 어디까지, 무엇은 안 만드나요?","kind":"interview","n":2}
+{"t":"2026-12-08T01:09:28.372Z","event":"human_answer","stage":"plan","milestone":null,"q":"이번엔 어디까지, 무엇은 안 만드나요?","kind":"interview","text":"(주인이 미리 정함) 맥에서 먼저, Windows는 다음(2026-12-08 결정). 나 혼자 쓰고 배포·서명은 미룬다. 소스를 가져와도 된다(Orca MIT, agent-browser Apache-2.0). 가져온 파일은 머리에 출처 주석을 달고 THIRD_PARTY_NOTICES.md에 라이선스를 모은다. 이번 실행은 단계 0 → 최소판 → 섞임 막기까지, 4시간 상한.","wait_sec":0}
+{"t":"2026-12-08T01:09:28.408Z","event":"human_ask","stage":"plan","milestone":null,"q":"안전과 여러 에이전트가 함께 쓸 때는 어떻게 해야 하나요?","kind":"interview","n":3}
+{"t":"2026-12-08T01:09:28.444Z","event":"human_answer","stage":"plan","milestone":null,"q":"안전과 여러 에이전트가 함께 쓸 때는 어떻게 해야 하나요?","kind":"interview","text":"(주인이 미리 정함) 브라우저 조종 주소(CDP)는 토큰 붙은 로컬 주소로만, 명령 인자가 아니라 환경 변수로 넘긴다. --remote-debugging-port로 앱 전체를 여는 길은 쓰지 않는다(판정 보고 위험 2). 여러 에이전트가 섞이지 않게 단계 2를 첫 판에 포함한다.","wait_sec":0}
+{"t":"2026-12-08T01:09:28.478Z","event":"human_ask","stage":"plan","milestone":null,"q":"무엇으로 시험하나요?","kind":"interview","n":4}
+{"t":"2026-12-08T01:09:28.510Z","event":"human_answer","stage":"plan","milestone":null,"q":"무엇으로 시험하나요?","kind":"interview","text":"(주인이 미리 정함) 공개 연습 사이트(quotes.toscrape.com, books.toscrape.com, httpbin.org/forms/post 제출 안 함)에서 판정 보고의 과제 T1~T5로. 로그인·제출 없음.","wait_sec":0}
+{"t":"2026-12-08T01:12:49.663Z","event":"human_ask","stage":"plan","milestone":null,"q":"이 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve"}
+{"t":"2026-12-08T01:18:35.139Z","event":"human_answer","stage":"plan","milestone":null,"q":"이 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve","text":"(조정자가 전한 주인 답, 2026-12-08) 기획서(docs/PLAN.md) 그대로 진행한다.","wait_sec":345}
+{"t":"2026-12-08T01:23:29.492Z","event":"gate_passed","stage":"plan","milestone":null,"target":"decide","via":"advance"}
+{"t":"2026-12-08T01:23:29.492Z","event":"stage_advance","stage":"decide","milestone":"M0","from":"plan","to":"decide"}

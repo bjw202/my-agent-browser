@@ -1,0 +1,22 @@
+{
+  "project": "timingila",
+  "stage": "decide",
+  "milestone": "M0",
+  "step": null,
+  "waiting_for": "none",
+  "human_ask": null,
+  "interview": {
+    "asked": 4
+  },
+  "gates": {
+    "scene_checked": {},
+    "rehearsed": {}
+  },
+  "closed": [],
+  "updated": "2026-12-08T01:23:29.492Z",
+  "busy": {
+    "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
+    "at": "2026-12-08T01:23:12.524Z",
+    "cmd": "status"
+  }
+}
