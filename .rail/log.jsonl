@@ -730,3 +730,7 @@
 {"t":"2026-12-08T19:25:37.966Z","event":"step_done","stage":"milestone","milestone":"M8","step":"M8-2","role":"기능","note":"확인 must 0·nice 6. 리더: node --test 399 통과, 재현 120 통과. 작업자 앱 확인: 이동 중 click --timeout 1000 1048ms·get title 5054ms navigating, 끝난 뒤 성공 17ms, T-06·T19s 3/3, 앞 앱 Orca 그대로","commit":"39f0d09"}
 {"t":"2026-12-08T19:26:11.437Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-3"}
 {"t":"2026-12-08T19:26:11.438Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-3","role":"기능"}
+{"t":"2026-12-08T19:26:49.982Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-3","agent":"claude","role":"feature","terminal":"structworker_97bb4e51-4758-4ada-82ea-088d1322a7ec","dispatch":"ctx_55ab9dfd1d7e","name":"M8-3 조용하면 일찍 끊기 (G16, 장면 S10)","spec":".orchestration/M8-3-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T19:41:02.217Z","event":"hook_blocked","stage":"milestone","milestone":"M8","hook":"guard-tests","file":"tests/m8-3-quiet.test.mjs","tool":"Bash"}
+{"t":"2026-12-08T19:47:12.756Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-3","result":"ok","dispatch":"ctx_55ab9dfd1d7e","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T19:47:12.756Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-3","terminal":"structworker_97bb4e51-4758-4ada-82ea-088d1322a7ec","dispatch":"ctx_55ab9dfd1d7e"}
