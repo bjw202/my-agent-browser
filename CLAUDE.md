@@ -22,6 +22,7 @@
 - 약속: 탭 닫기·앱 끄기 뒤 이 앱 데몬 0 (tests/stray-daemon.test.mjs, tests/tasks-leak.test.mjs)
 - 약속: 엔진의 토큰 없는 화면 송출은 끈다 (시험 없음)
 - 약속: 엔진 batch 막음, 대화 상자 뜬 탭은 곧바로 거절, mab js 걸음도 같은 검사 (tests/v2-guard.test.mjs)
+- 약속: 대화 상자 풀기는 앱이 탭 디버거로(엔진 아님), text= 는 앱이 find text 로 바꾼 뒤 검사 (tests/m2-4-dialog-review.test.mjs, tests/m2-text-selector.test.mjs)
 - 약속: 사람 탭은 adopt 전에는 닫지 않음 (tests/space.test.mjs) · mab skill 8KB 이하 (tests/skill.test.mjs)
 - 새 층(mab js·영수증·작업 공간·skill)은 운영체제를 모르게 둔다. 맥 가정은 paths.mjs 와 engine.mjs 엔진 패키지 이름에만(기획서 "Windows로 옮길 때 바꿀 곳")
 - 결정: D-01 엔진, D-02 다리, D-03 섞임 막기, D-04 잘라 오기, D-05~D-09 2판(docs/PLAN.md)

@@ -16,5 +16,6 @@ paths:
 - 데몬 정리: 탭 닫기 때 close, 앱 시작·끝 때 소켓 폴더 세션을 이름과 상관없이 sweep.
 - mab 종료 코드: 0 성공, 1 실패, 2 쓰는 법(거절 포함), 3 앱 꺼짐. mab 자기 옵션(`--tab`, `--session`)은 명령 앞과 맨 끝 꼬리에서만 읽는다. 시험: tests/cli-args.test.mjs
 - 2판: 엔진 `batch`·`wait --download` 거절(몰아 하기는 `mab js`). `download <누를 곳> <경로>` 는 앱이 받는다(엔진은 다리 연결에서 거절). `wait --url` 은 앱이 탭 주소를 직접 본다(엔진 것은 이동 중 시작하면 안 끝남). 화면 밖 요소라 거절되면 scrollintoview 뒤 한 번 다시. 시험: tests/v2-guard.test.mjs
-- 대화 상자: tabs 가 디버거 신호로 상태를 들고, commands 가 `dialog` 말고는 `dialog_open` 으로 곧바로 거절. Electron 에는 prompt() 가 없다.
+- 대화 상자: tabs 가 디버거 신호로 상태를 들고, commands 가 `dialog` 말고는 `dialog_open` 으로 곧바로 거절. `dialog accept|dismiss|status` 는 엔진을 부르지 않고 tabs.handleDialog(Page.handleJavaScriptDialog)로 — 엔진은 대화 상자가 뜬 쪽에 새로 붙지 못한다. 디버거로 풀면 Electron 이 그린 상자가 남으므로 `-cancel-dialogs` 를 보낸다. 엔진 명령 도중 뜨면 기다리지 않고 돌아온다. 탭은 빈 쪽을 열고 다리를 붙인 뒤 진짜 주소로 간다(아무것도 안 연 탭에는 디버거가 곧 떨어짐). Electron 에는 prompt() 가 없다. 시험: tests/m2-4-dialog-review.test.mjs
+- `text=글` 선택자는 commands 의 textSelector 가 동작 명령(click·fill …)만 `find text <글> <동작>` 으로 바꾸고, 막기 검사는 바꾼 뒤 인자로 한다. 시험: tests/m2-text-selector.test.mjs
 - 영수증은 ACTIONS 명령에만, 일이 있을 때만 붙인다(읽은 바이트가 성공 기준이라 기본으로 쪽 모양을 붙이지 않는다).

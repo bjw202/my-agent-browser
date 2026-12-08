@@ -1,7 +1,7 @@
 {
   "project": "timingila",
-  "stage": "check",
-  "milestone": "M2",
+  "stage": "decide",
+  "milestone": "M3",
   "step": null,
   "waiting_for": "none",
   "human_ask": null,
@@ -25,6 +25,15 @@
         "at": "2026-12-08T03:40:51.536Z",
         "rehearsal": {
           "pass": 8,
+          "total": 8
+        }
+      },
+      "M2": {
+        "result": "pass",
+        "note": "과제 33/33 성공, 남은 데몬 0, 7-after-fix.png 에 경고창 상자 없음(7.png 에는 남음). (조정자 codercoder 가 전함, 2026-12-08)",
+        "at": "2026-12-08T06:24:04.919Z",
+        "rehearsal": {
+          "pass": 5,
           "total": 8
         }
       }
@@ -99,18 +108,20 @@
     },
     "unplanned": {
       "M0": 0,
-      "M1": 0
+      "M1": 0,
+      "M2": 0
     }
   },
   "closed": [
     "M0",
-    "M1"
+    "M1",
+    "M2"
   ],
-  "updated": "2026-12-08T06:13:27.115Z",
+  "updated": "2026-12-08T06:24:46.485Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T06:13:20.081Z",
-    "cmd": "status"
+    "at": "2026-12-08T06:24:04.914Z",
+    "cmd": "answer 됨. 본 것: 과제 33/33 성공, 남은 데몬 0, 7-after-fix.png 에 경고창 상자 없음(7.png 에는 남음). (조정자 codercoder 가 전함, 2026-12-08)"
   },
-  "leader_session": "77b9964f-3813-4056-8c28-9dfab804f00e"
+  "leader_session": "903722d5-6c14-4fef-85c4-438287798294"
 }
