@@ -12,6 +12,10 @@ export class MabError extends Error {
     this.code = res.code ?? null
     this.tab = res.tab ?? null
     if (res.receipt) this.receipt = res.receipt
+    // 멈춘 이동 답(nav_timeout)의 꼬리표: 앱 응답 관문을 이미 지난 값만 싣는다(주소의 표 값은 가려진 채, 새 출구를 만들지 않는다)
+    if (typeof res.committed === 'boolean') this.committed = res.committed
+    if (typeof res.stopped === 'boolean') this.stopped = res.stopped
+    if (typeof res.url === 'string') this.url = res.url
   }
 }
 

@@ -57,7 +57,16 @@ const elementProbeCode = (selector) => `((sel) => {
     n = count(document)
   } catch { n = null }
   const el = document.documentElement
-  return { n, sig: el ? document.getElementsByTagName('*').length * 1000003 + (el.textContent || '').length : -1 }
+  // 화면 모양 숫자 하나: 글자 전체의 해시와 요소 수·class·style 의 해시(같은 길이로 바뀌는 쪽도 잡는다, M8-8 must 4). 글자·값은 내보내지 않는다.
+  const fnv = (str, h) => { for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) } return h >>> 0 }
+  if (!el) return { n, sig: -1 }
+  const all = document.getElementsByTagName('*')
+  let ha = 2166136261
+  const lim = Math.min(all.length, 20000)
+  for (let i = 0; i < lim; i++) { const e = all[i]; ha = fnv((e.getAttribute('class') || '') + '|' + (e.getAttribute('style') || ''), ha) }
+  ha = (ha ^ all.length) >>> 0
+  const ht = fnv(el.textContent || '', 2166136261)
+  return { n, sig: ht + 4294967296 * (ha & 0xfffff) }
 })(${JSON.stringify(String(selector))})`
 const CHECK_MS = 500
 const POLL_MS = 50
@@ -1098,6 +1107,16 @@ export class TabManager extends EventEmitter {
     } catch {
       return false
     }
+  }
+
+  // 쪽 코드가 지금 돌고 있나(M8-8 must 6): 디버거로 쉬운 식을 보내 짧은 시간 안에 답이 없으면 돌고 있다(true). 답이 오면 false. 못 보면 null(부르는 쪽이 돌고 있다고 본다).
+  async scriptRunningOf(id, timeoutMs = 400) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) return null
+    let timer
+    const busy = new Promise((r) => (timer = setTimeout(() => r(true), timeoutMs)))
+    const probe = wc.debugger.sendCommand('Runtime.evaluate', { expression: '1' }).then(() => false, () => null)
+    return Promise.race([probe, busy]).finally(() => clearTimeout(timer))
   }
 
   // 멈춘 이동 끊기: 적재 중이면 멈춘다.

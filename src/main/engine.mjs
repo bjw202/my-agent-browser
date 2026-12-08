@@ -52,7 +52,7 @@ function exec(file, args, opts) {
 // 명령 하나의 시간 상한: 기본 30초, 명령에 --timeout <ms> 가 있으면 그보다 5초 길게(최대 5분).
 export function commandTimeout(args) {
   const i = args.indexOf('--timeout')
-  const asked = i >= 0 ? Number(args[i + 1]) : NaN
+  const asked = i >= 0 ? Math.ceil(Number(args[i + 1])) : NaN
   return Number.isFinite(asked) && asked > 0 ? Math.min(asked + 5_000, 300_000) : 30_000
 }
 
