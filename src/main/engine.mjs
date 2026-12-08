@@ -56,6 +56,7 @@ export function commandTimeout(args) {
   return Number.isFinite(asked) && asked > 0 ? Math.min(asked + 5_000, 300_000) : 30_000
 }
 
+export const STREAM_OPEN_ERROR = '화면 송출을 끄지 못했고 엔진도 닫지 못했습니다. 명령 결과를 믿을 수 없어 돌려주지 않습니다. 잠시 뒤 다시 하세요'
 export const STREAM_NOTE = '화면 송출을 끄지 못해 엔진을 닫았습니다(다음 명령에서 엔진이 다시 뜹니다)'
 // 원래 명령의 성공·실패는 그대로 두고 한 줄만 붙인다: 성공이면 data.streamNote(객체가 아니면 건드리지 않음), 실패면 error 끝줄.
 export function attachNote(r, note) {
@@ -89,7 +90,9 @@ export class Engine {
     const off = await this.closeStream(session, endpoint)
     if (off === false) {
       // 송출을 끄지 못했으면 열린 채 두지 않는다: 그 데몬을 닫고, 원래 명령 결과는 그대로 두되 답에 한 줄을 붙인다(M7-11)
-      await this.close(tabId, endpoint).catch(() => {})
+      const closed = await this.close(tabId, endpoint).catch(() => null)
+      // 닫기도 실패·시간 초과면 송출이 열린 채일 수 있다: 원래 명령을 성공으로 넘기지 않고 "닫았음" 안내도 내지 않는다(M7-13 must 9)
+      if (!closed?.success) return { success: false, data: null, error: STREAM_OPEN_ERROR }
       attachNote(r, STREAM_NOTE)
     }
     return r

@@ -194,7 +194,7 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
       removeFile()
       sweepTmp()
       lastSaved = null
-      sites?.clear() // D-18: 로그인 사이트 목록(호스트 이름)도 함께 지운다
+      sites?.clear() // D-18: 로그인 사이트 목록 파일도 함께 지운다(이번 실행의 보호 목록은 둔다)
       if (fs.existsSync(file)) throw new Error('남긴 로그인 파일을 지우지 못함')
       return had
     },
@@ -204,10 +204,11 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
 // 로그인 사이트 목록(D-18 정의 3): 사람이 로그인을 마친 사이트와 비밀번호 칸이 보인 사이트의 호스트 이름만 앱 자리 파일에 남긴다(0600, 폴더 0700).
 // 쿠키·표·주소·값은 넣지 않는다. 껐다 켜도 이어지고 `mab login forget` 이 함께 지운다. 운영체제와 Electron 을 모른다.
 export function createLoginSites({ file, log = () => {} }) {
-  const hosts = new Set()
+  const hosts = new Set() // 이번 실행의 보호 목록(분류에 쓴다): forget 뒤에도 앱이 꺼질 때까지 유지(M7-13 must 7)
+  const disk = new Set() // 디스크에 남기는 목록: forget 이 비우고, 그 뒤 새로 알게 된 호스트만 다시 담긴다
   try {
     const list = JSON.parse(fs.readFileSync(file, 'utf8'))
-    if (Array.isArray(list)) for (const h of list) if (typeof h === 'string' && h && h.length < 256) hosts.add(h.toLowerCase())
+    if (Array.isArray(list)) for (const h of list) if (typeof h === 'string' && h && h.length < 256) (hosts.add(h.toLowerCase()), disk.add(h.toLowerCase()))
   } catch {
     // 파일이 없거나 깨졌으면 빈 목록
   }
@@ -216,7 +217,7 @@ export function createLoginSites({ file, log = () => {} }) {
       const dir = path.dirname(file)
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
       const tmp = `${file}.${process.pid}.tmp`
-      fs.writeFileSync(tmp, JSON.stringify([...hosts].sort()), { mode: 0o600 })
+      fs.writeFileSync(tmp, JSON.stringify([...disk].sort()), { mode: 0o600 })
       fs.chmodSync(tmp, 0o600)
       fs.renameSync(tmp, file)
     } catch {
@@ -230,12 +231,14 @@ export function createLoginSites({ file, log = () => {} }) {
       const h = host.toLowerCase()
       if (hosts.has(h)) return false
       hosts.add(h)
+      disk.add(h)
       save()
       return true
     },
     size: () => hosts.size,
+    // 디스크 목록만 지운다. 이번 실행의 보호 목록(hosts)은 같은 인증 세션이 살아 있으므로 앱이 꺼질 때까지 둔다.
     clear() {
-      hosts.clear()
+      disk.clear()
       try {
         fs.rmSync(file, { force: true })
       } catch {

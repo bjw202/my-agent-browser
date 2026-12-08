@@ -136,7 +136,7 @@ if (process.env.MAB_NO_AUTOSTART !== '1') {
         console.log(`[mab] 준비됨. 소켓: ${socketPath()}`)
       })
       .catch((e) => {
-        console.error('[mab] 시작 실패:', e)
+        console.error('[mab] 시작 실패:', e instanceof Error ? e.name : typeof e) // 예외 원문은 값·주소가 섞일 수 있어 내지 않는다(M7-13 must 8)
         app.quit()
       })
     // 끝날 때 이 앱이 띄운 데몬을 모두 닫는다.

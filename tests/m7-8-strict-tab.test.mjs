@@ -170,7 +170,7 @@ test('로그인 사이트 목록: 호스트 이름만 0600 파일에, 껐다 켜
     assert.equal(createLoginSites({ file }).has('intranet.example'), true, '다시 켜도 이어짐')
     const keep = createLoginKeep({ cookies: { get: async () => [], set: async () => {}, on() {} }, crypto: { available: () => false, encrypt() {}, decrypt() {} }, file: path.join(dir, 'login', 'session-cookies.bin'), sites })
     await keep.forget() // 쿠키 파일은 없다
-    assert.equal(sites.has('intranet.example'), false)
+    assert.equal(sites.has('intranet.example'), true) // M7-13 must 7: 이번 실행의 보호 목록은 forget 뒤에도 앱이 꺼질 때까지 유지(디스크 파일만 지운다)
     assert.equal(fs.existsSync(file), false, 'forget 이 목록 파일도 지움')
     assert.equal(createLoginSites({ file }).size(), 0)
     // 핸들러의 login-forget 요청도 같은 길
@@ -179,7 +179,8 @@ test('로그인 사이트 목록: 호스트 이름만 0600 파일에, 껐다 켜
     const keep2 = createLoginKeep({ cookies: { get: async () => [], set: async () => {}, on() {} }, crypto: { available: () => false, encrypt() {}, decrypt() {} }, file: path.join(dir, 'login', 'x.bin'), sites: s2 })
     const h = createHandler({ tabs: fake().tabs, engine: {}, loginKeep: keep2, settleMs: 0 })
     assert.equal((await h({ op: 'login-forget' })).ok, true)
-    assert.equal(s2.size(), 0)
+    assert.equal(fs.existsSync(file), false) // M7-13 must 7: 디스크 파일은 지워지고, 이번 실행의 메모리 목록(size)은 그대로다
+    assert.equal(createLoginSites({ file }).size(), 0)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
@@ -207,7 +208,7 @@ for (const args of OUTSIDE) {
   })
 }
 const INSIDE = [
-  ['snapshot', '-i', '-c'], ['snapshot', '-s', '#a', '-d', '3'], ['get', 'text', 'body'], ['get', 'title'], ['get', 'url'], ['get', 'count', 'a'], ['get', 'box', 'a'], ['get', 'value', '#u'],
+  ['snapshot', '-i', '-c'], ['snapshot', '-s', '#a', '-d', '3'], ['get', 'text', 'body'], ['get', 'title'], ['get', 'url'], ['get', 'count', 'a'], ['get', 'box', 'a'],
   ['screenshot', '/tmp/m78.png'], ['screenshot', '--full', '/tmp/m78.png'], ['open', 'http://127.0.0.1:9/y'], ['navigate', 'http://127.0.0.1:9/y'], ['goto', 'http://127.0.0.1:9/y'], ['back'], ['forward'], ['reload'],
   ['click', '#a'], ['click', '@e3'], ['dblclick', '#a'], ['hover', '#a'], ['focus', '#a'], ['scroll', 'down', '100'], ['scrollintoview', '#a'], ['fill', '#u', 'x'], ['type', '#u', 'x'], ['press', 'Enter'],
   ['select', '#s', 'v'], ['check', '#c'], ['uncheck', '#c'], ['find', 'text', 'Go', 'click'], ['find', 'role', 'button', 'click', '--name', 'OK'], ['find', 'label', 'L', 'fill', 'x'], ['find', 'nth', '2', 'li', 'click'],
@@ -223,6 +224,7 @@ for (const args of INSIDE) {
   })
 }
 
+// M7-13 must 2: get value 는 가시성·타입 답이 있어야 통과하므로(확인 못 하면 거절) 허용 목록 일괄 시험에서 빼고, 보이는 칸 통과는 아래 시험이 본다
 test('strict 탭에서 get value: 숨은 칸(type=hidden·보이지 않음)은 거절, 보이는 칸은 통과', async () => {
   const mk = (type, visible) =>
     fake({ tabs: strictTab(), answer: (a) => (a[0] === 'get' && a[1] === 'attr' ? { success: true, data: { value: type } } : a[0] === 'is' ? { success: true, data: { visible } } : { success: true, data: { value: 'v' } }) })

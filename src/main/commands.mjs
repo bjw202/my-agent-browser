@@ -296,6 +296,8 @@ const LOGIN_WATCH = ACTIONS
 export const pickReason = (reasons) => ['basicAuth', '401', 'newPasswordField'].find((r) => reasons.includes(r)) ?? null
 // 앞 셈과 뒤 셈 견주기: 늘 때만 풀림(앞 셈 0 → 1 이상 포함). 못 읽은 쪽(null)은 판정하지 않는다.
 export const countGrew = (before, after) => typeof before === 'number' && typeof after === 'number' && after > before
+// value 속성으로 칸을 고르는 선택자: [value], [value=…], [value^=…] 꼴(M7-13 must 2)
+const VALUE_ATTR_SELECTOR = /\[\s*value\s*(?:[~|^$*]?=|\])/i
 const SCROLL_RETRY = new Set(['click', 'dblclick', 'hover', 'check', 'uncheck', 'fill', 'type', 'focus', 'select'])
 const NAVIGATIONS = new Set(['open', 'back', 'forward', 'reload', 'pushstate'])
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -566,11 +568,12 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
   // 진짜 탭 관리자는 strictOf 로 직접 알려 준다(비밀번호 칸·사람 차례·로그인 사이트·탐침 실패를 탭 안에서 세고 표시). 가짜 탭(잠긴 시험)은 이 핸들러가 같은 정의로 센다.
   const localStrict = new Set()
   const noteStrict = (id, why) => {
+    localStrict.add(id)
     if (typeof tabs.markStrict === 'function') tabs.markStrict(id, why)
-    else localStrict.add(id)
   }
   const isStrict = (id, info, unreadable) => {
-    if (typeof tabs.strictOf === 'function') return !!tabs.strictOf(id)
+    // strictOf 가 있어도 아래 대체 판정을 건너뛰지 않는다: 진짜 앱에서 탐침이 없거나 못 읽은 탭도 영구 엄격(M7-13 must 6)
+    if (typeof tabs.strictOf === 'function' && tabs.strictOf(id)) return true
     if (localStrict.has(id)) return true
     let why = null
     if (typeof tabs.passwordInfo !== 'function') {
@@ -578,7 +581,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     } else if (unreadable && !tabs.dialogOf?.(id)) why = 'probe' // 정의 4: 탐침 함수가 있는데 못 읽음(대화 상자 때문은 아님)
     else if (info?.count > 0) why = 'password' // 정의 1
     else if (tabs.humanTurnOf?.(id) && tabs.humanTurnOf(id).reason !== 'handoff') why = 'human' // 정의 2
-    if (why) localStrict.add(id)
+    if (why) noteStrict(id, why)
     return !!why
   }
   // 탭을 막 만든 뒤: 앞 셈 0 으로 보고, 풀림이면 답에 receipt.loggedOut (처음 연 쪽이 곧바로 로그인 쪽이어도 같다)
@@ -736,6 +739,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         const missing = view.slice(2).filter((f) => !f.startsWith('-')).find((f) => !fs.existsSync(path.resolve(req.cwd ?? '/', f)))
         if (missing) return { ok: false, code: 'usage', error: `올릴 파일이 없습니다: ${path.resolve(req.cwd ?? '/', missing)}`, tab: id }
       }
+      const gen0 = tabs.docGenOf?.(id) // 문서 세대(M7-13 must 5): 이 판정과 엔진 실행이 같은 문서인지 실행 직전에 견준다
+      const human0 = !!tabs.humanTurnOf?.(id) && tabs.humanTurnOf(id).reason !== 'handoff'
       const info = typeof tabs.passwordInfo === 'function' ? await tabs.passwordInfo(id) : null
       const unreadable = typeof tabs.passwordInfo === 'function' && !info
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
@@ -797,13 +802,48 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (strict) {
         const cls = classify(args, view)
         if (cls.tier !== 'allow') return { ok: false, code: 'strict_tab', error: strictMessage(cls.why), tab: id }
-        // get value 는 "비밀번호 칸이 아닌 보이는 칸"만: 숨은 칸(CSRF·세션 토큰이 흔한 곳)의 값은 읽지 않는다
+        // value 속성에 기댄 읽기 선택자(성공·실패·개수가 숨은 칸의 값을 알려 준다)는 엔진에 닿기 전에 거절(M7-13 must 2)
+        if (view[0] === 'get' && ['count', 'text', 'box', 'value'].includes(view[1]) && VALUE_ATTR_SELECTOR.test(String(view[2] ?? '')))
+          return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 value 속성으로 칸을 고르는 읽기를 하지 않습니다. 보이는 칸은 snapshot 으로 읽으세요', tab: id }
+        // get value 는 "비밀번호 칸이 아닌 보이는 칸"만: 숨은 칸(CSRF·세션 토큰이 흔한 곳)의 값은 읽지 않는다. 확인하지 못하면(실패·빈 답·이상한 답) 거절한다.
         if (view[0] === 'get' && view[1] === 'value' && view[2]) {
-          const vis = await engine.run(id, endpoint, ['is', 'visible', view[2]])
-          const ty = await engine.run(id, endpoint, ['get', 'attr', view[2], 'type'])
+          const no = { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 보이는 일반 칸인지 확인되지 않은 칸의 값을 읽지 않습니다. 화면에 보이는 칸은 snapshot 으로 읽으세요', tab: id }
+          let vis, ty
+          try {
+            vis = await engine.run(id, endpoint, ['is', 'visible', view[2]])
+            ty = await engine.run(id, endpoint, ['get', 'attr', view[2], 'type'])
+          } catch {
+            return no
+          }
           const hiddenBox = !!vis?.success && (vis.data?.visible === false || vis.data?.visible === 'false')
           const hiddenType = !!ty?.success && /^hidden$/i.test(String(ty.data?.value ?? ty.data?.result ?? '').trim())
-          if (hiddenBox || hiddenType) return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 보이지 않는 칸의 값을 읽지 않습니다. 화면에 보이는 칸은 snapshot 으로 읽으세요', tab: id }
+          if (hiddenBox || hiddenType) return no
+          // 진짜 앱(createAppHandler 의 realTabs 표지, 또는 탭 관리가 strictOf 를 줌)에서는 확인하지 못하면 거절한다: 조회 실패·빈 답·이상한 답. 앱 없는 옛 가짜 탭(잠긴 시험)은 위 숨음 판정만 본다.
+          if (realTabs || typeof tabs.strictOf === 'function') {
+            const visible = !!vis?.success && (vis.data?.visible === true || vis.data?.visible === 'true')
+            const typed = !!ty?.success && !!ty.data && typeof ty.data === 'object' && ('value' in ty.data || 'result' in ty.data) // type 속성이 없는 칸은 값이 null 로 온다
+            if (!visible || !typed || /^password$/i.test(String(ty.data.value ?? ty.data.result ?? '').trim())) return no
+          }
+        }
+      }
+      // 판정과 실행을 같은 문서 세대에 묶는다(M7-13 must 5): 저장소 조회·별도 엔진 실행(위)을 마친 지금, 문서가 바뀌었거나 보호 상태가 올랐으면 엔진에 보내지 않는다.
+      // 로그인 안 한 탭에서만 되는 명령과 get value 만 본다(나머지는 로그인한 탭과 다르게 다뤄지지 않는다).
+      if (classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value')) {
+        const changed = { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
+        if (tabs.docGenOf && tabs.docGenOf(id) !== gen0) return changed
+        if (!strict) {
+          if (tabs.strictOf?.(id) || localStrict.has(id)) return changed
+          const h = tabs.humanTurnOf?.(id)
+          if (h && h.reason !== 'handoff' && !human0) return changed
+          if (typeof tabs.passwordInfo === 'function') {
+            const again = await tabs.passwordInfo(id)
+            if (!again) return changed
+            if (again.count > 0) {
+              noteStrict(id, 'password')
+              return changed
+            }
+          }
+          if (tabs.docGenOf && tabs.docGenOf(id) !== gen0) return changed
         }
       }
       let r
