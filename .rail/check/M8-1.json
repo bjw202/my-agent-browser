@@ -1,11 +1,34 @@
-{"must":[
-{"what":"click 등 동작에 --timeout 1000 을 줘 늦은 쪽(머리 8초 늦음) 링크를 눌러도 1.5초 안에 이동이 멈추지 않는다: 4.9초 뒤 성공 답(clicked)이 오고 stopped 도 없다(클릭 직후 탭이 적재 중으로 잡히지 않아 한도 검사가 break). 이어 오는 get title 도 3초 넘게 줄을 선다. 완료 기준 '이동을 일으키는 동작이 한도를 넘기면 멈춘다' 를 어김","repro":".rail/check/M8-1/nav-limit-gaps.test.mjs 첫 시험(앱을 띄움)"},
-{"what":"--timeout 없는 기본 open 에서 본문이 늦은 쪽은 엔진이 25초에 영어 오류('Timed out after 25000ms waiting for load state load')로 먼저 끝내 nav_timeout·committed·stopped·지금 주소가 없고 이동도 멈추지 않는다(앱의 기본 한도 30초가 엔진 기본 25초보다 길어 한 번도 안 걸림). 마일스톤 목표 '답만 보고 다음 수를 안다' 를 기본 값에서 어김","repro":".rail/check/M8-1/nav-limit-gaps.test.mjs 둘째 시험"}
-],
-"nice":[
-{"what":"Engine.killDaemon 은 pid 파일의 프로세스 명령줄이 /agent-browser/ 를 담기만 하면 SIGKILL 한다. pid 파일이 낡아 번호가 재사용되면(예: 경로에 my-agent-browser 가 든 앱·셸·시험 프로세스) 엔진 데몬이 아닌 프로세스를 죽일 수 있다. 엔진 바이너리 경로·--session 이름까지 맞추면 좋다"},
-{"what":"--timeout 에 소수(0.5)를 주면 commandTimeout 의 asked+5000 이 정수가 아니어 execFile 이 던져 '앱 안에서 예상 밖 오류' 가 난다(이 커밋 전부터 있던 것, navLimitMs 는 0.5ms 한도를 그대로 받음). 정수로 올림 필요"},
-{"what":"--timeout 1 처럼 아주 작은 한도는 한도 시각에 탭이 아직 적재 전이라 끊지 못하고 3초를 다 기다린다(한도 시각 뒤 다시 보지 않음). 300ms 는 정상"},
-{"what":"click 등이 --timeout 한도를 넘길 때 isLoading 은 부속 자원(이미지) 적재도 포함해, 이동이 아닌 쪽 적재를 stop() 으로 끊을 수 있다"},
-{"what":"링크를 누른 뒤 탭이 이동 중일 때 다음 명령이 30초 줄 서다 영어/옛 오류로 끝남(G21, M8-2 몫으로 보임). navStarts 맵은 탭을 닫아도 비워지지 않음"}
-]}
+{
+  "must": [
+    {
+      "what": "click 등 동작에 --timeout 1000 을 줘 늦은 쪽(머리 8초 늦음) 링크를 눌러도 1.5초 안에 이동이 멈추지 않는다: 4.9초 뒤 성공 답(clicked)이 오고 stopped 도 없다(클릭 직후 탭이 적재 중으로 잡히지 않아 한도 검사가 break). 이어 오는 get title 도 3초 넘게 줄을 선다. 완료 기준 '이동을 일으키는 동작이 한도를 넘기면 멈춘다' 를 어김",
+      "repro": ".rail/check/M8-1/nav-limit-gaps.test.mjs 첫 시험(앱을 띄움)",
+      "fixed": "M8-1-fix 3a1a7dc"
+    },
+    {
+      "what": "--timeout 없는 기본 open 에서 본문이 늦은 쪽은 엔진이 25초에 영어 오류('Timed out after 25000ms waiting for load state load')로 먼저 끝내 nav_timeout·committed·stopped·지금 주소가 없고 이동도 멈추지 않는다(앱의 기본 한도 30초가 엔진 기본 25초보다 길어 한 번도 안 걸림). 마일스톤 목표 '답만 보고 다음 수를 안다' 를 기본 값에서 어김",
+      "repro": ".rail/check/M8-1/nav-limit-gaps.test.mjs 둘째 시험",
+      "fixed": "M8-1-fix 3a1a7dc"
+    }
+  ],
+  "nice": [
+    {
+      "what": "Engine.killDaemon 은 pid 파일의 프로세스 명령줄이 /agent-browser/ 를 담기만 하면 SIGKILL 한다. pid 파일이 낡아 번호가 재사용되면(예: 경로에 my-agent-browser 가 든 앱·셸·시험 프로세스) 엔진 데몬이 아닌 프로세스를 죽일 수 있다. 엔진 바이너리 경로·--session 이름까지 맞추면 좋다",
+      "fixed": "M8-1-fix 3a1a7dc"
+    },
+    {
+      "what": "--timeout 에 소수(0.5)를 주면 commandTimeout 의 asked+5000 이 정수가 아니어 execFile 이 던져 '앱 안에서 예상 밖 오류' 가 난다(이 커밋 전부터 있던 것, navLimitMs 는 0.5ms 한도를 그대로 받음). 정수로 올림 필요",
+      "fixed": "M8-1-fix 3a1a7dc"
+    },
+    {
+      "what": "--timeout 1 처럼 아주 작은 한도는 한도 시각에 탭이 아직 적재 전이라 끊지 못하고 3초를 다 기다린다(한도 시각 뒤 다시 보지 않음). 300ms 는 정상"
+    },
+    {
+      "what": "click 등이 --timeout 한도를 넘길 때 isLoading 은 부속 자원(이미지) 적재도 포함해, 이동이 아닌 쪽 적재를 stop() 으로 끊을 수 있다"
+    },
+    {
+      "what": "링크를 누른 뒤 탭이 이동 중일 때 다음 명령이 30초 줄 서다 영어/옛 오류로 끝남(G21, M8-2 몫으로 보임). navStarts 맵은 탭을 닫아도 비워지지 않음",
+      "later": "M8-2"
+    }
+  ]
+}
