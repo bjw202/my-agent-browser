@@ -1,11 +1,46 @@
 // 앱과 mab 가 함께 쓰는 자리. 맥 기본은 ~/Library/Application Support/my-agent-browser, 시험에서는 MAB_HOME 으로 바꾼다.
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
 export const APP_NAME = 'my-agent-browser'
 
+export const defaultMabHome = () => path.join(os.homedir(), 'Library', 'Application Support', APP_NAME)
 export function mabHome(env = process.env) {
-  return env.MAB_HOME?.trim() || path.join(os.homedir(), 'Library', 'Application Support', APP_NAME)
+  return env.MAB_HOME?.trim() || defaultMabHome()
+}
+// 경로 견주기용: 절대 경로로 풀고(.. 정리, 끝 빗금 없앰), 없는 뒷부분은 두고 있는 앞부분만 심볼릭 링크를 푼다. 맥은 대소문자를 가리지 않는다.
+export function canonPath(p) {
+  let cur = path.resolve(p)
+  const rest = []
+  for (;;) {
+    try {
+      cur = fs.realpathSync(cur)
+      break
+    } catch {
+      const up = path.dirname(cur)
+      if (up === cur) break
+      rest.unshift(path.basename(cur))
+      cur = up
+    }
+  }
+  const full = path.join(cur, ...rest)
+  return process.platform === 'darwin' ? full.toLowerCase() : full
+}
+// 시험 모드(도우미 입력·사람 차례 통과가 열리는 모드) = MAB_TEST_MODE=1 이고 앱 자리가 기본 자리와 다를 때만(M7-3).
+// 주인이 쓰는 앱이 환경 변수를 물려받아도 기본 자리면 시험 모드가 아니다. home 은 기본 자리 계산에 쓸 홈 폴더(함수 시험용).
+// MAB_TEST_AS_OWNER_HOME=1 은 시험 모드를 "끄기만" 하는 변수다: "기본 앱 자리로 뜬 앱"을 임시 자리에서 흉내 내는 시험이 쓴다.
+// 기본 자리 경로를 바꾸는 변수는 일부러 없다 — 그런 변수는 주인 앱을 시험 모드로 만들 수 있어 판정이 느슨해진다.
+export function isTestProfile(env = process.env, home = os.homedir()) {
+  if (env.MAB_TEST_MODE !== '1' || env.MAB_TEST_AS_OWNER_HOME === '1') return false
+  const def = path.join(home, 'Library', 'Application Support', APP_NAME)
+  const mine = env.MAB_HOME?.trim() || def
+  return canonPath(mine) !== canonPath(def)
+}
+// 맥 키체인: 시험 모드·조용한 모드(MAB_TEST_MODE=1 또는 MAB_QUIET=1)는 흉내 키체인을 써서 safeStorage 가 키체인 창을 띄울 길을 닫는다.
+// MAB_HOME 만 준 경우(주인의 데모 등)는 진짜 키체인을 그대로 쓴다. 맥 가정은 여기에만 둔다.
+export function needsMockKeychain(env = process.env, platform = process.platform) {
+  return platform === 'darwin' && (env.MAB_TEST_MODE === '1' || env.MAB_QUIET === '1')
 }
 // 앱 안 소켓 서버 주소(유닉스 소켓). 폴더를 0700 으로 만들어 나 말고는 못 붙는다.
 export const socketPath = (env = process.env) => path.join(mabHome(env), 'mab.sock')

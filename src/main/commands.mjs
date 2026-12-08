@@ -105,6 +105,15 @@ export function redact(value, endpoint) {
 
 // 비밀번호(D-10 C): 사람이 앱 창에서 친 비밀번호는 에이전트가 읽는 어떤 답에도 나가지 않고, 에이전트는 비밀번호 칸에 글을 넣지 못한다.
 export const SECRET_MASK = '<비밀번호 가림>'
+// 도우미 입력은 127.0.0.1·localhost·[::1] 쪽에서만(M7-3): 진짜 사이트 비밀번호 칸을 도우미로 채우지 못하게
+export function isLocalOrigin(url) {
+  try {
+    return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(String(url)).hostname)
+  } catch {
+    return false
+  }
+}
+export const HELPER_ORIGIN_MSG = '시험 도우미 입력은 127.0.0.1·localhost 쪽에서만 됩니다. 비밀번호는 사람이 직접 넣습니다'
 export const SECRET_INPUT_MSG = '비밀번호는 사람이 직접 넣습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 끝났다는 답을 받은 뒤 이어서 하세요'
 export const SECRET_SCRIPT_MSG = '비밀번호 칸이 있거나 사람 차례인 쪽에서는 쪽 안 스크립트(eval·wait --fn)를 돌리지 않습니다. 읽기는 snapshot·get 으로 하고, 로그인은 사람에게 앱 창에서 직접 해 달라고 한 뒤 mab --tab <id> wait-human 으로 기다리세요'
 // 쪽 안에서 임의 스크립트를 돌리는 엔진 명령(엔진 도움말 0.43.0): eval(-b·--stdin 포함), wait --fn, 옵션 --restore-check-fn, webmcp invoke(쪽이 내놓은 도구 실행).
@@ -503,6 +512,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
       // 시험 모드에서 시험 도우미(사람 몫)만: 비밀번호를 엔진 인자로 보내지 않고 탭 디버거로 넣는다
       if (testMode && req.helper === true && args[0] === 'fill' && args.length === 3 && tabs.helperFill) {
+        if (typeof tabs.helperOriginOf === 'function' && !isLocalOrigin(tabs.helperOriginOf(id, args[1]))) return { ok: false, code: 'secret_input', error: HELPER_ORIGIN_MSG, tab: id }
         const done = await tabs.helperFill(id, args[1], args[2])
         return done ? { ok: true, data: { filled: true }, tab: id } : { ok: false, error: `시험 도우미: ${args[1]} 칸을 찾지 못했습니다`, tab: id }
       }

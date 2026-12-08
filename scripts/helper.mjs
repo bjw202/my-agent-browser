@@ -7,11 +7,14 @@ export class HelperRefused extends Error {
   name = 'HelperRefused'
 }
 
+// 거절 까닭을 구별해 알린다: 127.0.0.1 밖 쪽이라서(앱이 그렇게 답함) / 시험 모드가 아니라서(MAB_TEST_MODE 없음, 기본 앱 자리 포함)
+const refusal = (res) => (/127\.0\.0\.1/.test(String(res.error ?? '')) ? '시험 도우미는 127.0.0.1 밖 쪽에는 쓰지 않습니다' : '앱이 시험 모드가 아닙니다(MAB_TEST_MODE=1 이 아니거나 기본 앱 자리로 떠 있음)')
+
 // 칸 하나 채우기: 성공이면 true, 시험 모드가 아니라서 거절되면 HelperRefused, 그 밖의 실패는 Error
 export async function helperFill(tab, selector, text, { sendFn = send } = {}) {
   const res = await sendFn({ op: 'run', tab, args: ['fill', selector, text], helper: true })
   if (res.ok) return true
-  if (res.code === 'secret_input') throw new HelperRefused('앱이 시험 모드가 아닙니다')
+  if (res.code === 'secret_input') throw new HelperRefused(refusal(res))
   throw new Error(String(res.error ?? '시험 도우미 실패').split('\n')[0])
 }
 
@@ -31,7 +34,7 @@ export async function login(tab, { username, password }, { submit = true, userSe
 export async function done(tab, { sendFn = send } = {}) {
   const res = await sendFn({ op: 'human-done', tab, helper: true })
   if (res.ok) return res.data
-  if (res.code === 'secret_input') throw new HelperRefused('앱이 시험 모드가 아닙니다')
+  if (res.code === 'secret_input') throw new HelperRefused(refusal(res))
   throw new Error(String(res.error ?? '시험 도우미 실패').split('\n')[0])
 }
 
@@ -39,7 +42,7 @@ export async function done(tab, { sendFn = send } = {}) {
 export async function passOn(tab, { sendFn = send } = {}) {
   const res = await sendFn({ op: 'human-done', tab, helper: true, passOn: true })
   if (res.ok) return res.data
-  if (res.code === 'secret_input') throw new HelperRefused('앱이 시험 모드가 아닙니다')
+  if (res.code === 'secret_input') throw new HelperRefused(refusal(res))
   throw new Error(String(res.error ?? '시험 도우미 실패').split('\n')[0])
 }
 

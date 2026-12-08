@@ -8,7 +8,7 @@ import { createHandler } from './commands.mjs'
 import { attachDownloads } from './downloads.mjs'
 import { Engine } from './engine.mjs'
 import { createLoginKeep } from './login-keep.mjs'
-import { APP_NAME, engineSocketDir, loginKeepFile, mabHome, socketPath } from './paths.mjs'
+import { APP_NAME, engineSocketDir, loginKeepFile, isTestProfile, mabHome, needsMockKeychain, socketPath } from './paths.mjs'
 import { startServer } from './server.mjs'
 import { TabManager } from './tabs.mjs'
 
@@ -49,6 +49,9 @@ app.userAgentFallback = app.userAgentFallback.replace(/\s(?:Electron|my-agent-br
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
 app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling')
+// 시험·조용한 모드는 키체인 창이 뜨지 않게 흉내 키체인을 쓴다(app ready 전에 켜야 한다).
+const mockKeychain = needsMockKeychain()
+if (mockKeychain) app.commandLine.appendSwitch('use-mock-keychain')
 
 export async function startApp() {
   await app.whenReady()
@@ -101,7 +104,10 @@ export async function startService(tabs, env = process.env) {
   await loginKeep.restore()
   cookies.on('changed', () => loginKeep.schedule())
   attachDownloads(session.defaultSession, tabs, path.join(mabHome(env), 'downloads'))
-  const server = await startServer(createHandler({ tabs, engine, loginKeep, testMode: env.MAB_TEST_MODE === '1' }), { socketPath: socketPath(env) })
+  if (mockKeychain) console.log('[mab] 키체인: 흉내')
+  const testMode = isTestProfile(env)
+  if (env.MAB_TEST_MODE === '1' && !testMode) console.log('[mab] 시험 모드를 켜지 않음: 기본 앱 자리')
+  const server = await startServer(createHandler({ tabs, engine, loginKeep, testMode }), { socketPath: socketPath(env) })
   const closeAll = async () => {
     await loginKeep.flush().catch(() => {}) // 끄기 전에 로그인부터 남긴다
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
