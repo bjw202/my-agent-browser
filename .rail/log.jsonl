@@ -686,3 +686,5 @@
 {"t":"2026-12-08T17:44:05.088Z","event":"worker_closed","stage":"decide","milestone":"M8","step":"M7-15-oopif","terminal":"structworker_e512dc21-28e8-49cf-8b12-f8e6e59223e3","dispatch":"ctx_4291b7e207c3"}
 {"t":"2026-12-08T17:44:46.446Z","event":"worker_done","stage":"decide","milestone":"M8","step":"M8-T06","result":"ok","note":"T-06 통과(작은 예제 범위): 두 꼴×두 방법 3/3, 다리 끊김 0, 검증기 checks/T-06.mjs 는 M8 전 실패가 맞음","dispatch":"ctx_43e191abb26d","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T17:44:46.453Z","event":"worker_closed","stage":"decide","milestone":"M8","step":"M8-T06","terminal":"structworker_bd16c847-7976-42f6-b695-2e4d013a5306","dispatch":"ctx_43e191abb26d"}
+{"t":"2026-12-08T17:44:59.927Z","event":"gate_passed","stage":"decide","milestone":"M8","target":"milestone","via":"advance"}
+{"t":"2026-12-08T17:44:59.928Z","event":"stage_advance","stage":"milestone","milestone":"M8","from":"decide","to":"milestone"}
