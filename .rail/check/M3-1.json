@@ -1,0 +1,10 @@
+{"must":[
+{"what":"작업 공간에 받아 쓴 사람 탭에서 페이지가 새 창을 열면 새 탭이 openedBy 'human'(작업 공간 s# 소속)으로 생겨, finish 때 닫히지 않고 사람에게 돌려져 결과 탭만 남는다는 S6 목표를 어긴다 (앱에서 the-internet /windows 로 확인: finish 결과 returned:[t1,t6])","repro":".rail/check/M3-1/m3-1.test.mjs 첫 시험"},
+{"what":"finish --keep <사람 탭 id> 는 기준의 '사람 탭입니다 … mab tab adopt' 한 줄이 아니라 '작업 공간의 탭이 아닙니다' 로 거절한다(tab close 만 사람 탭 문구)","repro":".rail/check/M3-1/m3-1.test.mjs 둘째 시험"},
+{"what":"탭 줄에 주인 없는 에이전트 탭(mab tab create 만 한 탭)은 주인 표지가 빈칸이다. 기준·화면 절은 '탭마다 주인(작업 공간 이름/사람/알 수 없음)' 이다(앱에서 t4 확인)","repro":".rail/check/M3-1/m3-1.test.mjs 넷째 시험"}
+],
+"nice":[
+{"what":"mab space finish s1 --keep t3 t4 (공백 구분)·--keep=t3 꼴은 말없이 t4 를 안 남기고 닫는다(되돌릴 수 없음). 오류로 거절하거나 둘 다 받게 (셋째 시험)"},
+{"what":"space-create 중 tabs.create 가 던지면 빈 작업 공간 s# 가 space list 에 남는다. 또 finish 직후 늦게 생기는 새 창은 사라진 작업 공간 id 를 단 채 남는다"},
+{"what":"에이전트가 adopt 하지 않은 사람 탭에도 click·eval 등 명령은 그대로 간다(닫기만 막음). 의도면 skill 에 한 줄"}
+]}

@@ -32,7 +32,7 @@ EOF
 - 기다리기: \`waitFor(sel, { state, timeout })\` \`waitForURL("**/done")\` \`waitForText("끝")\` \`waitForLoad()\` \`waitForFunction(fn, arg)\` (ms, 기본 시간 제한 있음)
 - 파일: \`upload(sel, ["a.pdf"])\`(고르기만, 제출은 따로) \`download(sel, "저장/경로.pdf")\` → { file, path, size } · \`screenshot("a.png")\`
 - 요청: \`fetch(url, { method, headers, body, saveAs })\` 페이지 쿠키로(window.fetch), saveAs 면 파일로 저장
-- 프레임(같은 출처): \`p.frame("iframe#x")\`, 안쪽은 \`p.frame(["frame[name=top]", "frame[name=left]"])\` → \`text(sel)\` \`click(sel)\` \`fill(sel, 글)\` \`eval((document, arg) => …)\`
+- 프레임(같은 출처): \`p.frame("iframe#x")\`, 안쪽은 \`p.frame(["frame[name=top]", "frame[name=left]"])\` → \`text(sel)\` \`click(sel)\` \`fill(sel, 글)\` \`eval((document, arg) => …)\`. 프레임 이름은 먼저 \`p.eval(() => [...document.querySelectorAll("frame,iframe")].map(f => f.name || f.id))\` 로 본다
 - 대화 상자: \`acceptDialog(글?)\` \`dismissDialog()\` \`dialog()\`(떠 있으면 {type,message})
 - \`close()\` · \`run("엔진", "명령", …)\` 은 아래 한 줄 명령과 같다(고급)
 

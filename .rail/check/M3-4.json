@@ -1,0 +1,9 @@
+{"skillBytes":5712,"tasks":[
+{"id":"T6","ok":true,"answer":"새 창 제목 \"New Window\", 원래 탭 주소 그대로 https://the-internet.herokuapp.com/windows","calls":2,"bytes":520,"retries":0,"longestSec":2.9,"stuck":""},
+{"id":"T7","ok":true,"answer":"You successfully clicked an alert / You clicked: Ok / You clicked: Cancel","calls":1,"bytes":110,"retries":0,"longestSec":2.8,"stuck":"열고 닫기까지 한 스크립트에 넣어 호출이 1번. 결과 글의 선택자 #result 는 skill 에 없어 사이트 지식으로 썼다."},
+{"id":"T8","ok":true,"answer":"Images.txt 를 /tmp/mab-m34-dl/got.txt 로 받음, 1145바이트(stat 도 1145)","calls":1,"bytes":520,"retries":0,"longestSec":1.1,"stuck":"download 의 선택자를 a[href$=이름] 으로 직접 지었다(링크 목록은 같은 호출에서 eval 로 뽑음). ~/Downloads 에는 새 파일 없음."},
+{"id":"T9","ok":true,"answer":"고른 파일 이름 mab-m34-up.txt (input.files[0].name 로 확인)","calls":1,"bytes":30,"retries":0,"longestSec":1.4,"stuck":""},
+{"id":"T10","ok":true,"answer":"Mystery 32권(2쪽: 20+12), 마지막 쪽 page-2.html","calls":1,"bytes":160,"retries":0,"longestSec":3.3,"stuck":"다음 쪽 단추 선택자 li.next a 는 사이트 지식으로 썼다."},
+{"id":"T11","ok":true,"answer":"LEFT, MIDDLE, RIGHT, BOTTOM; 편집기 원래 글 'Your content goes here.' → 'mab 프레임 글' 로 바뀜","calls":1,"bytes":260,"retries":0,"longestSec":3.8,"stuck":"frame 이름(frame-top 등)과 iframe#mce_0_ifr 는 skill 에 없어 사이트 지식으로 맞혔다(첫 시도에 성공). 위치 안 맞았으면 헤맸을 것."}
+],
+"skillGaps":["탭 id/작업 공간 id 는 출력에서만 알 수 있고, js 스크립트 안에서 s.id 는 쓸 수 있다고 예시로만 암시됨","프레임 선택자를 어떻게 찾는지(예: eval 로 frame 이름 나열) 안내 없음","download 의 sel 이 링크 요소여야 하는지, 저장 경로 폴더가 없으면 어떻게 되는지 명시 없음","upload 후 고른 파일 확인법(input.files) 안내 없음","text=… 선택자가 읽기(text/count)에는 안 된다는 점은 적혀 있으나 클릭 대상이 여럿일 때 첫째 고르는지 불명","한 작업 안에서 s.finish 를 같은 스크립트 끝에 써도 되는지 안내 없음(실제로는 됨)"]}

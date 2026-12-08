@@ -131,11 +131,11 @@
     "M1",
     "M2"
   ],
-  "updated": "2026-12-08T06:27:15.782Z",
+  "updated": "2026-12-08T06:28:11.485Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T06:26:40.971Z",
-    "cmd": "log worker_start {\"step\":\"M3-4\",\"role\":\"fresh\",\"agent\":\"claude\",\"model\":\"claude-sonnet-5-5\",\"dispatch\":\"ctx_0231b84dac3c\",\"note\":\"orca 구조화 모드\"}"
+    "at": "2026-12-08T06:27:56.245Z",
+    "cmd": "ask M3-2 에서 시험 고치기를 허락할까요? (tests/skill.test.mjs:끝 — 안내 예시 명령이 parseArgs 를 통과하는지 보는 시험 한 덩이를 덧붙임, 지우거나 느슨하게 하는 줄 없음) 보기: A 시험 고치기 허락(같은 시험을 skill.test.mjs 끝에 덧붙임) / B 허락 안 함(이미 쓴 새 파일 tests/m3-2-skill-examples.test.mjs 로 두고, 재현 시험이 파일 이름을 보는 것은 미룸으로 적음)"
   },
-  "leader_session": "086f2b1b-29a7-4cfb-8aae-959804cfbeae"
+  "leader_session": "5839b737-09fc-4e41-8475-239f4141a6a3"
 }
