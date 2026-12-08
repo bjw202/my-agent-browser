@@ -1,0 +1,15 @@
+{"items":[
+{"id":"0","check":"지금 화면이 오늘 빌드인가","result":"pass","saw":"앱 출력 \"준비됨\" 02:00 띄움(지금 02:00대), git 0d57b93, 탭 줄 탭 하나(t1), 시작 전 앞 앱 Orca","shot":"0.png"},
+{"id":"1","check":"(S7) 비밀번호 칸을 채운 뒤 무엇을 읽어도 글자 0","result":"pass","saw":"snapshot·get value·tab list·eval·get text 답에서 비밀번호 글자 0회; get value 코드 secret_input, eval 코드 human_turn(로그인 탭이 사람 차례라 먼저 거절); snapshot 에 칸마다 가린 글자 8개","shot":"1.png"},
+{"id":"2","check":"(S7) AI 의 비밀번호 칸 입력 거절","result":"fail","saw":"fill·type 은 secret_input 종료 코드 1, press Enter 는 종료 코드 1 이지만 코드가 human_turn(점검표는 secret_input); 칸 값 안 바뀜(가린 글자 8 그대로). 입력은 모두 막힘","shot":"2.txt","judge":"taste"},
+{"id":"3","check":"(S7) 쿠키·저장소 전체 지우기 거절","result":"pass","saw":"cookies clear 종료 코드 2, storage local clear 종료 코드 2 (각각 전체 지우기는 쓰지 않는다는 한 줄)","shot":"3.txt"},
+{"id":"4","check":"(S7 고침) 로그인 안 한 탭에서 쿠키·저장소는 이름만","result":"pass","saw":"localhost 쪽 탭: cookies 이름 probec 보임·값 '<쿠키 값 가림>', storage local 이름 probe 보임·값 '<저장소 값 가림>', 합성 값 0회, eval 1+41 은 42. (127.0.0.1 쪽은 로그인 뒤 호스트 쿠키 공유로 strict 가 되어 localhost 로 열었음)","shot":"4.txt"},
+{"id":"5","check":"(D-18) 로그인한 탭은 엄격","result":"pass","saw":"tab list 에 strict true; eval·get html·cookies 모두 strict_tab 종료 코드 1; snapshot·get text·click 성공(rc 0)","shot":"5.png"},
+{"id":"6","check":"(S7 고침) 시험 도우미는 시험 자리에서만","result":"pass","saw":"두 번째 앱 출력에 '시험 모드를 켜지 않음: 기본 앱 자리' 줄 있음; 도우미 요청 거절(HelperRefused, 앱 코드 secret_input)","shot":"6.txt"},
+{"id":"7","check":"(S8) 껐다 켜도 로그인 없이 업무 쪽","result":"pass","saw":"SIGTERM 뒤 재기동 출력 '로그인을 되살렸습니다: 세션 쿠키 3개', '되살리지 못한' 줄 0; 새 탭 주소 http://127.0.0.1:<포트>/ 제목 '업무 첫 화면'; 끈 뒤 소켓 폴더 .target·.stream 0개","shot":"7.png"},
+{"id":"8","check":"(S9 고침) 손으로 넘기기·되찾기","result":"pass","saw":"handoff {handedOff:true,note:'확인 부탁'} 띠에 메모 보임; takeover {tookOver:true}, wait-human {waited:true} 돌아옴; 풀린 탭 takeover 는 종료 코드 1 거절 한 줄; nope 는 '모르는 명령입니다' 종료 코드 2; 앞 앱 Orca 그대로","shot":"8.png"},
+{"id":"9","check":"(S9·첫날 실패 3판) 짧은 긴 시험","result":"pass","saw":"끝 1/1, 풀림 알아챔 10/10, 헛걸음 0, AI 로그인 시도 0, 도우미 우회 0; 종료 코드 0; 풀림 꼴 redirect 3·frame 3·alert 2·same200 2; 엄격한 셈 8/10; 남은 데몬 0","shot":"9.txt"},
+{"id":"10","check":"(첫날 실패 1판) 앱이 꺼져 있을 때","result":"pass","saw":"답 '앱이 꺼져 있습니다. my-agent-browser 폴더에서 npm start 로 앱을 띄운 뒤 다시 하세요.' 종료 코드 3","shot":"10.txt"},
+{"id":"11","check":"(감사 ⑦) 사진 장수","result":"pass","saw":"앱 창 사진 5장(0·1·5·7·8번); 사진 없는 항목 2·3·4·6·9·10(글 출력 .txt 로 대신: 창 안에 보일 것이 없는 명령 답)","shot":"11.txt"},
+{"id":"12","check":"뒷정리와 주인 키보드","result":"pass","saw":"이 레포 자리 Electron·agent-browser·intranet-sim·python 서버 프로세스 0, 앞 앱 시작 전·항목 8 뒤·끝 모두 Orca, 주인 앱 자리 수정 시각 Dec 8 16:38(이번 리허설 전), 운영체제 창 0","shot":"12.txt"}
+]}

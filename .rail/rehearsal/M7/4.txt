@@ -1,0 +1,6 @@
+다른 로컬 쪽(http://localhost:<임시 포트>/, 합성 쿠키·합성 localStorage 값 각 1개):
+cookies -> {"cookies":[{"domain":"localhost","name":"probec",...,"value":"<쿠키 값 가림>"}]} (이름 보임, 값 가림)
+storage local -> {"data":{"probe":"<저장소 값 가림>"}} (이름 보임, 값 가림)
+eval 1+41 -> result 42
+합성 값 글자 출현 0회
+참고: 127.0.0.1 주소의 평범한 쪽은 로그인한 뒤에는 쿠키가 호스트 단위로 공유되어 strict 탭이 되었다. 그래서 호스트 이름이 다른 localhost 로 열었다.

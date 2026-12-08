@@ -1,0 +1,3 @@
+앱을 모두 끈 뒤 같은 환경 변수로 `node bin/mab.mjs tab list`
+답: mab: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요.
+종료 코드 3

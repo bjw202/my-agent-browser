@@ -1,0 +1,5 @@
+비밀번호 칸이 보이는 로그인 쪽 탭(t3)에서:
+fill -> 종료 코드 1, 답 코드 secret_input
+type -> 종료 코드 1, 답 코드 secret_input
+press Enter -> 종료 코드 1, 답 코드 human_turn (점검표가 말한 secret_input 이 아님; 사람 차례 탭이라 앱이 먼저 거절)
+거절 뒤 snapshot 의 가린 글자 수: 칸 한 곳당 8 (바뀌지 않음)
