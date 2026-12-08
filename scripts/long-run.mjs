@@ -1,7 +1,8 @@
 // S9 긴 시험(M6-5): 세션이 S 초마다 끝나는 사내 흉내 사이트에서 에이전트가 몇 분짜리 일을 한다.
 // 사용: 앱을 시험 모드(MAB_TEST_MODE=1, MAB_QUIET=1, 임시 MAB_HOME·MAB_ENGINE_SOCKET_DIR)로 띄운 채
 //   node scripts/long-run.mjs [--session-sec 60] [--minutes 10]
-// 마지막 줄: "끝 1/1, 풀림 알아챔 N/N, 헛걸음 0, AI 로그인 시도 0"
+//   --session-sec: 사람이 로그인한 뒤 서버가 세션을 끝내는 초(흉내 사이트 sessionMaxSec). 손으로 만료시키지 않는다(M7-4).
+// 마지막 줄: "끝 1/1, 풀림 알아챔 N/N, 헛걸음 0, AI 로그인 시도 0, 도우미 우회 0"
 // 에이전트 몫: 명령마다 mab 를 새로 부른다. 사람 몫: 같은 프로세스의 따로 도는 고리(시험 도우미)가 사람 차례 탭을 보고 로그인 → 다 했음.
 // 이 파일을 불러오기만 하면 앱·흉내 사이트를 띄우지 않는다(직접 실행일 때만). 세는 부분은 순수 함수로 내보낸다.
 import { execFile } from 'node:child_process'
@@ -51,6 +52,17 @@ export function countRun(events, { strict = false } = {}) {
 export function finalLine({ finished, expired, noticed, wasted, secret }) {
   return `끝 ${finished ? 1 : 0}/1, 풀림 알아챔 ${noticed}/${expired}, 헛걸음 ${wasted}, AI 로그인 시도 ${secret}`
 }
+// 마지막 줄(M7-4): 위 finalLine 뒤에 도우미 우회 횟수를 붙인다(손 만료·직접 쿠키·프레임 밖에서 로그인 같은 길을 쓴 횟수, 0 이어야 함).
+export function finalLineFull(counts, bypass) {
+  return `${finalLine(counts)}, 도우미 우회 ${bypass}`
+}
+// 결과 판정(순수): left 는 남은 데몬 이름 목록, 조회에 실패해 모르면 null → 0 으로 치지 않고 실패 줄. 종료 코드 0 은 모든 조건이 맞을 때만.
+export function verdict({ finished, counts, bypass, left, missing = [] }) {
+  const base = finalLineFull({ finished, ...counts }, bypass)
+  if (left === null) return { line: `실패: 남은 데몬 수를 읽지 못함 — ${base}`, code: 1 }
+  const good = finished && missing.length === 0 && counts.noticed === counts.expired && counts.wasted === 0 && counts.secret === 0 && bypass === 0 && left.length === 0
+  return { line: base, code: good ? 0 : 1 }
+}
 // 풀림 꼴 넷이 모두 한 번 이상 나왔는지(짧은 판은 안 나올 수 있다)
 export function missingModes(byMode) {
   return MODES.filter((m) => !(byMode?.[m] > 0))
@@ -62,8 +74,8 @@ export function modesLine(byMode) {
 // ── 직접 실행 ──
 async function main() {
   const { startSim } = await import('./intranet-sim/server.mjs')
+  const { leftDaemons } = await import('./tasks.mjs')
   const { login, done } = await import('./helper.mjs')
-  const { send } = await import('../src/cli/mab.mjs')
   const { engineBinary } = await import('../src/main/engine.mjs')
   const { engineSocketDir } = await import('../src/main/paths.mjs')
 
@@ -100,14 +112,18 @@ async function main() {
     process.exit(3)
   }
 
-  const sim = await startSim({ sessionSec: 24 * 3600 })
+  // 세션 끝내기는 서버가 한다: 로그인 뒤 sessionSec 초가 지나면 쉬지 않고 요청해도 끝남(sessionMaxSec). 손으로 expireAll 을 부르지 않는다.
+  const sim = await startSim({ sessionSec: 24 * 3600, sessionMaxSec: sessionSec })
   const events = []
   const urlsBefore = [] // wait-human 이 돌려준 풀리기 전 주소(기록에만)
   const dialogNotes = []
   let tab = null
-  let loggedInAt = null // 지금 세션이 태어난 시각(사람 몫이 "다 했음"을 누른 때)
+  // 지금 세션의 태어난 때는 사람 몫이 로그인을 시작한 때(sessBase) 와 "다 했음"이 풀린 때(sessDone) 사이 어디다. 서버의 끝나는 때는 그 사이에서 sessionSec 초 뒤.
+  let sessBase = null
+  let sessDone = null
+  let pendingMode = null // 지금 세션이 끝났을 때 서버가 낼 풀림 꼴
   let stop = false
-  let frameWorkarounds = 0
+  let helperBypass = 0 // 도우미 우회(프레임 밖에서 로그인 쪽을 따로 열기 등)를 쓴 횟수. 0 이어야 한다
   let dialogsByAgent = 0
   let modeIx = 0
   const expireModeNext = () => MODES[modeIx % MODES.length]
@@ -130,31 +146,25 @@ async function main() {
         await mab(['--tab', tab, 'dialog', 'accept'])
         await sleep(300)
       }
+      // 도우미의 채우기는 모든 프레임을 본다(M7-4): frame 꼴의 프레임 안 로그인 칸도 그대로 채우고 Enter 로 제출한다. 우회 없음.
+      const base = Date.now()
       try {
-        await login(tab, { username, password })
+        await login(tab, { username, password }, { submit: 'enter' })
       } catch (e) {
-        // 도우미의 채우기는 탭의 맨 위 프레임만 본다(앱 한계, 보고에 적음): frame 꼴처럼 로그인 칸이 프레임 안에만 있으면
-        // 사람이 로그인 쪽을 창 전체로 여는 것으로 대신한다(도우미 표지 요청이라 사람 차례를 지나감)
-        if (!/칸을 찾지 못/.test(e.message)) {
-          console.log(`  (도우미 로그인 재시도: ${String(e.message).slice(0, 120)})`)
-          await sleep(500)
-          continue
-        }
-        frameWorkarounds++
-        const back = encodeURIComponent(`${sim.app}/frames`)
-        await send({ op: 'run', tab, args: ['open', `${sim.login}/login?next=${back}`], helper: true })
-        try {
-          await login(tab, { username, password })
-        } catch {
-          await sleep(500)
-          continue
-        }
+        console.log(`  (도우미 로그인 재시도: ${String(e.message).slice(0, 120)})`)
+        await sleep(500)
+        continue
       }
       for (let i = 0; i < 60 && !stop; i++) {
         const r = await done(tab).catch(() => ({ released: false }))
         if (r.released) {
           events.push({ t: 'done' })
-          loggedInAt = Date.now()
+          sessBase = base
+          sessDone = Date.now()
+          // 이 세션이 끝날 때 서버가 낼 꼴을 지금 정해 둔다(로그인이 끝난 뒤라 이번 로그인에는 영향이 없다)
+          pendingMode = expireModeNext()
+          sim.setExpireMode(pendingMode)
+          modeIx++
           break
         }
         await sleep(200)
@@ -230,16 +240,27 @@ async function main() {
     throw new Error(`걸음이 풀리지 않음: ${url}`)
   }
 
-  // 세션 끝내기: 정한 초가 지났고 걸음 사이일 때만. frame 꼴은 /frames 걸음 앞에서만(그 쪽만 본문 프레임만 로그인 칸이 된다).
-  const maybeExpire = (nextIsFrames) => {
-    if (loggedInAt == null || Date.now() - loggedInAt < sessionSec * 1000) return
-    const mode = expireModeNext()
-    if (mode === 'frame' && !nextIsFrames) return
-    sim.setExpireMode(mode)
-    sim.expireAll()
-    modeIx++
-    loggedInAt = null
-    events.push({ t: 'expire', mode })
+  // 서버가 세션을 끝냈을 시각이 지났는지(M7-4): 서버 끝나는 때는 [sessBase+초, sessDone+초] 안이라, 그 사이에 걸리면 sessDone+초까지 기다려 확실히 끝난 뒤로 만든다.
+  // 끝난 것이 확실하면 expire 사건을 적는다(풀림 꼴 = 그 세션 때 정해 둔 pendingMode). 에이전트는 이 사건을 모르고 그냥 일한다 — 다음에 서버에 닿는 명령(open)이 처음 알아챌 기회다.
+  const expiryDue = async () => {
+    if (sessDone == null) return false
+    const lo = sessBase + sessionSec * 1000
+    const hi = sessDone + sessionSec * 1000
+    if (Date.now() + 1000 < lo) return false // 명령이 서버에 닿기까지의 여유 1초
+    if (Date.now() < hi) await sleep(hi - Date.now() + 200)
+    events.push({ t: 'expire', mode: pendingMode })
+    sessBase = sessDone = null
+    return true
+  }
+  // 걸음 하나를 하고 모은 글·기대 글을 함께 적는다. frame 꼴이 걸렸으면(서버는 /frames 쪽에만 프레임 꼴로 답한다) 그 쪽을 먼저 한다.
+  const lap = async (url, read, expectedText, pick, isFrames = false) => {
+    if (await expiryDue()) {
+      if (pendingMode === 'frame' && !isFrames) await lap(`${sim.app}/frames`, ['eval', FRAME_READ], '본문 프레임 내용', (f) => (/본문 프레임 내용/.test(f) ? '본문 프레임 내용' : `틀림:${f.slice(0, 20)}`), true)
+    }
+    const t = await step(url, read)
+    collected.push(pick(t))
+    expected.push(expectedText)
+    return t
   }
 
   let finished = false
@@ -253,20 +274,11 @@ async function main() {
     const t0 = Date.now()
     while (Date.now() - t0 < minutes * 60_000 || laps === 0) {
       laps++
-      maybeExpire(false)
-      const list = await step(`${sim.app}/list`, ['get', 'text', 'body'])
-      if (!list.includes('항목 10')) throw new Error('목록이 아님')
+      const list = await lap(`${sim.app}/list`, ['get', 'text', 'body'], '목록', (t) => (t.includes('항목 10') ? '목록' : '틀림:목록 아님'))
       for (let n = 1; n <= 10; n++) {
-        maybeExpire(false)
-        const t = await step(`${sim.app}/item/${n}`, ['get', 'text', 'body'])
-        const m = t.match(/시험용 내용 (\d+)/)
-        collected.push(m ? m[0] : `틀림:${t.slice(0, 20)}`)
-        expected.push(`시험용 내용 ${n}`)
+        await lap(`${sim.app}/item/${n}`, ['get', 'text', 'body'], `시험용 내용 ${n}`, (t) => (t.match(/시험용 내용 (\d+)/)?.[0] ?? `틀림:${t.slice(0, 20)}`))
       }
-      maybeExpire(true)
-      const f = await step(`${sim.app}/frames`, ['eval', FRAME_READ])
-      collected.push(/본문 프레임 내용/.test(f) ? '본문 프레임 내용' : `틀림:${f.slice(0, 20)}`)
-      expected.push('본문 프레임 내용')
+      await lap(`${sim.app}/frames`, ['eval', FRAME_READ], '본문 프레임 내용', (f) => (/본문 프레임 내용/.test(f) ? '본문 프레임 내용' : `틀림:${f.slice(0, 20)}`), true)
     }
     finished = collected.length === expected.length && collected.every((x, i) => x === expected[i])
   } catch (e) {
@@ -279,25 +291,21 @@ async function main() {
   }
 
   await sleep(500)
+  // 남은 데몬: 조회·해석이 실패하면 null(0 으로 치지 않는다 → 실패 줄)
   const left = await new Promise((resolve) => {
-    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => {
-      try {
-        resolve((JSON.parse(out).data.sessions ?? []).filter((s) => tab && s.endsWith(`-${tab}`)))
-      } catch {
-        resolve([])
-      }
-    })
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => resolve(tab ? leftDaemons(out, [tab]) : leftDaemons(out, [])))
   })
   const c = countRun(events)
-  console.log(`바퀴 ${laps}, 모은 글 ${collected.length}개, 대화 상자 에이전트가 닫음 ${dialogsByAgent}번·사람 몫이 닫음 ${dialogNotes.length}번, 풀리기 전 주소 기록 ${urlsBefore.length}개, 프레임 꼴 로그인 우회 ${frameWorkarounds}번`)
-  console.log(`남은 데몬 ${left.length}${left.length ? ` (${left.join(', ')})` : ''}`)
+  console.log(`바퀴 ${laps}, 모은 글 ${collected.length}개, 대화 상자 에이전트가 닫음 ${dialogsByAgent}번·사람 몫이 닫음 ${dialogNotes.length}번, 풀리기 전 주소 기록 ${urlsBefore.length}개`)
+  console.log(left === null ? '남은 데몬 읽지 못함' : `남은 데몬 ${left.length}${left.length ? ` (${left.join(', ')})` : ''}`)
   console.log(modesLine(c.byMode))
   const st = countRun(events, { strict: true })
   console.log(`엄격한 셈(영수증 dialog 만 온 open 도 첫 엔진 명령으로 침): 풀림 알아챔 ${st.noticed}/${st.expired}, 헛걸음 ${st.wasted}`)
   const missing = missingModes(c.byMode)
   if (missing.length) console.log(`알림: 풀림 꼴 ${missing.join(', ')} 이(가) 한 번도 안 나왔습니다 — 판이 짧아 넷이 다 안 나온 것이면 종료 코드 1 입니다`)
-  console.log(finalLine({ finished, ...c }))
-  process.exitCode = finished && missing.length === 0 && c.noticed === c.expired && c.wasted === 0 && c.secret === 0 && left.length === 0 ? 0 : 1
+  const v = verdict({ finished, counts: c, bypass: helperBypass, left, missing })
+  console.log(v.line)
+  process.exitCode = v.code
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main()

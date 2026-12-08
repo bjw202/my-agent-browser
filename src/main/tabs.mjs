@@ -2,7 +2,7 @@
 // 다리 주소(토큰 포함)는 이 파일 밖으로 내보내지 않고 engine 이 환경 변수로만 쓴다.
 import { EventEmitter } from 'node:events'
 import { WebContentsView } from 'electron'
-import { COOKIE_MASK, HumanTurns, cookieSecretForms, countGrew, maskSecrets, maskTicketsInString, pickReason } from './commands.mjs'
+import { COOKIE_MASK, HumanTurns, cookieSecretForms, countGrew, isLocalOrigin, maskSecrets, maskTicketsInString, pickReason } from './commands.mjs'
 import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
@@ -630,17 +630,32 @@ export class TabManager extends EventEmitter {
   }
 
   // 시험 도우미 전용(commands 가 시험 모드에서만 부른다): 탭 디버거로 칸에 글을 넣는다. 명령줄 인자에는 글자가 남지 않는다.
+  // 맨 위 프레임만이 아니라 모든 프레임에서 칸을 찾는다(M7-4: frameset 본문 프레임 안 로그인 칸). 단 그 프레임 자신의 주소가
+  // 127.0.0.1·localhost·[::1] 일 때만 채운다(M7-3 규칙을 프레임 단위로). 채운 뒤 칸 글자 수가 넣은 수와 같은지 보고, 다르면 실패(값은 안 냄).
   async helperFill(id, selector, text) {
     if (BAR_FIELDS.has(selector)) return this.#helperBar(id, selector, text)
     const wc = this.#tabs.get(id)?.view.webContents
     if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
-    const ok = await wc.mainFrame
-      .executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; e.focus(); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
-      .catch(() => false)
-    if (!ok) return false
-    await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
-    if (text) await wc.debugger.sendCommand('Input.insertText', { text })
-    return true
+    let frames = []
+    try {
+      frames = wc.mainFrame.framesInSubtree
+    } catch {}
+    for (const fr of frames) {
+      let url = ''
+      try {
+        url = fr.url
+      } catch {}
+      if (!isLocalOrigin(url)) continue
+      const ok = await fr
+        .executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; e.focus(); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+        .catch(() => false)
+      if (!ok) continue
+      await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
+      if (text) await wc.debugger.sendCommand('Input.insertText', { text })
+      const len = await fr.executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); return e && typeof e.value === 'string' ? e.value.length : -1 })()`).catch(() => -1)
+      return len === [...String(text)].length || len === String(text).length
+    }
+    return false
   }
 
   dialogOf(id) {

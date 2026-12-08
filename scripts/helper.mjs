@@ -18,11 +18,15 @@ export async function helperFill(tab, selector, text, { sendFn = send } = {}) {
   throw new Error(String(res.error ?? '시험 도우미 실패').split('\n')[0])
 }
 
-// 로그인 치기: 아이디 칸·비밀번호 칸을 채우고 단추를 누른다(submit 이 false 면 누르지 않는다).
+// 로그인 치기: 아이디 칸·비밀번호 칸을 채우고 단추를 누른다(submit 이 false 면 누르지 않고, 'enter' 면 Enter 키로 제출).
 export async function login(tab, { username, password }, { submit = true, userSel = 'input[name=username]', passSel = 'input[type=password]', buttonSel = 'button[type=submit]', sendFn = send } = {}) {
   await helperFill(tab, userSel, username, { sendFn })
   await helperFill(tab, passSel, password, { sendFn })
-  if (submit) {
+  if (submit === 'enter') {
+    // 로그인 칸이 프레임 안에 있으면 단추 선택자가 맨 위 프레임에서 안 보인다: 칸에 초점이 있는 채 Enter 로 제출한다(M7-4)
+    const res = await sendFn({ op: 'run', tab, args: ['press', 'Enter'], helper: true })
+    if (!res.ok) throw new Error(String(res.error ?? '로그인 Enter 실패').split('\n')[0])
+  } else if (submit) {
     const res = await sendFn({ op: 'run', tab, args: ['click', buttonSel], helper: true })
     if (!res.ok) throw new Error(String(res.error ?? '로그인 단추 실패').split('\n')[0])
   }

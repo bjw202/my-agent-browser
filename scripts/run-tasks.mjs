@@ -1,4 +1,4 @@
-// S1 자동 확인: 앱을 띄운 채 `node scripts/run-tasks.mjs --runs 3` → 마지막 줄 "성공 15/15".
+// S1 자동 확인: 앱을 띄운 채 `node scripts/run-tasks.mjs --runs 3` → 마지막 줄 "성공 15/15, 건너뜀 0".
 // 에이전트처럼 명령마다 mab 를 새로 부른다(명령 하나 = 프로세스 하나). 끝나면 이 실행이 만든 탭의 엔진 데몬이 남았는지 센다.
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
 import { engineSocketDir } from '../src/main/paths.mjs'
 import { basicAuth, done, helperFill, login } from './helper.mjs'
-import { runAll } from './tasks.mjs'
+import { leftDaemons, runAll, tallyLine } from './tasks.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MAB = path.join(ROOT, 'bin', 'mab.mjs')
@@ -56,15 +56,10 @@ const driver = {
   helper: { fill: (tab, sel, text) => helperFill(tab, sel, text), basicAuth: (tab, who) => basicAuth(tab, who), done: (tab) => done(tab), login: (tab, who) => login(tab, who) }
 }
 
+// 이 실행이 만든 탭의 남은 데몬 이름 목록. 조회·해석이 실패하면 null(0 으로 치지 않는다).
 function liveSessions() {
   return new Promise((resolve) => {
-    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => {
-      try {
-        resolve(JSON.parse(out).data.sessions ?? [])
-      } catch {
-        resolve([])
-      }
-    })
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => resolve(leftDaemons(out, made)))
   })
 }
 
@@ -75,10 +70,10 @@ try {
   process.exit(3)
 }
 const shotDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mab-shots-'))
-const { ok, total } = await runAll(driver, { runs, shotDir, only, log: (l) => console.log(l) })
+const { ok, total, skipped } = await runAll(driver, { runs, shotDir, only, log: (l) => console.log(l) })
 await new Promise((r) => setTimeout(r, 500)) // 데몬은 close 답 뒤 ~100ms 안에 끝난다
-const left = (await liveSessions()).filter((s) => made.some((id) => s.endsWith(`-${id}`)))
+const left = await liveSessions()
 console.log(`사진 폴더: ${shotDir}`)
-console.log(`남은 데몬 ${left.length}${left.length ? ` (${left.join(', ')})` : ''}`)
-console.log(`성공 ${ok}/${total}`)
-process.exitCode = ok === total && left.length === 0 ? 0 : 1
+console.log(left === null ? '남은 데몬 읽지 못함' : `남은 데몬 ${left.length}${left.length ? ` (${left.join(', ')})` : ''}`)
+console.log(left === null ? `실패: 남은 데몬 수를 읽지 못함 — ${tallyLine({ ok, total, skipped })}` : tallyLine({ ok, total, skipped }))
+process.exitCode = ok === total && skipped === 0 && left !== null && left.length === 0 ? 0 : 1

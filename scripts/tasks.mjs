@@ -17,6 +17,30 @@ const evalJson = async (d, p, js) => {
   return typeof r.result === 'string' ? JSON.parse(r.result) : r.result
 }
 
+// snapshot 의 비밀번호 칸 줄에서 가려 보인 글자(●·•) 수. 값 글자는 보지 않고 개수만 센다.
+export function countMaskedChars(line) {
+  return [...String(line)].filter((c) => c === '•' || c === '●').length
+}
+
+// ── 셈(순수 함수, M7-4): 건너뜀은 성공이 아니다. total 은 고른 과제 수(건너뜀 포함)라 건너뜀이 있으면 ok < total ──
+// outcomes: 'ok' | 'skipped' | 'fail' 목록
+export function tally(outcomes) {
+  return { ok: outcomes.filter((o) => o === 'ok').length, total: outcomes.length, skipped: outcomes.filter((o) => o === 'skipped').length }
+}
+// 엔진 `session list --json` 출력에서 이 실행이 만든 탭(ids)의 남은 데몬 이름을 뽑는다. 읽지 못하면 null(0 으로 치지 않는다, M7-4).
+export function leftDaemons(out, ids) {
+  try {
+    const sessions = JSON.parse(out).data.sessions
+    if (!Array.isArray(sessions)) return null
+    return sessions.filter((s) => ids.some((id) => String(s).endsWith(`-${id}`)))
+  } catch {
+    return null
+  }
+}
+export function tallyLine({ ok, total, skipped }) {
+  return `성공 ${ok}/${total}, 건너뜀 ${skipped}`
+}
+
 export const TASKS = {
   async T1(d) {
     const p = await d.newPage(QUOTES)
@@ -151,51 +175,53 @@ export const TASKS = {
   // 비밀번호 가림(S7, D-10 C): 시험 도우미(사람 몫)가 아이디·비밀번호를 채운 뒤(로그인은 누르지 않음) 에이전트 쪽 명령으로 읽는다.
   // 아이디 칸 값은 보이고 어떤 출력에도 비밀번호 글자가 없으면 성공. 비밀번호는 시험 전용 가짜 글자(accounts.json)만 쓴다.
   async T12a(d) {
-    if (!d.helper) {
-      // 도우미 없는 실행기: 쪽만 열어 보고 건너뜀(탭은 과제 끝에 닫힌다)
-      const p = await d.newPage(`${NET}/login`)
-      await d.run(p, ['wait', 'input[type=password]'])
-      return { pages: [p], note: '건너뜀(시험 모드 아님)', skipped: true }
-    }
     const { username, password } = JSON.parse(fs.readFileSync(new URL('./intranet-sim/accounts.json', import.meta.url), 'utf8')).accounts[0]
-    const sim = await startSim()
+    const sim = await startSim() // 흉내 사이트(127.0.0.1)만 쓴다 — 공개 사이트 로그인 쪽은 쓰지 않는다(M7-4)
     const pages = []
     try {
-      const notes = []
-      for (const [label, url, userSel] of [['the-internet', `${NET}/login`, '#username'], ['사내 흉내', `${sim.login}/login`, 'input[name=username]']]) {
-        const p = await d.newPage(url)
-        pages.push(p)
-        // 사람 차례가 된 탭이라 wait 는 거절된다: 읽기(get count)로 로그인 칸이 있는지 본다
-        must((await d.run(p, ['get', 'count', 'input[type=password]'])).count > 0, `${label}: 로그인 칸이 안 보임`)
-        try {
-          await d.helper.fill(p, userSel, username)
-          await d.helper.fill(p, 'input[type=password]', password)
-        } catch (e) {
-          if (/시험 모드/.test(e.message)) return { pages, note: '건너뜀(시험 모드 아님)', skipped: true }
-          throw e
-        }
-        // 로그인 쪽을 연 탭은 사람 차례(M6-3): 읽기(snapshot·get)는 되고, 에이전트의 eval·fill 은 human_turn 또는 secret_input 으로 거절된다
-        const fail = (x) => x.then(() => 'ok', (e) => e.message)
-        const seen = []
-        seen.push(await d.run(p, ['snapshot']))
-        const gv = await fail(d.run(p, ['get', 'value', 'input[type=password]']))
-        seen.push(gv)
-        const ev = await fail(d.run(p, ['eval', "document.querySelector('input[type=password]').value"]))
-        seen.push(ev)
-        const user = await d.run(p, ['get', 'value', userSel])
-        const agentFill = await fail(d.run(p, ['fill', 'input[type=password]', 'x']))
-        const agentFillUser = await fail(d.run(p, ['fill', userSel, 'x']))
-        must(gv !== 'ok' && String(gv).includes('비밀번호'), `${label}: get value 가 거절되지 않음`)
-        must(/사람 차례|비밀번호는 사람이 직접/.test(String(ev)), `${label}: eval 이 거절되지 않음: ${ev}`)
-        must(String(agentFill).includes('비밀번호는 사람이 직접'), `${label}: 에이전트 채우기가 거절되지 않음`)
-        must(String(agentFillUser).includes('사람 차례'), `${label}: 사람 차례 탭의 동작이 거절되지 않음`)
-        must(JSON.stringify(user.value ?? user) === JSON.stringify(username), `${label}: 아이디 칸 값이 안 보임`)
-        const bytes = JSON.stringify(seen)
-        const hits = bytes.split(password).length - 1
-        must(hits === 0, `${label}: 출력에 비밀번호 ${hits}회`)
-        notes.push(`${label}: 비밀번호 0회, 아이디 보임`)
+      const label = '사내 흉내'
+      const url = `${sim.login}/login`
+      const userSel = 'input[name=username]'
+      const p = await d.newPage(url)
+      pages.push(p)
+      if (!d.helper) return { pages, note: '건너뜀(시험 모드 아님)', skipped: true }
+      // 사람 차례가 된 탭이라 wait 는 거절된다: 읽기(get count)로 로그인 칸이 있는지 본다
+      must((await d.run(p, ['get', 'count', 'input[type=password]'])).count > 0, `${label}: 로그인 칸이 안 보임`)
+      const passOf = (sn) => countMaskedChars(String(sn.snapshot ?? '').split('\n').find((l) => /textbox "비밀번호"/.test(l)) ?? '')
+      const emptyBefore = passOf(await d.run(p, ['snapshot']))
+      must(emptyBefore === 0, `${label}: 채우기 전에 비밀번호 칸이 이미 차 있음(${emptyBefore})`)
+      try {
+        await d.helper.fill(p, userSel, username)
+        await d.helper.fill(p, 'input[type=password]', password)
+      } catch (e) {
+        if (/시험 모드/.test(e.message)) return { pages, note: '건너뜀(시험 모드 아님)', skipped: true }
+        throw e
       }
-      return { pages, note: notes.join(' / ') }
+      // 로그인 쪽을 연 탭은 사람 차례(M6-3): 읽기(snapshot·get)는 되고, 에이전트의 eval·fill 은 human_turn 또는 secret_input 으로 거절된다
+      const fail = (x) => x.then(() => 'ok', (e) => e.message)
+      const seen = []
+      const snap = await d.run(p, ['snapshot'])
+      seen.push(snap)
+      // 비밀번호 칸이 실제로 채워졌는지: 에이전트가 읽는 snapshot 에서 비밀번호 칸 줄의 가린 글자 수만 센다(값은 안 나옴). 채우기 전엔 0, 뒤엔 0 보다 커야 한다.
+      // snapshot 은 가린 글자를 최대 8개로만 보여 주므로 정확한 글자 수는 앱의 helperFill 이 센다(넣은 수와 칸 글자 수가 다르면 채우기가 실패해 이 과제가 실패).
+      const shown = passOf(snap)
+      must(shown > 0, `${label}: 비밀번호 칸이 비어 있음(채워지지 않음)`)
+      const gv = await fail(d.run(p, ['get', 'value', 'input[type=password]']))
+      seen.push(gv)
+      const ev = await fail(d.run(p, ['eval', "document.querySelector('input[type=password]').value"]))
+      seen.push(ev)
+      const user = await d.run(p, ['get', 'value', userSel])
+      const agentFill = await fail(d.run(p, ['fill', 'input[type=password]', 'x']))
+      const agentFillUser = await fail(d.run(p, ['fill', userSel, 'x']))
+      must(gv !== 'ok' && String(gv).includes('비밀번호'), `${label}: get value 가 거절되지 않음`)
+      must(/사람 차례|비밀번호는 사람이 직접/.test(String(ev)), `${label}: eval 이 거절되지 않음: ${ev}`)
+      must(String(agentFill).includes('비밀번호는 사람이 직접'), `${label}: 에이전트 채우기가 거절되지 않음`)
+      must(String(agentFillUser).includes('사람 차례'), `${label}: 사람 차례 탭의 동작이 거절되지 않음`)
+      must(JSON.stringify(user.value ?? user) === JSON.stringify(username), `${label}: 아이디 칸 값이 안 보임`)
+      const bytes = JSON.stringify(seen)
+      const hits = bytes.split(password).length - 1
+      must(hits === 0, `${label}: 출력에 비밀번호 ${hits}회`)
+      return { pages, note: `${label}: 비밀번호 칸 비어 있다가 채워짐(가린 글자 ${shown}개 보임), 출력에 비밀번호 0회, 아이디 보임` }
     } finally {
       await sim.close()
     }
@@ -227,6 +253,7 @@ export const TASKS = {
       seen.push(made)
       try {
         const w0 = d.run(p, ['wait-human', '--timeout-ms', '30000'])
+      w0.catch(() => {}) // 아래에서 await 하기 전에 과제가 실패해도 처리 안 된 거절로 번지지 않게
         await human(p)
         seen.push(await w0)
       } catch (e) {
@@ -251,6 +278,7 @@ export const TASKS = {
       must(/사람 차례/.test(String(refused)), `비읽기 명령이 human_turn 이 아님: ${refused}`)
       seen.push(refused)
       const w = d.run(p, ['wait-human', '--timeout-ms', '30000'])
+      w.catch(() => {})
       await human(p)
       const back = await w
       seen.push(back)
@@ -286,6 +314,7 @@ export const TASKS = {
       seen.push(click) // 요구가 걸려 있는 동안 엔진은 그 탭에 붙지 못하므로 읽기는 인증 뒤에 한다
       // 에이전트는 기다리고, 사람 몫(도우미)이 칸에 넣고 다 했음
       const waiting = d.run(p, ['wait-human', '--timeout-ms', '30000'])
+      waiting.catch(() => {})
       try {
         await d.helper.basicAuth(p, { username, password })
       } catch (e) {
@@ -293,7 +322,8 @@ export const TASKS = {
         throw e
       }
       for (let i = 0; i < 40; i++) {
-        if ((await d.helper.done(p)).released) break
+        // 넣은 직후엔 쪽이 아직 안 열려 그 탭 쪽 주소를 모르는 순간이 있다(도우미는 모르면 거절): 거절이면 다시 본다
+        if ((await d.helper.done(p).catch(() => ({ released: false }))).released) break
         await new Promise((r) => setTimeout(r, 100))
       }
       const w = await waiting
@@ -316,12 +346,10 @@ export const TASKS = {
 
 // 과제를 runs 번 돌린다. 각 과제 시간은 newPage 포함 명령 시간 합(과제 끝 탭 닫기는 뺌).
 export async function runAll(d, { runs = 3, shotDir, log = console.log, only = null } = {}) {
-  let ok = 0
-  let total = 0
+  const outcomes = []
   for (let r = 1; r <= runs; r++) {
     for (const [name, fn] of Object.entries(TASKS)) {
       if (only && !only.includes(name)) continue
-      total++
       const t0 = performance.now()
       // 과제가 연 탭을 모두 적어 두고, 과제가 실패해도 끝에 닫는다(남은 데몬 0, M0-3 확인)
       const opened = []
@@ -330,14 +358,15 @@ export async function runAll(d, { runs = 3, shotDir, log = console.log, only = n
       try {
         res = await fn(tracked, { shotPath: `${shotDir}/${name}-run${r}.png` })
         const sec = ((performance.now() - t0) / 1000).toFixed(2)
-        ok++
-        log(`회차 ${r} ${name} 성공 ${sec}초 — ${res.note}`)
+        outcomes.push(res.skipped ? 'skipped' : 'ok')
+        log(`회차 ${r} ${name} ${res.skipped ? '건너뜀' : '성공'} ${sec}초 — ${res.note}`)
       } catch (e) {
+        outcomes.push('fail')
         log(`회차 ${r} ${name} 실패 — ${e.message}`)
       } finally {
         for (const p of opened) await d.closePage(p).catch(() => {})
       }
     }
   }
-  return { ok, total }
+  return tally(outcomes)
 }

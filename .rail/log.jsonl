@@ -529,3 +529,6 @@
 {"t":"2026-12-08T11:59:14.044Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-4"}
 {"t":"2026-12-08T11:59:14.045Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-4","role":"기능"}
 {"t":"2026-12-08T11:59:21.642Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-4","agent":"claude","role":"feature","terminal":"structworker_07664940-07e0-42cc-97dc-27d262496215","dispatch":"ctx_147a7e8137f2","name":"M7-4 시험 수치 바로잡기","spec":".orchestration/M7-4-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T12:00:35.580Z","event":"hook_passed","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"worker-busy","workers":["M7-4"]}
+{"t":"2026-12-08T12:08:04.362Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-4","result":"ok","dispatch":"ctx_147a7e8137f2","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T12:08:04.362Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-4","terminal":"structworker_07664940-07e0-42cc-97dc-27d262496215","dispatch":"ctx_147a7e8137f2"}

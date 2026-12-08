@@ -7,12 +7,27 @@
 //   alert 꼴은 click 답에 receipt.dialog, 이어 `dialog accept` 답에 loggedOut. 숨은 비밀번호 칸만 있는 업무 쪽(오알림 쪽)에는 loggedOut 이 없어야 한다.
 // 판정: 꼴 8개(위 튕김·frameset 오른쪽 프레임·iframe 안 다른 출처·alert 뒤 이동·같은 주소 200·이동 없는 화면 바꿈·401·기본 인증) 모두 맞는 까닭,
 //   오알림 쪽 2개(display:none·크기 0 칸, 0×0 iframe 안 로그인 쪽) 표시 없음, 그리고 시험 서버 기록으로 본 "실제로 풀림 응답을 냈나"(닿음)가 모두 참.
-//   닿음은 앱에 묻지 않는다(M6 뒤 풀린 탭은 사람 차례라 get 명령이 거절되므로). 시간(0.5초)은 trial 에서 쟀고 여기서는 동작 답의 왕복 ms 를 참고로만 남긴다.
+//   닿음은 앱에 묻지 않는다(M6 뒤 풀린 탭은 사람 차례라 get 명령이 거절되므로). 시간: 풀림 표시가 나와야 하는 꼴은 동작(alert 꼴은 대화 상자 닫기)을 보낸 뒤 표시 담긴 답까지 0.5초(승인 값) 안이어야 통과(M7-4).
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
+// ── 판정(순수 함수, M7-4): 승인한 0.5초(docs/decisions/T-05-logout-detect-trial.md)를 판정에 쓴다 ──
+// noticedMs: 풀림을 부른 동작을 보낸 때부터 풀림 표시가 담긴 답을 받을 때까지(alert 꼴은 대화 상자를 닫는 명령의 왕복).
+export const NOTICE_LIMIT_MS = 500
+export function noticedInTime(noticedMs, limitMs = NOTICE_LIMIT_MS) {
+  return Number.isFinite(noticedMs) && noticedMs >= 0 && noticedMs <= limitMs
+}
+// 한 꼴의 판정: 닿았고, 까닭이 맞고(오알림 쪽은 표시 없음), 풀림 표시가 나와야 하는 꼴은 0.5초 안에 알아챔
+export function judgeCase({ expect, reason, reached, noticedMs }, limitMs = NOTICE_LIMIT_MS) {
+  if (!reached) return false
+  if (!expect) return reason === null
+  return reason === expect && noticedInTime(noticedMs, limitMs)
+}
+
+async function main() {
 const root = path.resolve(import.meta.dirname, '..')
 const electron = path.join(root, 'node_modules/.bin/electron')
 if (!fs.existsSync(electron)) {
@@ -97,6 +112,7 @@ try {
       srv.hits.length = 0
       if (c.mode) srv.expire(c.mode)
       const t0 = Date.now()
+      let tAccept = 0
       let res = await run(tab, c.act)
       if (c.alert) {
         let dlg = res?.data?.receipt?.dialog ?? res?.receipt?.dialog
@@ -106,13 +122,16 @@ try {
           if (st?.data?.hasDialog) dlg = st.data
         }
         r.dialog = !!dlg
+        tAccept = Date.now()
         res = await run(tab, ['dialog', 'accept'])
       }
       r.actMs = Date.now() - t0
+      r.noticedMs = c.alert ? Date.now() - tAccept : r.actMs
       r.reason = reasonOf(res)
       await sleep(600) // 서버 기록이 다 차도록(알아챔 판정에는 쓰지 않음)
       r.reached = c.reached(srv.hits)
-      r.ok = r.reached && (c.expect ? r.reason === c.expect : r.reason === null)
+      r.ok = judgeCase({ expect: c.expect, reason: r.reason, reached: r.reached, noticedMs: r.noticedMs })
+      if (r.ok === false && r.reached && c.expect && r.reason === c.expect) r.note = `알아챔이 ${NOTICE_LIMIT_MS}ms 를 넘음(${r.noticedMs}ms)`
       if (!r.ok && !r.reached) r.note = '풀림 응답이 안 나감(시험 자체 문제)'
       await send({ op: 'tab-close', tab }).catch(() => {})
     } catch (e) {
@@ -148,3 +167,6 @@ console.log(JSON.stringify(out))
 const summary = `풀림 표시 ${marked}/${logout.length}, 오알림 ${falseAlarms}/${quiet.length}, 닿음 ${reached}/${cases.length}, 남은 데몬 ${out.leftDaemons}`
 console.log(out.pass ? `통과: ${summary}` : `실패: ${out.error ? out.error + ' — ' : ''}${summary}`)
 process.exit(out.pass ? 0 : 1)
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main()
