@@ -2,7 +2,7 @@
 // 다리 주소(토큰 포함)는 이 파일 밖으로 내보내지 않고 engine 이 환경 변수로만 쓴다.
 import { EventEmitter } from 'node:events'
 import { WebContentsView } from 'electron'
-import { HumanTurns, countGrew, pickReason } from './commands.mjs'
+import { COOKIE_MASK, HumanTurns, cookieSecretForms, countGrew, maskSecrets, maskTicketsInString, pickReason } from './commands.mjs'
 import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
@@ -63,7 +63,7 @@ export class TabManager extends EventEmitter {
   constructor(win) {
     super()
     this.#win = win
-    this.log = (m) => console.log(`[mab] ${m}`)
+    this.log = (m) => console.log(`[mab] ${this.scrub(m)}`)
     // 사람 차례(M6-3): 상태·기다림은 HumanTurns, 여기서는 셈·주소·화면을 잇는다. 열리면 그 탭을 지금 탭으로 하고 main 이 알림 등을 한다('human-turn').
     this.human = new HumanTurns({
       count: (id) => this.visiblePasswordCount(id, 800),
@@ -559,6 +559,42 @@ export class TabManager extends EventEmitter {
       )
     )
     return true
+  }
+
+  // 쿠키 값(M7-1): 그 탭 주소와 모든 프레임 출처에 닿는 쿠키의 값들(HttpOnly 포함). Electron 쿠키 저장소에서 읽고 1초 캐시한다.
+  // 값은 앱 메모리에만 있고(캐시도 탭 객체) 로그·답에는 나가지 않는다. fresh 면 캐시를 쓰지 않는다(명령이 막 받은 쿠키).
+  async cookieValuesOf(id, { fresh = false } = {}) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed()) return []
+    if (!fresh && tab.cookieCache && Date.now() - tab.cookieCache.at < 1000) return tab.cookieCache.values
+    const urls = new Set()
+    try {
+      for (const u of [wc.getURL(), ...wc.mainFrame.framesInSubtree.map((f) => f.url)]) if (/^https?:/i.test(u ?? '')) urls.add(u)
+    } catch {}
+    const values = new Set(tab.cookieCache?.values ?? []) // 읽지 못한 때도 앞서 안 값은 계속 가린다
+    try {
+      for (const list of await Promise.all([...urls].map((url) => wc.session.cookies.get({ url }).catch(() => [])))) for (const c of list) if (typeof c.value === 'string') values.add(c.value)
+    } catch {}
+    tab.cookieCache = { at: Date.now(), values: [...values] }
+    return tab.cookieCache.values
+  }
+
+  // 모든 탭의 쿠키 값(마지막 거름망·앱 기록용)
+  async allCookieValues() {
+    return [...new Set((await Promise.all([...this.#tabs.keys()].map((id) => this.cookieValuesOf(id)))).flat())]
+  }
+
+  // 앱 기록에 쓸 글에서 쿠키 값·비밀번호·로그인 표를 가린다(동기: 캐시에 있는 값만 본다).
+  scrub(text) {
+    let t = maskTicketsInString(String(text))
+    const cookies = []
+    const secrets = []
+    for (const tab of this.#tabs.values()) {
+      cookies.push(...(tab.cookieCache?.values ?? []))
+      secrets.push(...(tab.lastSecrets ?? []))
+    }
+    return maskSecrets(maskSecrets(t, secrets), cookieSecretForms(cookies), COOKIE_MASK)
   }
 
   // 이 탭에서 마지막으로 읽은 비밀번호 값들(지금 읽지 못할 때 가림에 쓴다).

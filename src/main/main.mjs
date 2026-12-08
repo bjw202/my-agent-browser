@@ -22,7 +22,7 @@ export function humanTurnNotifier({ win, quiet = isQuiet(), log = (m) => console
       front()
     } catch {}
     const fallback = (why) => {
-      log(`사람 차례 알림을 못 띄웠습니다(${why}): 탭 ${id}`)
+      log(`사람 차례 알림을 못 띄웠습니다(${why}): 탭 ${id}`) // 로그인 표·쿠키 값 없음(탭 id 만)
       try {
         bounce()
       } catch {}
@@ -96,7 +96,7 @@ export async function startService(tabs, env = process.env) {
       decrypt: (b) => safeStorage.decryptString(b),
     },
     file: loginKeepFile(env),
-    log: (m) => console.log(`[mab] ${m}`),
+    log: (m) => console.log(`[mab] ${tabs.scrub(m)}`),
   })
   await loginKeep.restore()
   cookies.on('changed', () => loginKeep.schedule())

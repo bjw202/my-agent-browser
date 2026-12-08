@@ -106,17 +106,82 @@ export const SECRET_INPUT_MSG = '비밀번호는 사람이 직접 넣습니다. 
 export const SECRET_READ_MSG = '비밀번호 칸의 값은 읽지 않습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 로그인이 끝난 뒤의 화면을 읽으세요'
 const jsonEsc = (s) => JSON.stringify(s).slice(1, -1)
 // 답 전체(data·error·receipt)의 글자 값에서 비밀번호를 가린다. 글자 그대로, JSON 으로 한 겹·두 겹 감싼 꼴, 주소 부호 꼴을 모두 본다.
-export function maskSecrets(value, secrets) {
+export function maskSecrets(value, secrets, mask = SECRET_MASK) {
   const list = [...new Set((secrets ?? []).filter((x) => typeof x === 'string' && x.length > 0))]
   if (!list.length) return value
   const forms = [...new Set(list.flatMap((x) => [jsonEsc(jsonEsc(x)), jsonEsc(x), x, encodeURIComponent(x)]))].sort((a, b) => b.length - a.length)
   const clean = (v) => {
-    if (typeof v === 'string') return forms.reduce((t, f) => t.split(f).join(SECRET_MASK), v)
+    if (typeof v === 'string') return forms.reduce((t, f) => t.split(f).join(mask), v)
     if (Array.isArray(v)) return v.map(clean)
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [clean(k), clean(x)]))
     return v
   }
   return clean(value)
+}
+// M7-1: 쿠키·저장소 값과 로그인 표(주소의 ticket 등)는 에이전트가 읽어 옮기면 사람의 로그인을 훔치는 길이 된다(감사 ①).
+export const COOKIE_MASK = '<쿠키 값 가림>'
+export const STORAGE_MASK = '<저장소 값 가림>'
+export const TICKET_MASK = '<표 가림>'
+// 쿠키 값을 글 안에서 찾아 가릴 기준: 4자 이상이고 흔한 낱말(true·none …)이 아니며 숫자만 5자 이하(1, 0, 2026 …)가 아닐 것.
+// 이보다 짧거나 흔한 값을 가리면 쪽 글과 답이 망가지는데 비해 값이 새도 얻는 것이 없다(추측할 수 있는 값). 이름·도메인 같은 메타는 늘 남긴다.
+const COMMON_COOKIE_VALUES = /^(true|false|null|undefined|none|yes|no|on|off|ko|en|ko-kr|en-us)$/i
+export const maskableCookieValue = (v) => typeof v === 'string' && v.length >= 4 && !COMMON_COOKIE_VALUES.test(v) && !/^\d{1,5}$/.test(v)
+// 쿠키 값은 글자 그대로 말고 주소 부호를 푼 꼴도 본다(document.cookie 와 쿠키 저장소가 다르게 보일 수 있다).
+export const cookieSecretForms = (values) => {
+  const out = new Set()
+  for (const v of values ?? []) {
+    if (!maskableCookieValue(v)) continue
+    out.add(v)
+    try {
+      const d = decodeURIComponent(v)
+      if (maskableCookieValue(d)) out.add(d)
+    } catch {}
+  }
+  return [...out]
+}
+// 로그인 표 꼴 질의 이름(대소문자 무시): ticket·token·access_token·id_token·session·sessionid·sid·auth·code·key·password·pw 와 그 앞에 _·-·. 로 붙은 꼴(api_key, auth_token …)
+const TICKET_NAME = '(?:[a-z0-9]+[_.-])*(?:ticket|token|access_token|id_token|session|sessionid|session_id|sid|auth|code|key|password|pw|passwd)'
+const TICKET_RE = new RegExp(`([?&;#]${TICKET_NAME}=)[^&#\\s"'<>]*`, 'gi')
+const TICKET_ENC_RE = new RegExp(`((?:%3F|%26|%3B|%23)${TICKET_NAME}(?:%3D|=))(?:(?!%26|%23)[^&#\\s"'<>])*`, 'gi') // 다른 주소 안에 부호로 싸여 든 꼴(next=…%3Fticket%3D…)
+const USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s?#@"'<>]+@/gi
+export const maskTicketsInString = (t) => t.replace(USERINFO_RE, `$1${TICKET_MASK}@`).replace(TICKET_RE, `$1${TICKET_MASK}`).replace(TICKET_ENC_RE, `$1${encodeURIComponent(TICKET_MASK)}`)
+export function maskTickets(value) {
+  const clean = (v) => {
+    if (typeof v === 'string') return maskTicketsInString(v)
+    if (Array.isArray(v)) return v.map(clean)
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [clean(k), clean(x)]))
+    return v
+  }
+  return clean(value)
+}
+// 엔진 cookies 답: 쿠키마다 name·value 가 든 개체의 value 만 가린다(이름·도메인·경로·만료·플래그는 그대로).
+export function maskCookieAnswer(value) {
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.map(walk)
+    if (v && typeof v === 'object') {
+      const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+      if ('name' in v && 'value' in v) o.value = COOKIE_MASK
+      return o
+    }
+    return v
+  }
+  return walk(value)
+}
+// 엔진 storage 읽기 답: 키는 남기고 값만 가린다. { key, value } 꼴과 { 키: 값 } 꼴(data·entries 아래)을 모두 본다.
+export function maskStorageAnswer(value) {
+  const walk = (v, mapMode) => {
+    if (Array.isArray(v)) return v.map((x) => walk(x, mapMode))
+    if (v && typeof v === 'object') {
+      if ('key' in v && 'value' in v) return { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'value' ? STORAGE_MASK : walk(x, false)])) }
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mapMode ? walk(x, true) : walk(x, /^(data|items|entries|values|storage)$/i.test(k))]))
+    }
+    if (mapMode && v !== null && v !== undefined) return STORAGE_MASK
+    return v
+  }
+  // 단일 값 답({ value: … } 만 있는 꼴)도 가린다
+  const out = walk(value, false)
+  if (out && typeof out === 'object' && !Array.isArray(out) && 'value' in out && !('key' in out)) out.value = STORAGE_MASK
+  return out
 }
 // 글자를 넣는 키인가: 한 글자(Shift+a 의 a 포함)나 Space·KeyA·Digit1 꼴
 const isCharKey = (k) => {
@@ -306,14 +371,22 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     }
     return out
   }
-  const maskAll = async (v) => maskSecrets(v, await allSecrets())
+  // 쿠키 값(M7-1): 탭 관리가 Electron 쿠키 저장소에서 읽어 짧게 캐시한다. 없는 탭 관리(가짜 탭)는 빈 목록.
+  const cookieSecrets = async (id, fresh = false) => {
+    try {
+      return cookieSecretForms(id ? await tabs.cookieValuesOf?.(id, { fresh }) : await tabs.allCookieValues?.())
+    } catch {
+      return []
+    }
+  }
+  const maskAll = async (v) => maskSecrets(maskSecrets(v, await allSecrets()), await cookieSecrets(), COOKIE_MASK)
   // 탭을 막 만든 뒤: 앞 셈 0 으로 보고, 풀림이면 답에 receipt.loggedOut (처음 연 쪽이 곧바로 로그인 쪽이어도 같다)
   const withLoggedOut = async (info) => {
     if (typeof tabs.loginCheck !== 'function' || !info?.id) return info
     const loggedOut = await tabs.loginCheck(info.id, { count: 0, t0: 0 })
     return loggedOut ? { ...info, receipt: { loggedOut } } : info
   }
-  return async function handle(req) {
+  const inner = async function handle(req) {
     const op = req?.op
     // 사람이 "다 했음"을 눌러 풀릴 때까지 기다린다. 사람 차례가 아니면 곧바로 { waited: false }.
     if (op === 'wait-human') {
@@ -525,17 +598,28 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         const d = tabs.dialogOf?.(id)
         r.error = d ? dialogMessage(id, d) : `${r.timedOut / 1000}초 안에 끝나지 않았습니다${stopped ? '(멈춘 이동을 끊음)' : ''}. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''} — 다시 하기 전에 mab --tab ${id} get url 이나 snapshot -i 로 보세요`
       }
+      // 쿠키·저장소 읽기는 이름·키만 남긴다. 쓰기(set)·지우기는 지금 규칙 그대로(전체 지우기는 위에서 거절).
+      if (r.success && view[0] === 'cookies' && view[1] !== 'set' && view[1] !== 'clear') r.data = maskCookieAnswer(r.data)
+      if (r.success && view[0] === 'storage' && (view[1] === 'local' || view[1] === 'session') && view[2] !== 'set' && view[2] !== 'clear') r.data = maskStorageAnswer(r.data)
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
       const [receipt0, loggedOut] = await Promise.all([receiptOf(id, args, urlBefore), loginBegin ? tabs.loginCheck(id, loginBegin) : null])
       const receipt = loggedOut ? { ...(receipt0 ?? {}), loggedOut } : receipt0
       // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
       const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? []), ...(tabs.lastSecretsOf?.(id) ?? [])] : []
-      const out = (v) => maskSecrets(redact(v, endpoint), secrets)
+      // 명령이 끝난 지금의 쿠키 값(이 명령이 새로 받은 세션 쿠키 포함)을 새로 읽어 가린다
+      const cookies = await cookieSecrets(id, true)
+      const out = (v) => maskTickets(maskSecrets(maskSecrets(redact(v, endpoint), secrets), cookies, COOKIE_MASK))
       if (!r.success) return { ok: false, error: out(r.error), tab: id, ...(receipt ? { receipt: out(receipt) } : {}) }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
       if (receipt) data.receipt = receipt
       return { ok: true, data: out(data), tab: id }
     }
     return { ok: false, code: 'usage', error: `모르는 요청입니다: ${op}` }
+  }
+  // 마지막 거름망(M7-1): 어떤 길로 나가든(run·탭 목록·사람 차례·오류·영수증) 쿠키 값과 로그인 표 꼴 값을 가린다.
+  // 쿠키 값은 모든 탭이 닿는 것을 모아 본다(한 탭의 값이 다른 탭 답에 섞여 나오는 경우까지).
+  return async function handle(req) {
+    const res = await inner(req)
+    return maskTickets(maskSecrets(res, await cookieSecrets(), COOKIE_MASK))
   }
 }
