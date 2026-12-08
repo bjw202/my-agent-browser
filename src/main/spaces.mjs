@@ -63,6 +63,8 @@ export class Spaces {
     if (!sp) return { error: `작업 공간 ${spaceId} 가 없습니다 (mab space list)` }
     const mine = this.tabsOf(spaceId)
     const unknown = keep.filter((k) => !mine.some((t) => t.id === k))
+    const human = unknown.find((k) => { const t = this.tabs.list().find((x) => x.id === k); return t && !this.closable(t) })
+    if (human) return { error: HUMAN_TAB(human) }
     if (unknown.length) return { error: `남길 탭 ${unknown.join(', ')} 는 작업 공간 ${spaceId} 의 탭이 아닙니다 (지금 탭: ${mine.map((t) => t.id).join(', ') || '없음'})` }
     const closed = []
     const kept = []
@@ -71,7 +73,7 @@ export class Spaces {
       if (keep.includes(t.id)) {
         this.release(t.id)
         kept.push(t.id)
-      } else if (t.openedBy === 'human') {
+      } else if (t.openedBy === 'human' && !t.opener) { // 받아 쓴 사람 탭만 돌려준다(그 탭이 연 새 창은 작업 공간 것, M3-1 확인)
         this.release(t.id)
         returned.push(t.id)
       } else {

@@ -35,7 +35,7 @@ export class TabManager extends EventEmitter {
     const wc = view.webContents
     // 페이지가 새 창을 열면 막고, 같은 주인의 새 mab 탭으로 연다(원래 탭은 그대로 남는다).
     wc.setWindowOpenHandler(({ url: next }) => {
-      if (/^https?:|^about:blank$/.test(next)) void this.create({ url: next, owner: tab.owner, space: tab.space, openedBy: tab.openedBy, activate: false, opener: tab }).catch(() => {})
+      if (/^https?:|^about:blank$/.test(next)) void this.create({ url: next, owner: tab.owner, space: tab.space, openedBy: tab.space ? 'agent' : tab.openedBy, activate: false, opener: tab }).catch(() => {})
       return { action: 'deny' }
     })
     for (const ev of ['page-title-updated', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, () => this.#changed())

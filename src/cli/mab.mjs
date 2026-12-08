@@ -64,6 +64,8 @@ export function parseArgs(argv, env = process.env) {
     if (sub === 'list') return { req: { op: 'space-list' } }
     if (['finish', 'handoff', 'takeover'].includes(sub)) {
       if (!plain[0]) return { error: `어느 작업 공간인지 적으세요: mab space ${sub} <s1> (목록: mab space list)` }
+      // 남길 탭을 공백·= 로 적으면 말없이 닫히는 탭이 생긴다(되돌릴 수 없음, M3-1 확인): 쉼표 꼴만 받는다
+      if (plain.length > 1 || more.some((x) => x.startsWith('--keep='))) return { error: '남길 탭은 쉼표로 이어 적으세요: mab space finish s1 --keep t3,t4' }
       return { req: { op: `space-${sub}`, space: plain[0], keep: opt('--keep').flatMap((k) => k.split(',')).filter(Boolean) } }
     }
     return { error: '쓰는 법: mab space create [이름] | list | finish <id> [--keep t3,t5]' }
