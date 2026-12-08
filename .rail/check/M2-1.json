@@ -1,0 +1,6 @@
+{"must":[
+{"what":"엔진 batch·wait --download 막음이 args[0] 만 봐서, 앞에 전역 옵션(--json 등)을 붙이면 엔진에 그대로 닿는다 (실제 앱에서 `mab --tab t2 --json wait --download x.pdf` 가 막히지 않고 엔진까지 가 시간 초과, `--json batch` 도 막힘 메시지 없이 엔진 도달)","repro":".rail/check/M2-1/guard-bypass.test.mjs 첫 시험"},
+{"what":"mab js 에서 앱이 꺼져 있으면 종료 코드 1 (일반 mab 명령과 도움말은 3)","repro":".rail/check/M2-1/guard-bypass.test.mjs 둘째 시험"}
+],"nice":[
+{"what":"blockedReason 이 모든 인자를 훑어 fill 에 넣을 글이 '-p'·'--proxy' 면 거절, waitForText('--download') 도 거절(오탐)"}
+]}
