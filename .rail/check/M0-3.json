@@ -1,0 +1,8 @@
+{"must":[
+{"what":"scripts/tasks.mjs runAll 은 과제가 throw 하면 res 가 undefined 라 그 과제가 연 탭을 닫지 못한다 → 실패한 과제마다 탭과 엔진 데몬이 남아 '남은 데몬 0' 기준을 어김(실측: T2·T3 실패 6회에서 데몬 6개 남음, 실행기 종료 코드 1)","repro":".rail/check/M0-3/leak-on-failure.test.mjs"},
+{"what":"떠 있는 앱(pid 45027, 10:39 시작)에서 `node scripts/run-tasks.mjs --runs 3` 이 성공 9/15: 진짜 마우스 click 이 쪽을 넘기지 않아(JS .click() 은 넘어감) T2 '분류 All products', T3 wait 25초 시간초과가 3회 모두 남. 앱이 가려진 창이라 생긴 환경 문제일 수 있으나 목표 15/15 는 이 앱에서 안 보임","repro":"node bin/mab.mjs tab create --url https://quotes.toscrape.com/ 후 --tab <id> click 'li.next a' → 2초 뒤 get url 이 그대로 /"}
+],
+"nice":[
+{"what":"run-tasks 는 --runs 뒤 값이 숫자가 아니거나 0 이면 1회로 조용히 대체한다"},
+{"what":"실행기가 시작할 때 앱이 만든 이전 실행의 남은 탭(owner run-tasks-*)을 정리하지 않는다"}
+]}
