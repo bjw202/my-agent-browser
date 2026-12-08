@@ -641,3 +641,7 @@
 {"t":"2026-12-08T15:57:36.360Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-14"}
 {"t":"2026-12-08T15:57:36.362Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-14","role":"고침"}
 {"t":"2026-12-08T15:58:12.519Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-14","agent":"claude","role":"fix","terminal":"structworker_6e6fb635-c2ba-4be0-9a71-6b4689418537","dispatch":"ctx_91e7749b3afe","name":"M7-14 다시 리뷰 must 11·12·13 — 약해진 시험 바로잡기 (리더가 어긴…","spec":".orchestration/M7-14-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T16:07:26.179Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-14","result":"ok","dispatch":"ctx_91e7749b3afe","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T16:07:26.179Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-14","terminal":"structworker_6e6fb635-c2ba-4be0-9a71-6b4689418537","dispatch":"ctx_91e7749b3afe"}
+{"t":"2026-12-08T16:09:20.955Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-14"}
+{"t":"2026-12-08T16:09:20.956Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-14","role":"고침","note":"재현 98/98, node --test 376/376, T-05 통과 8/8(리더 직접), long-run 우회 0(작업자)","commit":"ad99330"}
