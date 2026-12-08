@@ -419,6 +419,15 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (refused) return refused
       // 사람 차례인 탭: 읽기 말고는 엔진에 닿기 전에 거절한다(비밀번호 칸 입력 거절이 먼저, 시험 도우미는 지나간다)
       if (!(testMode && req.helper === true) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
+      // 기본 인증 요구가 걸린 탭: 쪽이 적재 중이라 엔진이 붙지 못하고 16초 뒤 실패한다. 읽기는 앱이 직접 정직하게 답한다(M6-4).
+      const authWait = tabs.basicAuthOf?.(id)
+      if (authWait && args[0] !== 'dialog') {
+        const note = '기본 인증을 기다리는 중 — 사람 차례'
+        const sub = view[0] === 'get' ? view[1] : view[0]
+        const data = sub === 'url' ? { url: authWait.url } : sub === 'title' ? { title: note } : sub === 'text' ? { text: note, origin: authWait.url } : sub === 'snapshot' ? { snapshot: note, origin: authWait.url, refs: {} } : null
+        if (data) return { ok: true, data: await maskAll(data), tab: id }
+        return { ok: false, code: 'human_turn', error: `${note}입니다. 이 탭은 기본 인증 입력을 기다리는 동안 쪽이 열리지 않아 ${view[0]} 는 할 수 없습니다. get url·get title·get text·snapshot 만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
+      }
       const urlBefore = tabs.urlOf?.(id)
       const watch = LOGIN_WATCH.has(args[0]) && !(args[0] === 'dialog' && args[1] === 'status') && typeof tabs.loginBegin === 'function' && typeof tabs.loginCheck === 'function'
       const loginBegin = watch ? await tabs.loginBegin(id) : null

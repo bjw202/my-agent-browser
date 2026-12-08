@@ -422,3 +422,5 @@
 {"t":"2026-12-08T09:47:06.028Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-4-check","result":"ok","dispatch":"ctx_aac0b9c9b1c5","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T09:47:06.028Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-4-check","terminal":"structworker_770441ee-dca6-465e-91a6-8a967463e0d2","dispatch":"ctx_aac0b9c9b1c5"}
 {"t":"2026-12-08T09:48:47.804Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-4-fix","agent":"claude","role":"fix","terminal":"structworker_31597403-a7d1-4725-9e91-63eb9daa33c8","dispatch":"ctx_e0914a9d3434","name":"M6-4-fix 기본 인증을 기다리는 탭에서도 읽기 명령이 된다","spec":".orchestration/M6-4-fix-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T09:51:21.000Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-4-fix","result":"ok","dispatch":"ctx_e0914a9d3434","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T09:51:21.000Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-4-fix","terminal":"structworker_31597403-a7d1-4725-9e91-63eb9daa33c8","dispatch":"ctx_e0914a9d3434"}

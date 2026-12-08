@@ -276,7 +276,14 @@ export class TabManager extends EventEmitter {
     } catch {
       origin = `${authInfo?.host ?? ''}:${authInfo?.port ?? ''}`
     }
-    tab.basicAuth = { callback, origin, realm: String(authInfo?.realm ?? '').slice(0, 60) }
+    let url = ''
+    try {
+      const u = new URL(String(details?.url ?? ''))
+      u.username = ''
+      u.password = ''
+      url = u.href
+    } catch {}
+    tab.basicAuth = { callback, origin, url, realm: String(authInfo?.realm ?? '').slice(0, 60) }
     tab.onAuth?.()
     this.log(`기본 인증 요구 (탭 ${tab.id})`)
     this.human.open(tab.id, 'basicAuth', tab.workUrl || this.urlOf(tab.id))
@@ -345,6 +352,12 @@ export class TabManager extends EventEmitter {
 
   async #clearBarFields() {
     if (this.bar && !this.bar.isDestroyed()) await this.bar.executeJavaScript(`for (const i of ['#mab-basic-user', '#mab-basic-pass']) { const e = document.querySelector(i); if (e) e.value = '' }`).catch(() => {})
+  }
+
+  // 기본 인증 요구가 걸려 있는 탭의 요구한 주소·출처(없으면 null). 이 동안 엔진은 그 탭에 붙지 못하므로 읽기는 앱이 직접 답한다(M6-4).
+  basicAuthOf(id) {
+    const a = this.#tabs.get(id)?.basicAuth
+    return a ? { url: a.url || a.origin, origin: a.origin, realm: a.realm } : null
   }
 
   // 사람 차례(M6-3)
