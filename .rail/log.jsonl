@@ -517,3 +517,6 @@
 {"t":"2026-12-08T11:53:06.542Z","event":"hook_passed","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"worker-busy","workers":["M7-3"]}
 {"t":"2026-12-08T11:54:50.198Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-3","result":"ok","dispatch":"ctx_b7aa755c4d41","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T11:54:50.198Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-3","terminal":"structworker_0248bb90-a438-4322-8649-0219ea1b2c9e","dispatch":"ctx_b7aa755c4d41"}
+{"t":"2026-12-08T11:55:10.720Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-3-check","agent":"claude","role":"check","terminal":"structworker_bc05e735-09db-4ae0-b249-331d608cc749","dispatch":"ctx_f5f760e2d1e0","name":"M7-3-check 시험 모드 격리 확인","spec":".orchestration/M7-3-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T11:56:48.182Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-3-check","result":"ok","dispatch":"ctx_f5f760e2d1e0","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T11:56:48.182Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-3-check","terminal":"structworker_bc05e735-09db-4ae0-b249-331d608cc749","dispatch":"ctx_f5f760e2d1e0"}
