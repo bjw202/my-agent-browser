@@ -1,0 +1,66 @@
+// S1 자동 확인: 앱을 띄운 채 `node scripts/run-tasks.mjs --runs 3` → 마지막 줄 "성공 15/15".
+// 에이전트처럼 명령마다 mab 를 새로 부른다(명령 하나 = 프로세스 하나). 끝나면 이 실행이 만든 탭의 엔진 데몬이 남았는지 센다.
+import { execFile } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { engineBinary } from '../src/main/engine.mjs'
+import { engineSocketDir } from '../src/main/paths.mjs'
+import { runAll } from './tasks.mjs'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const MAB = path.join(ROOT, 'bin', 'mab.mjs')
+const runs = Number(process.argv[process.argv.indexOf('--runs') + 1]) || (process.argv.includes('--runs') ? 3 : 1)
+const SESSION = `run-tasks-${process.pid}`
+
+function mab(args) {
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, [MAB, '--session', SESSION, ...args], { timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) return reject(new Error(String(stderr).trim() || err.message))
+      try {
+        resolve(JSON.parse(stdout))
+      } catch {
+        reject(new Error(`JSON 아님: ${String(stdout).slice(0, 200)}`))
+      }
+    })
+  })
+}
+
+const made = []
+const driver = {
+  async newPage(url) {
+    const t = await mab(['tab', 'create', '--url', url])
+    made.push(t.id)
+    return t.id
+  },
+  run: (tab, args) => mab(['--tab', tab, ...args]),
+  closePage: (tab) => mab(['tab', 'close', tab])
+}
+
+function liveSessions() {
+  return new Promise((resolve) => {
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => {
+      try {
+        resolve(JSON.parse(out).data.sessions ?? [])
+      } catch {
+        resolve([])
+      }
+    })
+  })
+}
+
+try {
+  await mab(['tab', 'list'])
+} catch (e) {
+  console.error(e.message)
+  process.exit(3)
+}
+const shotDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mab-shots-'))
+const { ok, total } = await runAll(driver, { runs, shotDir, log: (l) => console.log(l) })
+await new Promise((r) => setTimeout(r, 500)) // 데몬은 close 답 뒤 ~100ms 안에 끝난다
+const left = (await liveSessions()).filter((s) => made.some((id) => s.endsWith(`-${id}`)))
+console.log(`사진 폴더: ${shotDir}`)
+console.log(`남은 데몬 ${left.length}${left.length ? ` (${left.join(', ')})` : ''}`)
+console.log(`성공 ${ok}/${total}`)
+process.exitCode = ok === total && left.length === 0 ? 0 : 1

@@ -1,3 +1,17 @@
 # my-agent-browser
 
-맥용 작은 단독 브라우저와, 에이전트(Claude Code·Codex)가 조종하는 명령줄 도구. Orca(MIT) 브라우저 구조와 agent-browser(Apache-2.0)를 바탕으로 한다.
+맥용 작은 단독 브라우저와, 에이전트(Claude Code·Codex)가 조종하는 명령줄 도구 `mab`. 엔진은 agent-browser 0.43.0(Apache-2.0)을 그대로 쓰고, 탭을 엔진에 잇는 다리는 Orca(MIT)에서 잘라 왔다. 출처와 라이선스: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## 쓰는 법 세 줄
+
+```
+npm install && npm start                                  # 앱(창)을 띄운다
+node bin/mab.mjs tab create --url https://quotes.toscrape.com/   # 새 탭 → {"id":"t2",...}
+node bin/mab.mjs --tab t2 get title                       # 그 탭에 명령 (snapshot -i, click, fill, screenshot …)
+```
+
+`npm link` 하면 `mab` 로 바로 부를 수 있다. 전체 도움말은 `mab --help`.
+
+## 따라 만들기
+
+[docs/HOW-TO-BUILD.md](docs/HOW-TO-BUILD.md) — 비개발자도 따라 할 수 있는 순서와, 왜 이렇게 만들었는지.
