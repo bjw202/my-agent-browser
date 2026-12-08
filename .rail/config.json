@@ -47,5 +47,8 @@
   "coordinatorMay": [
     "start",
     "test-edit"
-  ]
+  ],
+  "audit": {
+    "afterRisky": true
+  }
 }
