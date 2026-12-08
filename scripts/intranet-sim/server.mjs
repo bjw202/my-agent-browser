@@ -98,7 +98,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     if (path === '/account/hidden') return send(res, 200, page('숨은 칸', '<h1>숨은 칸 쪽</h1><input type="password" name="h1" style="display:none"><input type="password" name="h2" style="width:0;height:0;border:0;padding:0">')), true
     return false
   }
-  // (M8) frameset·다른 출처 iframe 쪽: routeExtraPages 에 경로를 더한다.
+  // (M9) frameset·다른 출처 iframe 쪽: routeExtraPages 에 경로를 더한다.
   const routeExtraPages = (_req, _res, _path) => false
   // (M6~) 느린 쪽: 응답을 늦추는 경로를 routeExtraPages 에 더한다.
 
