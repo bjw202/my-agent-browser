@@ -11,7 +11,7 @@
 - 이 파일은 모든 세션에 통째로 들어가므로 늘 읽힐 것(무엇·코드 지도·꼭 지킬 몇 줄)만 짧게 둔다(한도 `.rail/config.json` 의 `sizeKB`, 넘으면 닫기가 막힌다). 특정 파일을 만질 때만 필요한 규칙은 `.claude/rules/<이름>.md` 에 머리말 `paths:`(glob 목록)로 두거나 그 폴더의 `CLAUDE.md` 에 둔다(그 파일을 읽고 쓸 때만 읽힌다). `@` 가져오기는 시작 때 다 읽히므로 쓰지 않는다.
 
 ## 코드 지도
-- `src/main/` 앱: 창·탭 줄(main, tabbar.*), 탭마다 WebContentsView+다리+대화 상자·새 창·비밀번호 칸 신호(tabs), 소켓 서버(server), 요청 나누기·거절·가림·영수증(commands), 엔진 부르기·데몬 정리(engine), 내려받기(downloads), 작업 공간(spaces), 맥 전용 자리(paths) — `.claude/rules/engine.md`
+- `src/main/` 앱: 창·탭 줄(main, tabbar.*), 탭마다 WebContentsView+다리+대화 상자·새 창·비밀번호 칸 신호(tabs), 소켓 서버(server), 요청 나누기·거절·가림·영수증(commands), 엔진 부르기·데몬 정리(engine), 내려받기(downloads), 작업 공간(spaces), 로그인 유지(login-keep: 세션 쿠키를 safeStorage 로 암호화해 앱 자리에 남겼다 되살림), 맥 전용 자리(paths) — `.claude/rules/engine.md`
 - `src/vendor/orca/` Orca 에서 잘라 온 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
 - `src/cli/mab.mjs`, `bin/mab.mjs` 명령줄: 소켓에 JSON 한 줄. `mab js` 실행기(script.mjs, 걸음마다 소켓 요청, `--timeout-ms`), 에이전트 안내 `mab skill`(skill.mjs, 8KB 이하) — `.claude/rules/engine.md`
 - `scripts/` 과제 실행기(`run-tasks.mjs`+`tasks.mjs`, T1~T12a), 섞임 시험(`mix-test.mjs`), ego-lite 비교(`compare.mjs`), 사내 흉내 사이트(`intranet-sim/`, 127.0.0.1 로그인·업무 두 출처, 가짜 계정은 `accounts.json` 에만), 시험 도우미(`helper.mjs`, 사람 몫 — 앱이 `MAB_TEST_MODE=1` 일 때만)

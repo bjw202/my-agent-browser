@@ -1,13 +1,14 @@
 // 앱 시작점: 창 하나, 위에 탭 줄, 아래에 지금 탭. 조종 길은 탭마다 다리(tabs.mjs)뿐이고,
 // 앱 전체를 여는 원격 디버깅 포트 스위치는 쓰지 않는다(판정 보고 위험 2).
-import { app, BaseWindow, ipcMain, session, WebContentsView } from 'electron'
+import { app, BaseWindow, ipcMain, safeStorage, session, WebContentsView } from 'electron'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHandler } from './commands.mjs'
 import { attachDownloads } from './downloads.mjs'
 import { Engine } from './engine.mjs'
-import { APP_NAME, engineSocketDir, mabHome, socketPath } from './paths.mjs'
+import { createLoginKeep } from './login-keep.mjs'
+import { APP_NAME, engineSocketDir, loginKeepFile, mabHome, socketPath } from './paths.mjs'
 import { startServer } from './server.mjs'
 import { TAB_BAR_HEIGHT, TabManager } from './tabs.mjs'
 
@@ -49,14 +50,30 @@ export async function startService(tabs, env = process.env) {
   const swept = await engine.sweep()
   if (swept.length) console.log(`[mab] 지난번 데몬 ${swept.length}개를 닫았습니다`)
   tabs.beforeClose = (id, endpoint) => engine.close(id, endpoint)
+  // 로그인 유지: 첫 탭 전에 남긴 세션 쿠키를 되살리고, 쿠키가 바뀌면 잠깐 모아 다시 남긴다(갑자기 죽어도 남게).
+  const cookies = session.defaultSession.cookies
+  const loginKeep = createLoginKeep({
+    cookies,
+    crypto: {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (s) => safeStorage.encryptString(s),
+      decrypt: (b) => safeStorage.decryptString(b),
+    },
+    file: loginKeepFile(env),
+    log: (m) => console.log(`[mab] ${m}`),
+  })
+  await loginKeep.restore()
+  cookies.on('changed', () => loginKeep.schedule())
   attachDownloads(session.defaultSession, tabs, path.join(mabHome(env), 'downloads'))
   const server = await startServer(createHandler({ tabs, engine, testMode: env.MAB_TEST_MODE === '1' }), { socketPath: socketPath(env) })
   const closeAll = async () => {
+    await loginKeep.flush().catch(() => {}) // 끄기 전에 로그인부터 남긴다
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
     await engine.sweep() // 탭 밖에서 생긴 데몬까지(이 앱 소켓 폴더 것만)
     await server.close()
+    tabs.beforeClose = null // 정리 뒤 창이 닫히며 탭이 정리될 때 데몬을 다시 띄우지 않게
   }
-  return { engine, server, closeAll }
+  return { engine, server, closeAll, loginKeep }
 }
 
 if (process.env.MAB_NO_AUTOSTART !== '1') {
@@ -77,6 +94,8 @@ if (process.env.MAB_NO_AUTOSTART !== '1') {
       })
     // 끝날 때 이 앱이 띄운 데몬을 모두 닫는다.
     let quitting = false
+    // 터미널·프로세스 관리자가 보낸 끄기 신호도 사람이 창을 닫은 것처럼 정리 길(before-quit)로 끈다.
+    for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => app.quit())
     app.on('before-quit', (e) => {
       if (quitting || !service) return
       e.preventDefault()

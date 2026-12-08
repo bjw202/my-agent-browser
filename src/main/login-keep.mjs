@@ -1,0 +1,155 @@
+// 로그인 유지: 만료 없는 세션 쿠키를 암호화해 파일에 남겼다가 앱이 켜질 때 되살린다(D-11 B).
+// 운영체제와 Electron 을 모른다. 쿠키 저장소(get/set 꼴)·암호화(available/encrypt/decrypt)·파일 자리·기록 함수를 받아 쓴다.
+// 앱 기록에는 쿠키 개수만 적고 이름·값·도메인은 어디에도 적지 않는다.
+import fs from 'node:fs'
+import path from 'node:path'
+
+const FORMAT = 1
+
+export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounceMs = 2000 }) {
+  let forgotten = false
+  let lastSaved = null // 마지막으로 파일에 쓴 내용(같으면 다시 안 씀)
+  let timer = null
+  let chain = Promise.resolve() // 쓰기는 한 줄로 이어서 한다
+  let warnedUnavailable = false
+
+  const removeFile = () => {
+    try {
+      fs.rmSync(file, { force: true })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const unavailable = () => {
+    if (!crypto.available()) {
+      removeFile()
+      if (!warnedUnavailable) log('로그인을 남기지 않습니다: 이 컴퓨터에서 암호화를 쓸 수 없음')
+      warnedUnavailable = true
+      return true
+    }
+    return false
+  }
+
+  const pick = (c) => ({
+    name: c.name,
+    value: c.value,
+    domain: c.domain,
+    path: c.path,
+    secure: !!c.secure,
+    httpOnly: !!c.httpOnly,
+    sameSite: c.sameSite,
+  })
+
+  async function saveNow() {
+    if (forgotten) return false
+    if (unavailable()) return false
+    let all
+    try {
+      all = await cookies.get({})
+    } catch {
+      log('로그인을 남기지 못했습니다: 쿠키를 읽을 수 없음')
+      return false
+    }
+    const keep = all.filter((c) => c.session === true).map(pick)
+    if (keep.length === 0) {
+      lastSaved = null
+      return removeFile()
+    }
+    const plain = JSON.stringify({ v: FORMAT, cookies: keep })
+    if (plain === lastSaved && fs.existsSync(file)) return false
+    try {
+      const dir = path.dirname(file)
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+      fs.chmodSync(dir, 0o700)
+      const tmp = `${file}.${process.pid}.tmp`
+      fs.writeFileSync(tmp, crypto.encrypt(plain), { mode: 0o600 })
+      fs.chmodSync(tmp, 0o600)
+      fs.renameSync(tmp, file)
+      lastSaved = plain
+      log(`로그인을 남겼습니다: 세션 쿠키 ${keep.length}개`)
+      return true
+    } catch {
+      log('로그인을 남기지 못했습니다: 파일을 쓸 수 없음')
+      return false
+    }
+  }
+
+  const enqueue = () => {
+    chain = chain.then(saveNow, saveNow).catch(() => false)
+    return chain
+  }
+
+  const toDetails = (c) => {
+    const host = String(c.domain ?? '').replace(/^\./, '')
+    const d = {
+      url: `${c.secure ? 'https' : 'http'}://${host}${c.path || '/'}`,
+      name: c.name,
+      value: c.value,
+      path: c.path || '/',
+      secure: !!c.secure,
+      httpOnly: !!c.httpOnly,
+    }
+    if (String(c.domain ?? '').startsWith('.')) d.domain = c.domain // 호스트 전용 쿠키는 도메인을 넣지 않는다
+    if (c.sameSite) d.sameSite = c.sameSite
+    return d // 만료는 넣지 않는다(다시 세션 쿠키)
+  }
+
+  return {
+    // 켤 때 첫 탭 전에 부른다. 되살린 쿠키 개수를 돌려 준다.
+    async restore() {
+      if (!fs.existsSync(file)) return 0
+      if (unavailable()) return 0
+      let list
+      try {
+        const obj = JSON.parse(crypto.decrypt(fs.readFileSync(file)))
+        if (obj?.v !== FORMAT || !Array.isArray(obj.cookies)) throw new Error('모양이 다름')
+        list = obj.cookies
+      } catch {
+        removeFile()
+        log('남긴 로그인 파일이 깨져 지웠습니다')
+        return 0
+      }
+      let n = 0
+      for (const c of list) {
+        try {
+          if (!c || typeof c.name !== 'string' || typeof c.value !== 'string' || typeof c.domain !== 'string') continue
+          await cookies.set(toDetails(c))
+          n++
+        } catch {
+          // 한 개가 안 들어가도 나머지는 계속
+        }
+      }
+      log(`로그인을 되살렸습니다: 세션 쿠키 ${n}개`)
+      return n
+    },
+    // 쿠키가 바뀐 뒤 잠깐 모아 한 번 남긴다.
+    schedule() {
+      if (forgotten) return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = null
+        void enqueue()
+      }, debounceMs)
+      timer.unref?.()
+    },
+    // 끌 때: 모아 둔 것을 기다리지 않고 바로 남기고 끝날 때까지 기다린다.
+    async flush() {
+      clearTimeout(timer)
+      timer = null
+      return enqueue()
+    },
+    // M5-2 가 부른다: 남긴 것을 지우고 이번 실행 동안 남기지 않는다. 지운 파일이 있었는지 돌려 준다.
+    async forget() {
+      forgotten = true
+      clearTimeout(timer)
+      timer = null
+      await chain.catch(() => {})
+      const had = fs.existsSync(file)
+      removeFile()
+      lastSaved = null
+      return had
+    },
+  }
+}

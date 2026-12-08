@@ -314,3 +314,5 @@
 {"t":"2026-12-08T07:51:13.644Z","event":"gate_passed","stage":"milestone","milestone":"M5","target":"step-start","step":"M5-1"}
 {"t":"2026-12-08T07:51:13.646Z","event":"step_start","stage":"milestone","milestone":"M5","step":"M5-1","role":"기능"}
 {"t":"2026-12-08T07:51:47.781Z","event":"worker_start","stage":"milestone","milestone":"M5","step":"M5-1","agent":"claude","role":"feature","terminal":"structworker_67d5ab7e-8c2f-43e6-af78-64960dbf7746","dispatch":"ctx_3804e3b881b2","name":"M5-1 로그인 유지: 세션 쿠키를 암호화해 남겼다 되살리기","spec":".orchestration/M5-1-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T07:54:06.794Z","event":"worker_done","stage":"milestone","milestone":"M5","step":"M5-1","result":"ok","dispatch":"ctx_3804e3b881b2","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T07:54:06.794Z","event":"worker_closed","stage":"milestone","milestone":"M5","step":"M5-1","terminal":"structworker_67d5ab7e-8c2f-43e6-af78-64960dbf7746","dispatch":"ctx_3804e3b881b2"}
