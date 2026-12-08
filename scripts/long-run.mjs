@@ -281,7 +281,8 @@ async function main() {
     const d = r.json?.data ?? r.json
     return typeof d?.text === 'string' ? d.text : typeof d?.result === 'string' ? d.result : JSON.stringify(d)
   }
-  const FRAME_READ = "JSON.stringify(document.querySelector('frame[name=body]').contentDocument.body.innerText)"
+  // 프레임 안 읽기(M7-8, D-18): 흉내 사이트에 로그인한 탭은 엄격해 eval 이 거절되므로, 허용 목록 길(snapshot 은 프레임 안 글까지 보여 준다)로 읽는다. 판정 정규식은 그대로.
+  const FRAME_READ = ['snapshot']
   // 걸음 하나: 쪽을 열고 읽는다. 풀림이면 기다렸다 같은 걸음을 다시 한다.
   const step = async (url, read) => {
     for (let guard = 0; guard < 8; guard++) {
@@ -329,7 +330,7 @@ async function main() {
   // 걸음 하나를 하고 모은 글·기대 글을 함께 적는다. frame 꼴이 걸렸으면(서버는 /frames 쪽에만 프레임 꼴로 답한다) 그 쪽을 먼저 한다.
   const lap = async (url, read, expectedText, pick, isFrames = false) => {
     if (await expiryDue()) {
-      if (pendingMode === 'frame' && !isFrames) await lap(`${sim.app}/frames`, ['eval', FRAME_READ], '본문 프레임 내용', (f) => (/본문 프레임 내용/.test(f) ? '본문 프레임 내용' : `틀림:${f.slice(0, 20)}`), true)
+      if (pendingMode === 'frame' && !isFrames) await lap(`${sim.app}/frames`, FRAME_READ, '본문 프레임 내용', (f) => (/본문 프레임 내용/.test(f) ? '본문 프레임 내용' : `틀림:${f.slice(0, 20)}`), true)
     }
     const t = await step(url, read)
     collected.push(pick(t))
@@ -352,7 +353,7 @@ async function main() {
       for (let n = 1; n <= 10; n++) {
         await lap(`${sim.app}/item/${n}`, ['get', 'text', 'body'], `시험용 내용 ${n}`, (t) => (t.match(/시험용 내용 (\d+)/)?.[0] ?? `틀림:${t.slice(0, 20)}`))
       }
-      await lap(`${sim.app}/frames`, ['eval', FRAME_READ], '본문 프레임 내용', (f) => (/본문 프레임 내용/.test(f) ? '본문 프레임 내용' : `틀림:${f.slice(0, 20)}`), true)
+      await lap(`${sim.app}/frames`, FRAME_READ, '본문 프레임 내용', (f) => (/본문 프레임 내용/.test(f) ? '본문 프레임 내용' : `틀림:${f.slice(0, 20)}`), true)
     }
     finished = collected.length === expected.length && collected.every((x, i) => x === expected[i])
   } catch (e) {

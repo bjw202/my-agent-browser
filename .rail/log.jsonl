@@ -597,3 +597,18 @@
 {"t":"2026-12-08T13:20:58.980Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-11","role":"고침","note":"리뷰 must 10·12·13 고침, 재현 3/3, node --test 237(직접), long-run 11/11 우회 0(서버 기록), secret-scan .rail 0회(직접), 앱·데몬 0","commit":"08699cc"}
 {"t":"2026-12-08T14:15:06.213Z","event":"compact_started","stage":"milestone","milestone":"M7","trigger":"auto","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00"}
 {"t":"2026-12-08T14:16:26.464Z","event":"compact_resumed","stage":"milestone","milestone":"M7","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00","source":"compact"}
+{"t":"2026-12-08T14:19:16.320Z","event":"note","stage":"milestone","milestone":"M7","note":"D-18 결정·M7-8·M7-9 표·must 13 재판정 커밋(d362935, 7e170db), 조정자 확인 기다림(msg_9c0900072a2b 회신)"}
+{"t":"2026-12-08T14:20:29.759Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-8"}
+{"t":"2026-12-08T14:20:29.760Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-8","role":"고침"}
+{"t":"2026-12-08T14:21:16.448Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-8","agent":"claude","role":"fix","terminal":"structworker_5c98faad-b30c-4106-950f-cf3443756dc8","dispatch":"ctx_4572f53600d5","name":"M7-8 D-18 로그인한 탭 엄격 모드 (리뷰 must 1·2·3·4·6·7)","spec":".orchestration/M7-8-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T14:43:10.694Z","event":"compact_started","stage":"milestone","milestone":"M7","trigger":"auto","session":"adb34dcd-5503-4ba5-b126-c00d636739da"}
+{"t":"2026-12-08T14:44:17.170Z","event":"compact_resumed","stage":"milestone","milestone":"M7","session":"adb34dcd-5503-4ba5-b126-c00d636739da","source":"compact"}
+{"t":"2026-12-08T14:47:25.288Z","event":"hook_held","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":1}
+{"t":"2026-12-08T14:47:48.914Z","event":"hook_held","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":2}
+{"t":"2026-12-08T14:48:20.104Z","event":"note","stage":"milestone","milestone":"M7","note":"M7-8 작업자 멈춤: 잠긴 시험 충돌 3(human-turn 60·266, basic-auth 137)+재현 m4:51 시험 버그, 조정자 허락 요청(msg_14f35c44fc1b)"}
+{"t":"2026-12-08T14:48:30.874Z","event":"hook_passed","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"worker-busy","workers":["M7-8"]}
+{"t":"2026-12-08T14:48:52.036Z","event":"hook_held","stage":"milestone","milestone":"M7","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":3}
+{"t":"2026-12-08T14:49:39.660Z","event":"note","stage":"milestone","milestone":"M7","note":"M7-8 시험 고침 d87e31f(조정자 허락), 작업자 이어 감"}
+{"t":"2026-12-08T14:51:09.678Z","event":"note","stage":"milestone","milestone":"M7","note":"bridge 시험 고침·규칙 한 줄 243e487(조정자 지시), 전체 370/370"}
+{"t":"2026-12-08T14:55:07.874Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-8","result":"ok","dispatch":"ctx_4572f53600d5","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T14:55:07.875Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-8","terminal":"structworker_5c98faad-b30c-4106-950f-cf3443756dc8","dispatch":"ctx_4572f53600d5"}

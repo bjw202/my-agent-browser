@@ -58,3 +58,5 @@ export const engineSocketDir = (env = process.env) =>
   env.MAB_ENGINE_SOCKET_DIR?.trim() || path.join('/tmp', `mab-ab-${process.getuid?.() ?? 'u'}`)
 // 남긴 로그인(암호화된 세션 쿠키) 파일. 폴더 0700, 파일 0600 으로 쓴다.
 export const loginKeepFile = (env = process.env) => path.join(mabHome(env), 'login', 'session-cookies.bin')
+// 로그인 사이트 목록(호스트 이름만, D-18) 파일. 쿠키 파일 폴더(login/)와 따로 둔다.
+export const loginSitesFile = (env = process.env) => path.join(mabHome(env), 'login-sites.json')

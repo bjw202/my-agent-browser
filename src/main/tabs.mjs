@@ -46,6 +46,8 @@ const VISIBLE_PROBE = `(() => {
   for (let i = 0; i < window.length; i++) { const el = frames.find((f) => f.contentWindow === window[i]); kids.push(el ? shown(el) : true) }
   return { n, kids, zero: false }
 })()`
+// 저장소 값 읽기(M7-8): 이 프레임 문서의 localStorage·sessionStorage 값만(키 이름은 가림 대상이 아니라 읽지 않는다)
+const STORAGE_PROBE = `(() => { const out = []; for (const s of [() => localStorage, () => sessionStorage]) { try { const st = s(); for (let i = 0; i < st.length; i++) { const v = st.getItem(st.key(i)); if (typeof v === 'string' && v.length <= 4096) out.push(v) } } catch {} } return out })()`
 const CHECK_MS = 500
 const POLL_MS = 50
 const QUIET_MIN_MS = 200
@@ -70,6 +72,7 @@ export class TabManager extends EventEmitter {
       count: (id) => this.visiblePasswordCount(id, 800),
       urlOf: (id) => this.urlOf(id),
       onOpen: (id, st) => {
+        if (st.reason !== 'handoff') this.markStrict(id, 'human') // D-18 정의 2: 로그인 꼴 사람 차례가 열린 적이 있는 탭
         this.log(`사람 차례: ${st.reason} (탭 ${id})${st.note ? ` 메모 ${st.note.length}자` : ''}`)
         this.activateQuiet(id)
         this.emit('human-turn', id, st)
@@ -78,9 +81,10 @@ export class TabManager extends EventEmitter {
         this.layout()
         this.#changed()
       },
-      onRelease: (id, n) => {
+      onRelease: (id, n, turn) => {
         const tab = this.#tabs.get(id)
         if (!tab) return
+        if (turn && turn.reason !== 'handoff') this.#noteLoginSite(tab) // D-18 정의 3: 사람이 로그인을 마친 사이트
         if (typeof n === 'number') tab.lastVisible = tab.judged = n
         tab.lastLoginCheckAt = Date.now()
         if (n === 0) tab.workUrl = this.urlOf(id)
@@ -159,6 +163,7 @@ export class TabManager extends EventEmitter {
       event.preventDefault()
       this.#holdBasicAuth(tab, details, authInfo, callback)
     })
+    for (const ev of ['did-frame-navigate', 'did-navigate', 'did-navigate-in-page', 'did-frame-finish-load']) wc.on(ev, () => this.#siteCheck(tab))
     for (const ev of ['did-frame-finish-load', 'did-navigate', 'did-navigate-in-page']) {
       wc.on(ev, () => {
         tab.lastSignalAt = Date.now()
@@ -560,6 +565,57 @@ export class TabManager extends EventEmitter {
     return true
   }
 
+  // ── 로그인한 탭(D-18) ──
+  // 정의 넷(비밀번호 칸이 있었던 적, 로그인 꼴 사람 차례, 로그인 사이트를 연 적, 탐침 실패) 가운데 하나라도 겪으면 그 탭은 닫힐 때까지 풀리지 않는다.
+  setLoginSites(sites) {
+    this.loginSites = sites
+    for (const tab of this.#tabs.values()) this.#siteCheck(tab)
+  }
+  markStrict(id, why) {
+    const tab = this.#tabs.get(id)
+    if (!tab || tab.strict) return false
+    tab.strict = String(why)
+    this.log?.(`로그인한 탭: ${id} (까닭 ${tab.strict})`) // 까닭 낱말만(주소·값 없음)
+    this.#changed()
+    return true
+  }
+  strictOf(id) {
+    const tab = this.#tabs.get(id)
+    if (!tab) return false
+    if (!tab.strict) this.#siteCheck(tab)
+    return !!tab.strict
+  }
+  #hostOf(url) {
+    try {
+      return /^https?:/i.test(String(url)) ? new URL(String(url)).hostname.toLowerCase() : ''
+    } catch {
+      return ''
+    }
+  }
+  // 이 탭 어느 프레임이든 로그인 사이트(목록에 있는 호스트)를 열었으면 로그인한 탭이 된다
+  #siteCheck(tab) {
+    const sites = this.loginSites
+    const wc = tab.view?.webContents
+    if (tab.strict || !sites || !wc || wc.isDestroyed()) return
+    try {
+      for (const u of [wc.getURL(), ...wc.mainFrame.framesInSubtree.map((f) => f.url)]) {
+        const h = this.#hostOf(u)
+        if (h && sites.has(h)) return void this.markStrict(tab.id, 'site')
+      }
+    } catch {}
+  }
+  // 이 탭에서 사람이 로그인을 마친 사이트(주소의 호스트 이름만)를 목록에 더한다
+  #noteLoginSite(tab, frames) {
+    const wc = tab.view?.webContents
+    if (!this.loginSites || !wc || wc.isDestroyed()) return
+    try {
+      for (const u of frames ?? [wc.getURL()]) {
+        const h = this.#hostOf(u)
+        if (h) this.loginSites.add(h)
+      }
+    } catch {}
+  }
+
   // 비밀번호(D-10 C): 이 탭 모든 프레임(다른 출처 포함, 열린 shadow 안까지)의 비밀번호 칸을 읽는다.
   // { count: 칸 수(빈 칸 포함), values: 빈 값 아닌 지금 값들, focused: 초점이 비밀번호 칸에 있나 }. 없는 탭·닫힌 탭·대화 상자 뜬 탭은 null(대화 상자가 뜨면 실행이 멈춘다).
   async passwordInfo(id, timeoutMs = 2000) {
@@ -577,12 +633,30 @@ export class TabManager extends EventEmitter {
       const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
       return Promise.race([f.executeJavaScript(PASSWORD_PROBE).catch(() => null), limit.then(() => TIMED_OUT)]).finally(() => clearTimeout(timer))
     }
-    const all = await Promise.all(frames.map(one))
-    // 시간 안에 못 읽은 프레임이 있으면 읽지 못한 것(null): 부르는 쪽이 입력을 거절하고, 가림은 마지막으로 읽은 값으로 한다.
-    if (all.includes(TIMED_OUT)) return null
-    const got = all.filter(Boolean)
-    const info = { count: got.reduce((n, g) => n + g.count, 0), values: got.flatMap((g) => g.values), focused: got.some((g) => g.focused), frames: all.map((g) => g?.all ?? null) }
+    let all = await Promise.all(frames.map(one))
+    // 한 프레임이라도 못 읽었으면(시간 초과·즉시 거절) 읽지 못한 것(null): 부르는 쪽이 입력을 거절하고, 가림은 마지막으로 읽은 값으로 한다.
+    // 이동 도중의 일시 실패일 수 있어 한 번 더 읽어 보고, 그래도 못 읽으면 그 탭은 로그인한 탭이다(D-18 정의 4 — 못 읽으면 엄격한 쪽. 대화 상자 때문에 안 읽은 것은 위에서 이미 null 로 끝남).
+    if (all.some((g) => !g || g === TIMED_OUT)) {
+      await wait(100)
+      if (tab.dialog || wc.isDestroyed()) return null
+      try {
+        frames = wc.mainFrame.framesInSubtree
+      } catch {
+        return null
+      }
+      all = await Promise.all(frames.map(one))
+    }
+    if (all.some((g) => !g || g === TIMED_OUT)) {
+      this.markStrict(id, 'probe')
+      return null
+    }
+    const info = { count: all.reduce((n, g) => n + g.count, 0), values: all.flatMap((g) => g.values), focused: all.some((g) => g.focused), frames: all.map((g) => g.all ?? null) }
     tab.lastSecrets = info.values // 앱 메모리에만 둔다(탭이 닫히면 같이 버려짐, 디스크·로그에 쓰지 않음)
+    if (info.count > 0) {
+      // D-18 정의 1(보이든 숨든 어느 프레임이든) + 정의 3(비밀번호 칸이 보인 사이트의 호스트 이름만 목록에)
+      this.markStrict(id, 'password')
+      this.#noteLoginSite(tab, frames.filter((_, i) => all[i]?.count > 0).map((f) => f.url))
+    }
     return info
   }
 
@@ -641,6 +715,35 @@ export class TabManager extends EventEmitter {
     } catch {}
     tab.cookieCache = { at: Date.now(), values: [...values.values()] }
     return tab.cookieCache.values
+  }
+
+  // 저장소 값(M7-8 출력 관문): 그 탭 모든 프레임의 localStorage·sessionStorage 값. 쪽 안에서 읽는 값이라 앱 메모리에만 두고(캐시도 탭 객체) 로그·답에는 내보내지 않는다.
+  // 1초 캐시, fresh 면 다시 읽는다. 읽지 못한 프레임(다른 출처 거절·이동 중)은 건너뛰고, 앞서 안 값은 계속 가린다(최대 300개).
+  async storageValuesOf(id, { fresh = false, timeoutMs = 400 } = {}) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog) return tab?.storageCache?.values ?? []
+    if (!fresh && tab.storageCache && Date.now() - tab.storageCache.at < 1000) return tab.storageCache.values
+    let frames = []
+    try {
+      frames = wc.mainFrame.framesInSubtree
+    } catch {}
+    const one = (f) => {
+      let timer
+      const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+      return Promise.race([f.executeJavaScript(STORAGE_PROBE).catch(() => null), limit]).finally(() => clearTimeout(timer))
+    }
+    const lists = await Promise.all(frames.map(one))
+    const values = new Set(tab.storageCache?.values ?? [])
+    for (const l of lists) if (Array.isArray(l)) for (const v of l) if (typeof v === 'string' && v) values.add(v)
+    const arr = [...values].slice(-300)
+    tab.storageCache = { at: Date.now(), values: arr }
+    return arr
+  }
+
+  // 지금까지 읽어 둔 모든 탭의 저장소 값(기다리지 않음: 다른 탭의 답에 섞여 나오는 경우까지 가린다)
+  cachedStorageValues() {
+    return [...this.#tabs.values()].flatMap((t) => t.storageCache?.values ?? [])
   }
 
   // 모든 탭의 쿠키 값(마지막 거름망·앱 기록용)
@@ -787,7 +890,7 @@ export class TabManager extends EventEmitter {
   info(tab) {
     const wc = tab.view.webContents
     const dead = !wc || wc.isDestroyed()
-    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { reason: this.human.turnOf(tab.id).reason, note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
+    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(tab.strict ? { strict: true } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { reason: this.human.turnOf(tab.id).reason, note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
   }
 
   list() {

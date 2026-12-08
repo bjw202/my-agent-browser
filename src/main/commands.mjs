@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { HUMAN_TAB, Spaces } from './spaces.mjs'
+import { allTabsMessage, classify, strictMessage, unknownMessage } from './strict.mjs'
 
 const isDir = (p) => {
   try {
@@ -93,6 +94,11 @@ export function blockedReason(raw) {
   if (args[0] === 'get' && args[1] === 'cdp-url') return '조종 주소는 mab 밖으로 내보내지 않습니다'
   const bad = raw.find((a) => BLOCKED_OPTIONS.has(a.split('=')[0]))
   if (bad) return `mab 에서는 쓰지 않는 엔진 옵션입니다: ${bad.split('=')[0]} (탭은 --tab 을 명령 앞에 적으세요)`
+  // D-18 분류표(strict.mjs): 모든 탭에서 거절하는 칸과 표에 없는 명령(별칭·숨은 명령 포함)
+  const c = classify(raw, args)
+  // 쪽 안 스크립트 옵션은 run 길의 script 갈래(secret_script·secret_unreadable)가 먼저 판정한 뒤 거절한다(옛 코드가 먼저)
+  if (c.tier === 'all' && c.why !== '--restore-check-fn') return allTabsMessage(c.why)
+  if (c.tier === 'unknown') return unknownMessage(c.why)
   return null
 }
 
@@ -189,17 +195,79 @@ export function maskCookieAnswer(value) {
   }
   return walk(value)
 }
+// 로그인 쿠키(sensitive) 값이 짧거나 흔한 낱말이라 글 어디서나 가리면 쪽 글이 망가지는 경우(M7-7 must 2 나): 쿠키 꼴 문맥에서만 가린다.
+//  - `이름=값` 꼴(document.cookie·Set-Cookie·주소 질의), 그리고 글자 값 전체가 그 값과 같을 때. 값 하나가 늘 가릴 만하면(maskableCookieValue) 위의 글 어디서나 가림이 이미 한다.
+export const cookieContextForms = (items) => {
+  const out = new Set()
+  for (const item of items ?? []) {
+    if (!item || typeof item !== 'object' || item.sensitive !== true) continue
+    const v = item.value
+    if (typeof v === 'string' && v.length > 0 && v.length <= 256 && !maskableCookieValue(v)) out.add(v)
+  }
+  return [...out]
+}
+export function maskCookieContext(value, forms, mask = COOKIE_MASK) {
+  if (!forms?.length) return value
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`([A-Za-z0-9_.%\\-]+=)(?:${forms.map(esc).join('|')})(?![A-Za-z0-9_.%\\-])`, 'g')
+  const set = new Set(forms)
+  const clean = (v) => {
+    if (typeof v === 'string') return set.has(v) ? mask : v.replace(re, `$1${mask}`)
+    if (Array.isArray(v)) return v.map(clean)
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)]))
+    return v
+  }
+  return clean(value)
+}
+// 저장소 값(M7-8 관문): 탭이 알려 준 localStorage·sessionStorage 값 가운데 무작위 꼴(쿠키와 같은 잣대)만 글 어디서나 가린다. JSON 으로 든 값은 안쪽 글자 값도 본다.
+export const storageSecretForms = (values) => {
+  const out = new Set()
+  const add = (x) => {
+    if (typeof x !== 'string') return
+    if (randomLookingCookieValue(x)) out.add(x)
+    try {
+      const d = decodeURIComponent(x)
+      if (d !== x && randomLookingCookieValue(d)) out.add(d)
+    } catch {}
+  }
+  const walk = (x, depth) => {
+    if (typeof x === 'string') {
+      add(x)
+      if (depth < 3 && /^\s*[[{]/.test(x)) {
+        try {
+          walk(JSON.parse(x), depth + 1)
+        } catch {}
+      }
+    } else if (depth < 6 && Array.isArray(x)) x.forEach((y) => walk(y, depth + 1))
+    else if (depth < 6 && x && typeof x === 'object') Object.values(x).forEach((y) => walk(y, depth + 1))
+  }
+  for (const v of values ?? []) walk(v, 0)
+  return [...out]
+}
+// 주소에서 본 로그인 표 값(M7-8 관문이 기억해 두고, 표 이름 없이 다른 글에 나와도 가린다)
+const TICKET_VALUE_RE = new RegExp(`[?&;#]${TICKET_NAME}=([^&#\\s"'<>]+)`, 'gi')
+export function ticketValuesIn(value, out = new Set()) {
+  const walk = (v) => {
+    if (typeof v === 'string') {
+      for (const m of v.matchAll(TICKET_VALUE_RE)) if (m[1].length >= 6 && !m[1].startsWith('<')) out.add(m[1])
+    } else if (Array.isArray(v)) v.forEach(walk)
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk)
+  }
+  walk(value)
+  return out
+}
 // 엔진 storage 읽기 답: 키 이름에 기대지 않고 답의 모양으로 값 자리를 모두 가린다.
 // 목록 { data: { 키: 값 … } } 는 (data 아래) 항목 값 전부, 단일 { key, value } 는 value, 항목 배열 [{ key, value }] 은 각 value 를 가린다.
 // 키 이름이 key·value·data 여도 다른 항목 값이 새지 않는다: 항목 개체(값이 글자뿐인 개체)는 이름과 상관없이 모든 글자 값을 가린다.
-export function maskStorageAnswer(value) {
+export function maskStorageAnswer(value, { list = false } = {}) {
   const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x)
   const walk = (v) => {
     if (Array.isArray(v)) return v.map(walk)
     if (!isObj(v)) return v
     const prim = Object.keys(v).filter((k) => !(v[k] && typeof v[k] === 'object'))
     // 단일 항목 { key, value }: 글자 값은 key·value 뿐일 때만(엔진이 lifecycle 같은 개체를 더 붙여도 같다). key 는 저장소 키 이름이라 남긴다.
-    const pair = prim.length === 2 && prim.includes('key') && prim.includes('value') && typeof v.key === 'string'
+    // list: 목록 명령(보낸 명령으로 안다)이면 모양으로 짐작하지 않고 글자 값을 모두 가린다 — 키 이름이 key·value 둘뿐인 목록이 단일 항목 꼴과 같아 보이는 일(M7-7 must 1)
+    const pair = !list && prim.length === 2 && prim.includes('key') && prim.includes('value') && typeof v.key === 'string'
     return Object.fromEntries(Object.entries(v).map(([k, x]) => {
       if (x && typeof x === 'object') return [k, walk(x)]
       if (pair && k === 'key') return [k, x]
@@ -315,7 +383,7 @@ export class HumanTurns {
     }
     this.#turns.delete(id)
     const count = direct ? await this.count(id) : n
-    this.onRelease?.(id, count)
+    this.onRelease?.(id, count, turn)
     this.#settle(id, { status: 'released', before: turn.before, now: this.urlOf(id) })
     this.onChange?.(id)
     return { released: true, forced: force || undefined }
@@ -326,7 +394,7 @@ export class HumanTurns {
     if (!turn) return { none: true }
     if (turn.reason !== 'handoff') return { refused: true, reason: turn.reason }
     this.#turns.delete(id)
-    this.onRelease?.(id, await this.count(id)) // done 처럼 로그인 셈 기준을 새로 잡는다
+    this.onRelease?.(id, await this.count(id), turn) // done 처럼 로그인 셈 기준을 새로 잡는다
     this.#settle(id, { status: 'released', before: turn.before, now: this.urlOf(id) })
     this.onChange?.(id)
     return { released: true }
@@ -358,7 +426,9 @@ export const humanTurnMessage = (id, reason) =>
     ? `사람 차례입니다(에이전트가 사람에게 넘김). 사람이 앱 창에서 할 일을 마치고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리거나 mab --tab ${id} takeover 로 되찾으세요`
     : `사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`
 
-export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null }) {
+// realTabs: 진짜 탭 관리자(앱)와 함께 돌 때만 true(main.mjs 가 createAppHandler 로 넘김). 비밀번호 탐침 함수가 없거나 주입되지 않은 진짜 탭은 로그인한 탭으로 센다(D-18 정의 4, 조정자 조건 1).
+// 앱 없이 도는 가짜 탭(잠긴 시험)은 탐침 함수가 없으면 로그인 안 한 탭이다.
+export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false }) {
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
@@ -437,15 +507,80 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     }
     return out
   }
-  // 쿠키 값(M7-1): 탭 관리가 Electron 쿠키 저장소에서 읽어 짧게 캐시한다. 없는 탭 관리(가짜 탭)는 빈 목록.
-  const cookieSecrets = async (id, fresh = false) => {
+  // 쿠키 값(M7-1): 탭 관리가 Electron 쿠키 저장소에서 읽어 짧게 캐시한다. 없는 탭 관리(가짜 탭)는 빈 목록. 항목은 글자 또는 { value, sensitive }.
+  const cookieItems = async (id, fresh = false) => {
     try {
-      return cookieSecretForms(id ? await tabs.cookieValuesOf?.(id, { fresh }) : await tabs.allCookieValues?.())
+      return (id ? await tabs.cookieValuesOf?.(id, { fresh }) : await tabs.allCookieValues?.()) ?? []
     } catch {
       return []
     }
   }
-  const maskAll = async (v) => maskSecrets(maskSecrets(v, await allSecrets()), await cookieSecrets(), COOKIE_MASK)
+  const cookieSecrets = async (id, fresh = false) => cookieSecretForms(await cookieItems(id, fresh))
+  // 저장소 값(M7-8): 그 탭의 localStorage·sessionStorage 값과, 다른 탭에서 앞서 읽어 둔 값
+  const storageSecrets = async (id, fresh = false) => {
+    try {
+      return storageSecretForms([...((id ? await tabs.storageValuesOf?.(id, { fresh }) : []) ?? []), ...(tabs.cachedStorageValues?.() ?? [])])
+    } catch {
+      return []
+    }
+  }
+  // ── 출력 관문(D-18) ──
+  // AI 에게 나가는 모든 것(run 답·오류·영수증·탭 목록·대화 상자 문구·사람 차례 답, mab js 걸음의 답도 같은 요청이다)은 이 함수 하나를 지난다.
+  // 가리는 것: 비밀번호 칸 값, 쿠키 값(로그인 쿠키는 짧아도 쿠키 꼴 문맥에서), 저장소 값, 주소에서 본 로그인 표 값(기억), 다리 토큰.
+  // 표 값 기억은 핸들러 수명 메모리에만 둔다(디스크·기록에 쓰지 않음).
+  const tickets = new Set()
+  const learn = (v) => {
+    for (const t of ticketValuesIn(v)) {
+      tickets.add(t)
+      if (tickets.size > 200) tickets.delete(tickets.values().next().value)
+    }
+  }
+  const tokenOf = (ep) => {
+    try {
+      return ep ? new URL(ep).pathname.replace(/^\//, '') : ''
+    } catch {
+      return ''
+    }
+  }
+  const allTokens = () => (tabs.list?.() ?? []).map((t) => tokenOf(tabs.endpointOf?.(t.id))).filter(Boolean)
+  const gate = async (value, { id = null, endpoint = null, secrets = [], fresh = false } = {}) => {
+    learn(value)
+    for (const t of tabs.list?.() ?? []) learn(tabs.urlOf?.(t.id) ?? '')
+    const passwords = [...secrets, ...(tabs.list?.() ?? []).flatMap((t) => tabs.lastSecretsOf?.(t.id) ?? [])]
+    const items = await cookieItems(id, fresh)
+    const all = id ? await cookieItems(null) : items
+    const cookies = cookieSecretForms([...items, ...all])
+    const context = cookieContextForms([...items, ...all])
+    const storage = await storageSecrets(id, fresh)
+    const tokens = [...new Set([tokenOf(endpoint), ...allTokens()].filter(Boolean))]
+    let v = maskSecrets(value, tokens, '<가림>')
+    v = maskSecrets(v, passwords)
+    v = maskSecrets(v, cookies, COOKIE_MASK)
+    v = maskCookieContext(v, context)
+    v = maskSecrets(v, storage, STORAGE_MASK)
+    v = maskSecrets(v, [...tickets], TICKET_MASK)
+    return maskTickets(v)
+  }
+  const maskAll = async (v) => gate(v, { secrets: await allSecrets() })
+  // ── 로그인한 탭(D-18): 정의 넷 가운데 하나라도 겪으면 닫힐 때까지 풀리지 않는다 ──
+  // 진짜 탭 관리자는 strictOf 로 직접 알려 준다(비밀번호 칸·사람 차례·로그인 사이트·탐침 실패를 탭 안에서 세고 표시). 가짜 탭(잠긴 시험)은 이 핸들러가 같은 정의로 센다.
+  const localStrict = new Set()
+  const noteStrict = (id, why) => {
+    if (typeof tabs.markStrict === 'function') tabs.markStrict(id, why)
+    else localStrict.add(id)
+  }
+  const isStrict = (id, info, unreadable) => {
+    if (typeof tabs.strictOf === 'function') return !!tabs.strictOf(id)
+    if (localStrict.has(id)) return true
+    let why = null
+    if (typeof tabs.passwordInfo !== 'function') {
+      if (realTabs) why = 'noprobe' // 조건 1: 진짜 앱에서 탐침 함수가 없거나 주입되지 않은 탭은 로그인한 탭
+    } else if (unreadable && !tabs.dialogOf?.(id)) why = 'probe' // 정의 4: 탐침 함수가 있는데 못 읽음(대화 상자 때문은 아님)
+    else if (info?.count > 0) why = 'password' // 정의 1
+    else if (tabs.humanTurnOf?.(id) && tabs.humanTurnOf(id).reason !== 'handoff') why = 'human' // 정의 2
+    if (why) localStrict.add(id)
+    return !!why
+  }
   // 탭을 막 만든 뒤: 앞 셈 0 으로 보고, 풀림이면 답에 receipt.loggedOut (처음 연 쪽이 곧바로 로그인 쪽이어도 같다)
   const withLoggedOut = async (info) => {
     if (typeof tabs.loginCheck !== 'function' || !info?.id) return info
@@ -481,7 +616,10 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (typeof tabs.humanDone !== 'function') return { ok: false, error: '사람 차례를 지원하지 않는 탭 관리입니다', tab: id }
       return { ok: true, data: await tabs.humanDone(id, { force: req.passOn === true }), tab: id }
     }
-    if (op === 'tab-list') return { ok: true, data: await maskAll({ tabs: tabs.list() }) }
+    if (op === 'tab-list') {
+      const secrets = await allSecrets() // 모든 탭을 한 번 훑어 새로 생긴 비밀번호 칸을 로그인한 탭(strict)으로 센 뒤 목록을 만든다
+      return { ok: true, data: await gate({ tabs: tabs.list() }, { secrets }) }
+    }
     if (op === 'tab-create') {
       const url = typeof req.url === 'string' && req.url ? req.url : 'about:blank'
       if (req.space) {
@@ -602,6 +740,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const unreadable = typeof tabs.passwordInfo === 'function' && !info
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
+      const strict = isStrict(id, info, unreadable)
       // 사람 차례인 탭: 읽기 말고는 엔진에 닿기 전에 거절한다(비밀번호 칸 입력 거절이 먼저, 시험 도우미는 지나간다)
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !KNOWN_COMMANDS.has(view[0])) return { ok: false, code: 'usage', error: `모르는 명령입니다: ${String(view[0]).slice(0, 40)} (쓰는 법: mab skill)`, tab: id }
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
@@ -641,6 +780,31 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (isScriptCommand(view, args)) {
         if (unreadable) return { ok: false, code: 'secret_unreadable', error: '비밀번호 칸 정보를 지금 읽지 못했습니다. 잠시 뒤 다시 하세요', tab: id }
         if (info?.count > 0 || tabs.humanTurnOf?.(id)) return { ok: false, code: 'secret_script', error: SECRET_SCRIPT_MSG, tab: id }
+        // M7-8(리뷰 must 6): 첫 탐침 뒤에 새로 나타난 칸(숨은 칸 포함)을 실행 직전에 다시 세어 놓치지 않는다. 있으면 그 탭은 로그인한 탭이 된다.
+        if (typeof tabs.passwordInfo === 'function') {
+          const again = await tabs.passwordInfo(id)
+          if (!again) return { ok: false, code: 'secret_unreadable', error: '비밀번호 칸 정보를 지금 읽지 못했습니다. 잠시 뒤 다시 하세요', tab: id }
+          if (again.count > 0) {
+            noteStrict(id, 'password')
+            return { ok: false, code: 'secret_script', error: SECRET_SCRIPT_MSG, tab: id }
+          }
+        }
+        // 이 명령이 읽거나 지우기 전의 저장소 값을 알아 두어 반환에서 가린다
+        await tabs.storageValuesOf?.(id, { fresh: true })
+      }
+      if (classify(args, view).tier === 'all') return { ok: false, code: 'usage', error: allTabsMessage('--restore-check-fn'), tab: id }
+      // D-18: 로그인한 탭은 허용 목록(strict.mjs 분류표의 allow 칸)만 엔진에 닿는다. 거절 차례는 옛 코드(secret_input·human_turn·secret_script·secret_unreadable)가 먼저다.
+      if (strict) {
+        const cls = classify(args, view)
+        if (cls.tier !== 'allow') return { ok: false, code: 'strict_tab', error: strictMessage(cls.why), tab: id }
+        // get value 는 "비밀번호 칸이 아닌 보이는 칸"만: 숨은 칸(CSRF·세션 토큰이 흔한 곳)의 값은 읽지 않는다
+        if (view[0] === 'get' && view[1] === 'value' && view[2]) {
+          const vis = await engine.run(id, endpoint, ['is', 'visible', view[2]])
+          const ty = await engine.run(id, endpoint, ['get', 'attr', view[2], 'type'])
+          const hiddenBox = !!vis?.success && (vis.data?.visible === false || vis.data?.visible === 'false')
+          const hiddenType = !!ty?.success && /^hidden$/i.test(String(ty.data?.value ?? ty.data?.result ?? '').trim())
+          if (hiddenBox || hiddenType) return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 보이지 않는 칸의 값을 읽지 않습니다. 화면에 보이는 칸은 snapshot 으로 읽으세요', tab: id }
+        }
       }
       let r
       if (args[0] === 'dialog' && tabs.handleDialog) {
@@ -705,19 +869,22 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       }
       // 쿠키·저장소 읽기는 이름·키만 남긴다. 쓰기(set)·지우기는 지금 규칙 그대로(전체 지우기는 위에서 거절).
       if (r.success && view[0] === 'cookies' && view[1] !== 'set' && view[1] !== 'clear') r.data = maskCookieAnswer(r.data)
-      if (r.success && view[0] === 'storage' && (view[1] === 'local' || view[1] === 'session') && view[2] !== 'set' && view[2] !== 'clear') r.data = maskStorageAnswer(r.data)
+      if (r.success && view[0] === 'storage' && (view[1] === 'local' || view[1] === 'session') && view[2] !== 'set' && view[2] !== 'clear') {
+        // 목록(키 없이 부름)인지 한 키 읽기인지는 답의 모양이 아니라 보낸 명령으로 가른다(M7-7 must 1)
+        const keyed = view[2] === 'get' ? view[3] !== undefined && !String(view[3]).startsWith('-') : view[2] !== undefined && !String(view[2]).startsWith('-')
+        r.data = maskStorageAnswer(r.data, { list: !keyed })
+      }
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
       const [receipt0, loggedOut] = await Promise.all([receiptOf(id, args, urlBefore), loginBegin ? tabs.loginCheck(id, loginBegin) : null])
       const receipt = loggedOut ? { ...(receipt0 ?? {}), loggedOut } : receipt0
       // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
       const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? []), ...(tabs.lastSecretsOf?.(id) ?? [])] : []
-      // 명령이 끝난 지금의 쿠키 값(이 명령이 새로 받은 세션 쿠키 포함)을 새로 읽어 가린다
-      const cookies = await cookieSecrets(id, true)
-      const out = (v) => maskTickets(maskSecrets(maskSecrets(redact(v, endpoint), secrets), cookies, COOKIE_MASK))
-      if (!r.success) return { ok: false, error: out(r.error), tab: id, ...(receipt ? { receipt: out(receipt) } : {}) }
+      // 출력 관문: 명령이 끝난 지금의 쿠키·저장소 값(이 명령이 새로 받은 것 포함)을 새로 읽어 가린다
+      const out = (v) => gate(v, { id, endpoint, secrets, fresh: true })
+      if (!r.success) return { ok: false, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
       if (receipt) data.receipt = receipt
-      return { ok: true, data: out(data), tab: id }
+      return { ok: true, data: await out(data), tab: id }
     }
     return { ok: false, code: 'usage', error: `모르는 요청입니다: ${op}` }
   }
@@ -725,6 +892,9 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
   // 쿠키 값은 모든 탭이 닿는 것을 모아 본다(한 탭의 값이 다른 탭 답에 섞여 나오는 경우까지).
   return async function handle(req) {
     const res = await inner(req)
-    return maskTickets(maskSecrets(res, await cookieSecrets(), COOKIE_MASK))
+    return gate(res, { id: typeof req?.tab === 'string' ? req.tab.trim() : null })
   }
 }
+
+// 앱(main.mjs)이 쓰는 핸들러: 진짜 탭 관리자와 함께 돌므로 탐침 함수가 없는 탭은 로그인한 탭이다(D-18 정의 4, 조정자 조건 1).
+export const createAppHandler = (opts) => createHandler({ ...opts, realTabs: true })

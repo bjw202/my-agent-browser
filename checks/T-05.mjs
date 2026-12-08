@@ -80,13 +80,24 @@ const reasonOf = (res) => {
   if (!lo) return null
   return typeof lo === 'string' ? lo : (lo.reason ?? 'true')
 }
-const frameClick = (frameSel, sel) => ['eval', `document.querySelector(${JSON.stringify(frameSel)}).contentDocument.querySelector(${JSON.stringify(sel)}).click(); true`]
+// 프레임 안 누르기(M7-8, D-18): 흉내 사이트에 로그인한 탭은 엄격해 eval 이 거절되므로, 프레임 안 요소를 snapshot 의 ref 로 누른다(허용 목록 길). 누를 곳은 그 요소의 보이는 글.
+// 어느 ref 인지 찾는 일은 동작 앞 준비라 시간 재기(t0) 전에 한다. 판정·0.5초 기준·세는 방식은 그대로다.
+const frameClick = (linkText) => ({ frameLink: linkText })
+async function frameAct(tab, linkText) {
+  for (let i = 0; i < 25; i++) {
+    const snap = await run(tab, ['snapshot', '-i'])
+    const text = String(snap?.data?.snapshot ?? '')
+    for (const m of text.matchAll(/link "([^"]*)" \[ref=(e\d+)\]/g)) if (m[1] === linkText) return ['click', `@${m[2]}`]
+    await sleep(200)
+  }
+  throw new Error(`프레임 안 링크를 snapshot 에서 못 찾음: ${linkText}`)
+}
 
 // 꼴: start(시작 쪽), mode(풀림), act(동작 인자) 또는 alert, expect(까닭, null 이면 오알림 쪽), reached(서버 기록 판정)
 const CASES = [
   { name: 'redirect', start: '/app/home', mode: 'redirect', act: ['click', '#to-work'], expect: 'newPasswordField', reached: (h) => h.some((x) => x.where === 'login' && x.login) },
-  { name: 'frame', start: '/app/frames', mode: 'login200', act: frameClick('frame[name=left]', '#reload-right'), expect: 'newPasswordField', reached: (h) => h.some((x) => x.path === '/app/content' && x.login) },
-  { name: 'iframe', start: '/app/iframe', mode: 'redirect', act: frameClick('#inner', '#in-frame-work'), expect: 'newPasswordField', reached: (h) => h.some((x) => x.where === 'login' && x.login) },
+  { name: 'frame', start: '/app/frames', mode: 'login200', act: frameClick('오른쪽 새로'), expect: 'newPasswordField', reached: (h) => h.some((x) => x.path === '/app/content' && x.login) },
+  { name: 'iframe', start: '/app/iframe', mode: 'redirect', act: frameClick('일'), expect: 'newPasswordField', reached: (h) => h.some((x) => x.where === 'login' && x.login) },
   { name: 'alert', start: '/app/home', mode: 'redirect', act: ['click', '#alert-btn'], alert: true, expect: 'newPasswordField', reached: (h) => h.some((x) => x.where === 'login' && x.login) },
   { name: 'same200', start: '/app/home', mode: 'login200', act: ['click', '#to-same'], expect: 'newPasswordField', reached: (h) => h.some((x) => x.path === '/app/home' && x.login) },
   { name: 'spa200', start: '/app/home', mode: 'login200', act: ['click', '#spa-btn'], expect: 'newPasswordField', reached: (h) => h.some((x) => x.path === '/api/ping' && x.status === 401) },
@@ -111,9 +122,10 @@ try {
       await sleep(300)
       srv.hits.length = 0
       if (c.mode) srv.expire(c.mode)
+      const act = c.act?.frameLink ? await frameAct(tab, c.act.frameLink) : c.act
       const t0 = Date.now()
       let tAccept = 0
-      let res = await run(tab, c.act)
+      let res = await run(tab, act)
       if (c.alert) {
         let dlg = res?.data?.receipt?.dialog ?? res?.receipt?.dialog
         for (let i = 0; i < 30 && !dlg; i++) {

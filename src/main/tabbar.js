@@ -39,6 +39,8 @@ window.mabTabs.onTabs((tabs) => {
       el.append(id, title)
       const who = t.owner || (t.openedBy === 'human' ? '사람' : '알 수 없음')
       if (who) el.append(Object.assign(document.createElement('span'), { className: 'owner', textContent: who }))
+      // D-18: 로그인한 탭 표시(엄격 모드 — 이 탭에서는 읽기·동작 명령만 됨)
+      if (t.strict) el.append(Object.assign(document.createElement('span'), { className: 'strict', textContent: '로그인한 탭', title: '로그인한 탭: 읽기(snapshot·get text)와 동작 명령만 됩니다' }))
       const x = Object.assign(document.createElement('button'), { className: 'x', textContent: '×', title: '탭 닫기' })
       x.addEventListener('click', (e) => {
         e.stopPropagation()

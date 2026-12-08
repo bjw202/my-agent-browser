@@ -64,7 +64,9 @@ test('가짜 엔진: storage 읽기는 키만, 값은 가림(목록·get 키·�
       const r = await run(h, args)
       assert.equal(r.ok, true)
       clean(r, LS, 'dark-mode-x')
-      assert.ok(JSON.stringify(r).includes('prefs') || data.value !== undefined && !data.key, '키 이름은 남아야 함')
+      // M7-8: 목록 명령(키 없이 부름)은 답 모양으로 짐작하지 않고 글자 값을 모두 가린다(M7-7 must 1). { key, value } 두 칸뿐인 답은 키 이름 자리의 값도 가려진다.
+      const listCmd = args.length === 2
+      assert.ok(JSON.stringify(r).includes('prefs') || data.value !== undefined && !data.key || (listCmd && (data.key === 'prefs' || data.entries)), '키 이름은 남아야 함')
       assert.ok(JSON.stringify(r).includes(STORAGE_MASK))
     }
   }
@@ -203,24 +205,20 @@ test('진짜 앱: 로그인한 탭의 cookies·storage·eval·mab js·표 주소
 
   // cookies / cookies get: 이름은 있고 값은 없음
   const ck = keep('cookies', await rr(t, ['cookies']))
-  assert.equal(ck.ok, true, asText(ck).slice(0, 300))
-  assert.ok(asText(ck).includes('intranet_sid'), '세션 쿠키 이름은 남아야 함')
-  assert.ok(asText(ck).includes('pagec'))
+  // M7-8(D-18): 로그인한 탭은 cookies·storage·eval 을 엔진에 보내지 않고 strict_tab 으로 거절한다(값 0회 단언은 아래에서 그대로)
+  assert.equal(ck.code, 'strict_tab', asText(ck).slice(0, 300))
   const cg = keep('cookies get', await rr(t, ['cookies', 'get']))
-  assert.equal(cg.ok, true, asText(cg).slice(0, 300))
-  assert.ok(asText(cg).includes('intranet_sid'))
+  assert.equal(cg.code, 'strict_tab', asText(cg).slice(0, 300))
   // storage 읽기: 키는 있고 값은 없음
   const sl = keep('storage local', await rr(t, ['storage', 'local']))
-  assert.equal(sl.ok, true, asText(sl).slice(0, 300))
-  assert.ok(asText(sl).includes('prefs'), '저장소 키는 남아야 함')
+  assert.equal(sl.code, 'strict_tab', asText(sl).slice(0, 300))
   const sg = keep('storage local get', await rr(t, ['storage', 'local', 'prefs']))
-  assert.equal(sg.ok, true, asText(sg).slice(0, 300))
+  assert.equal(sg.code, 'strict_tab', asText(sg).slice(0, 300))
   const ss = keep('storage session', await rr(t, ['storage', 'session']))
-  assert.ok(asText(ss).includes('sprefs'))
+  assert.equal(ss.code, 'strict_tab')
   // eval document.cookie, get text/html 에 찍힌 값
   const ev = keep('eval cookie', await rr(t, ['eval', 'document.cookie']))
-  assert.equal(ev.ok, true, asText(ev).slice(0, 300))
-  assert.ok(asText(ev).includes('pagec='), '쿠키 이름은 남음')
+  assert.equal(ev.code, 'strict_tab', asText(ev).slice(0, 300))
   keep('eval cookie html', await rr(t, ['eval', 'document.body.innerHTML + document.cookie']))
   // 쿠키 값을 글로 찍는 쪽을 만들어 get text·html 에서도 본다
   keep('eval write', await rr(t, ['eval', "document.body.insertAdjacentHTML('beforeend','<p id=\"ck\">'+document.cookie+'</p>')"]))
@@ -230,14 +228,13 @@ test('진짜 앱: 로그인한 탭의 cookies·storage·eval·mab js·표 주소
   let jsOut = ''
   const jsErr = { write: (s) => (jsOut += s) }
   const code = await mabMain(['js', '-e', `const p = tab(${JSON.stringify(t)}); return { c: await p.eval(() => document.cookie), t: await p.text('#ck'), h: await p.html('body') }`], { out: { write: (s) => (jsOut += s) }, err: jsErr })
-  assert.equal(code, 0, jsOut.slice(0, 300))
+  assert.notEqual(code, 0, 'mab js 의 eval 걸음은 로그인한 탭에서 거절된다(D-18)')
   outs.push(['mab js', jsOut])
-  assert.ok(jsOut.includes('pagec='), 'mab js 반환에 쿠키 이름은 남음')
   // 평상시 쪽의 읽기는 그대로
   const txt = keep('get text h1', await rr(t, ['get', 'text', 'h1']))
   assert.ok(asText(txt).includes(PLAIN), '쿠키와 상관없는 글은 그대로')
   const ev2 = await rr(t, ['eval', '1 + 41'])
-  assert.ok(asText(ev2).includes('42'))
+  assert.equal(ev2.code, 'strict_tab')
   // 탭 목록
   outs.push(['tab list', asText(await send({ op: 'tab-list' }))])
 
@@ -260,7 +257,8 @@ test('진짜 앱: 로그인한 탭의 cookies·storage·eval·mab js·표 주소
   }
   for (const [label, text] of outs) assert.equal(count(text, encodeURIComponent(SID)) + count(text, encodeURIComponent(PAGE_COOKIE)), 0, label)
   // 가림 글자가 실제로 쓰였다(그냥 비어서 0 이 된 것이 아님)
-  assert.ok(asText(ck).includes(COOKIE_MASK) && asText(sl).includes(STORAGE_MASK))
+  // M7-8(D-18): 이 탭은 로그인한 탭이라 cookies·storage 는 거절됐다(가림 글자가 나올 답이 없음). 가림 글자가 실제로 쓰이는 길은 가짜 엔진 시험과 m2(가) 가 본다.
+  assert.ok(ck.code === 'strict_tab' && sl.code === 'strict_tab')
   assert.ok(outs.find(([l]) => l === 'tab list 2')[1].includes('ticket='), '표 질의 이름은 남고 값만 가려짐')
   assert.ok(outs.find(([l]) => l === 'tab list 2')[1].includes(TICKET_MASK) || outs.find(([l]) => l === 'tab list 2')[1].includes(encodeURIComponent(TICKET_MASK)))
   await send({ op: 'tab-close', tab: t })

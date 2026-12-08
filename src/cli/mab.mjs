@@ -17,6 +17,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
   mab login forget                      (사람용) 앱이 남긴 내 로그인을 지움. 열린 탭 로그인은 그대로
   mab js [--timeout-ms <ms>] [파일 | -e '<코드>' | 표준 입력]  스크립트 한 번에 여러 동작 (tab("t3"), newTab(주소), tabs())
 
+  로그인한 탭(mab tab list 에 strict)은 읽기(snapshot·get text)와 동작(click·fill·open·wait …)만 됨. eval·쿠키·저장소·get html 은 strict_tab 으로 거절 — snapshot·get text 로 하세요
   동작 답에는 일이 있을 때만 receipt 가 붙음: popups(새 창이 된 탭 id), dialog(떠 있는 대화 상자), url(바뀐 주소), downloads
   --session <이름>   탭을 만든 에이전트 이름(탭 줄에 표시). 환경 변수 MAB_SESSION 도 됨
   결과는 JSON 한 줄. 종료 코드: 0 성공, 1 실패(표준 오류에 한 줄), 2 쓰는 법 잘못·거절(--tab 없음 등), 3 앱 꺼짐`

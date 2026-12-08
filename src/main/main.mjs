@@ -4,11 +4,11 @@ import { app, BaseWindow, ipcMain, Notification, safeStorage, session, WebConten
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createHandler, humanTurnText } from './commands.mjs'
+import { createAppHandler, humanTurnText } from './commands.mjs'
 import { attachDownloads } from './downloads.mjs'
 import { Engine } from './engine.mjs'
-import { createLoginKeep } from './login-keep.mjs'
-import { APP_NAME, engineSocketDir, loginKeepFile, isTestProfile, mabHome, needsMockKeychain, socketPath } from './paths.mjs'
+import { createLoginKeep, createLoginSites } from './login-keep.mjs'
+import { APP_NAME, engineSocketDir, loginKeepFile, loginSitesFile, isTestProfile, mabHome, needsMockKeychain, socketPath } from './paths.mjs'
 import { startServer } from './server.mjs'
 import { TabManager } from './tabs.mjs'
 
@@ -92,7 +92,10 @@ export async function startService(tabs, env = process.env) {
   tabs.beforeClose = (id, endpoint) => engine.close(id, endpoint)
   // 로그인 유지: 첫 탭 전에 남긴 세션 쿠키를 되살리고, 쿠키가 바뀌면 잠깐 모아 다시 남긴다(갑자기 죽어도 남게).
   const cookies = session.defaultSession.cookies
+  const loginSites = createLoginSites({ file: loginSitesFile(env), log: (m) => console.log(`[mab] ${tabs.scrub(m)}`) })
+  tabs.setLoginSites?.(loginSites)
   const loginKeep = createLoginKeep({
+    sites: loginSites,
     cookies,
     crypto: {
       available: () => safeStorage.isEncryptionAvailable(),
@@ -109,7 +112,7 @@ export async function startService(tabs, env = process.env) {
   else if (env.MAB_TEST_MODE === '1' || env.MAB_QUIET === '1') console.log('[mab] 키체인: 진짜(기본 앱 자리라 표지를 따르지 않음)')
   const testMode = isTestProfile(env)
   if (env.MAB_TEST_MODE === '1' && !testMode) console.log('[mab] 시험 모드를 켜지 않음: 기본 앱 자리')
-  const server = await startServer(createHandler({ tabs, engine, loginKeep, testMode }), { socketPath: socketPath(env) })
+  const server = await startServer(createAppHandler({ tabs, engine, loginKeep, testMode }), { socketPath: socketPath(env) })
   const closeAll = async () => {
     await loginKeep.flush().catch(() => {}) // 끄기 전에 로그인부터 남긴다
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
