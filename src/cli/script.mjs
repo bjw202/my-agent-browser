@@ -3,6 +3,8 @@
 // 운영체제를 모르는 층이다: 소켓 요청(send)과 path 만 쓴다.
 import fs from 'node:fs'
 import path from 'node:path'
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { fileURLToPath } from 'node:url'
 
 export class MabError extends Error {
   constructor(res) {
@@ -187,35 +189,69 @@ export function makeApi({ send, session = null }) {
 }
 
 // 스크립트 글을 async 함수 몸으로 돌린다. 꼭대기 await 가 되고, import 는 await import("node:fs") 꼴로 쓴다.
-// timeoutMs 를 주면 스크립트 전체가 그 시간을 넘길 때 TIMEOUT 오류로 멈춘다(G40). 이미 연 탭은 그대로 남는다.
-export async function runScript(code, { send, session, out = process.stdout, timeoutMs }) {
-  let stopped = false
-  const guarded = async (req) => {
-    if (stopped) return new Promise(() => {}) // 멈춘 뒤 남은 걸음은 앱에 보내지 않는다
-    return send(req)
-  }
-  const api = makeApi({ send: guarded, session })
+// timeoutMs 를 주면 스크립트를 별도 스레드(worker)에서 돌려, 동기 반복이 이벤트 루프를 잡고 있어도 한도 뒤 끊는다(G40, M4-4 리뷰 must 6).
+// 스레드 안의 걸음(send)은 모두 이 스레드로 건너와 같은 소켓 요청이 된다. 이미 연 탭은 그대로 남는다.
+async function evalCode(code, { send, session }) {
+  const api = makeApi({ send, session })
   const names = Object.keys(api)
   const AsyncFunction = (async () => {}).constructor
   const fn = new AsyncFunction(...names, code)
-  let timer
-  const limit = timeoutMs
-    ? new Promise((_, rej) => {
-        timer = setTimeout(() => {
-          stopped = true
-          const e = new Error(`${timeoutMs}ms 한도를 넘겨 스크립트를 멈췄습니다 (이미 연 탭은 그대로 있습니다: mab tab list)`)
-          e.code = 'script_timeout'
-          rej(e)
-        }, timeoutMs)
-      })
-    : null
-  let value
+  return fn(...names.map((n) => api[n]))
+}
+const show = (value) => (value === undefined ? null : (typeof value === 'string' ? value : JSON.stringify(value)) + '\n')
+
+if (!isMainThread && workerData?.mabScript) {
+  const pending = new Map()
+  let seq = 0
+  parentPort.on('message', (m) => {
+    if (m.type === 'res') {
+      pending.get(m.id)?.(m.res)
+      pending.delete(m.id)
+    }
+  })
+  const send = (req) => new Promise((resolve) => (pending.set(++seq, resolve), parentPort.postMessage({ type: 'send', id: seq, req })))
   try {
-    value = await (limit ? Promise.race([fn(...names.map((n) => api[n])), limit]) : fn(...names.map((n) => api[n])))
+    const value = await evalCode(workerData.code, { send, session: workerData.session })
+    parentPort.postMessage({ type: 'done', text: show(value) })
+  } catch (e) {
+    parentPort.postMessage({ type: 'fail', message: String(e?.message ?? e), code: e?.code ?? null, receipt: e?.receipt ?? null })
+  }
+}
+
+export async function runScript(code, { send, session, out = process.stdout, timeoutMs }) {
+  if (!timeoutMs) {
+    const text = show(await evalCode(code, { send, session }))
+    if (text !== null) out.write(text)
+    return
+  }
+  let stopped = false
+  const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { mabScript: true, code, session } })
+  let timer
+  try {
+    const text = await new Promise((resolve, reject) => {
+      timer = setTimeout(() => {
+        stopped = true
+        const e = new Error(`${timeoutMs}ms 한도를 넘겨 스크립트를 멈췄습니다 (이미 연 탭은 그대로 있습니다: mab tab list)`)
+        e.code = 'script_timeout'
+        reject(e)
+      }, timeoutMs)
+      worker.on('message', async (m) => {
+        if (stopped) return
+        if (m.type === 'send') {
+          const res = await send(m.req)
+          if (!stopped) worker.postMessage({ type: 'res', id: m.id, res })
+        } else if (m.type === 'done') resolve(m.text)
+        else if (m.type === 'fail') reject(Object.assign(new Error(m.message), { code: m.code, ...(m.receipt ? { receipt: m.receipt } : {}) }))
+      })
+      worker.on('error', (e) => !stopped && reject(e))
+      worker.on('exit', () => !stopped && reject(new Error('스크립트가 답 없이 끝났습니다')))
+    })
+    if (text !== null) out.write(text)
   } finally {
     clearTimeout(timer)
+    stopped = true
+    await worker.terminate()
   }
-  if (value !== undefined) out.write((typeof value === 'string' ? value : JSON.stringify(value)) + '\n')
 }
 
 export function readScript(rest, stdin = 0) {

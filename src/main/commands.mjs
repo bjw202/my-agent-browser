@@ -13,6 +13,7 @@ const isDir = (p) => {
   }
 }
 
+export const USE_UPLOAD = '쓰는 법: mab --tab <id> upload <칸> <파일> [파일 …]'
 const NO_TAB_HINT = '열린 탭 보기: mab tab list'
 // D-03(A): 탭을 적지 않은 명령은 거절한다. "지금 탭"으로 보내면 여러 에이전트가 서로의 탭을 읽는다(판정 보고에서 관찰).
 export const NEED_TAB = `어느 탭인지 --tab <id>로 적으세요 (${NO_TAB_HINT})`
@@ -39,17 +40,54 @@ export function textSelector(args) {
 const CLEAR_MSG_COOKIES = '쿠키 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 쿠키 하나만 없애려면 mab --tab <id> cookies set <이름> "" --expires 1 (과거 시각) 로 하세요'
 const CLEAR_MSG_STORAGE = (t) => `저장소 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 키 하나만 지우려면 mab --tab <id> eval "${t === 'session' ? 'sessionStorage' : 'localStorage'}.removeItem('<키>')" 로 하세요`
 
+// 엔진 공통 옵션(엔진 도움말 0.43.0). 엔진은 이 옵션을 명령 어디에 적어도 먼저 빼고 읽으므로, 앱의 막기·거절 판정도 같은 꼴로 본다(M4-4 리뷰 must 1).
+const VALUE_FLAGS = new Set([
+  '--session', '--namespace', '--executable-path', '--extension', '--init-script', '--enable', '--args', '--user-agent', '--proxy', '--proxy-bypass',
+  '--ca-cert', '--hide-scrollbars', '-p', '--provider', '--device', '--cdp', '--cdp-headers', '--color-scheme', '--download-path', '--max-output',
+  '--allowed-domains', '--capture', '--action-policy', '--confirm-actions', '--idle-timeout', '--engine', '--model', '--config', '--screenshot-dir',
+  '--screenshot-quality', '--screenshot-format', '--input-mode', '--headers', '--profile', '--state', '--restore', '--restore-save', '--restore-check-url',
+  '--restore-check-text', '--restore-check-fn', '--session-name',
+])
+const BOOL_FLAGS = new Set([
+  '--json', '--annotate', '--webgpu', '--no-webmcp', '--pin-tab', '--no-pin-tab', '--ignore-https-errors', '--no-ca-cert', '--use-system-ca',
+  '--headed', '--no-auto-dialog', '--relaunch', '--debug', '--confirm-interactive', '--content-boundaries', '--no-auto-connect', '--auto-connect', '-v', '-q',
+])
+// 명령 이름 뒤에서 엔진 공통 옵션을 뺀 "명령과 위치 인자"(명령 자기 옵션 --timeout 등은 남는다). 판정에만 쓰고 엔진에는 원래 인자를 보낸다.
+export function engineView(args) {
+  const out = [args[0]]
+  for (let i = 1; i < args.length; i++) {
+    const a = String(args[i])
+    const name = a.split('=')[0]
+    if (a.includes('=') && (VALUE_FLAGS.has(name) || BOOL_FLAGS.has(name))) continue
+    if (VALUE_FLAGS.has(a)) {
+      if (a !== '--restore' || (args[i + 1] !== undefined && !String(args[i + 1]).startsWith('-'))) i++
+      continue
+    }
+    if (BOOL_FLAGS.has(a)) {
+      if (a === '--headed' && /^(true|false)$/.test(args[i + 1] ?? '')) i++
+      continue
+    }
+    out.push(a)
+  }
+  return out
+}
+// 이 명령들은 하위 명령·선택자 자리에 모르는 옵션이 끼면 앱이 무엇을 읽을지 알 수 없어 거절한다
+const GUARDED_COMMANDS = new Set(['cookies', 'storage', 'get', 'fill', 'type', 'find', 'keyboard', 'clipboard', 'upload'])
+
 // 여러 동작 몰아 하기는 mab js 로만 한다(D-05 B). 엔진 batch 는 안쪽 명령이 위 검사를 돌아가는 구멍이라 막는다.
-export function blockedReason(args) {
+export function blockedReason(raw) {
+  const args = engineView(raw)
   if (args[0] === 'batch') return '여러 동작은 mab js 로 몰아 하세요 (엔진의 batch 는 쓰지 않습니다). 쓰는 법: mab skill'
-  if (args[0] === 'wait' && args.includes('--download')) return '내려받기는 mab --tab <id> download <누를 곳> <저장 경로> 로 하세요'
+  if (args[0] === 'wait' && raw.includes('--download')) return '내려받기는 mab --tab <id> download <누를 곳> <저장 경로> 로 하세요'
   if (args[0] === 'tab') return '탭은 mab tab list / create / close / show 로 다루세요 (엔진의 tab 명령은 쓰지 않습니다)'
+  if (GUARDED_COMMANDS.has(args[0]) && (args[1]?.startsWith('-') || ((args[0] === 'get' || args[0] === 'storage') && args[2]?.startsWith('-'))))
+    return `쓰는 법: mab --tab <id> ${args[0]} <하위 명령·선택자> … (모르는 옵션은 명령 이름과 인자 사이에 두지 마세요: ${args[1]?.startsWith('-') ? args[1] : args[2]})`
   // 쿠키 칸은 모든 탭이 같이 쓴다: 전체 지우기는 사람이 한 로그인까지 푼다(G38). 엔진에는 이름 하나만 지우는 명령이 없어 대신 할 길을 적는다.
   if (args[0] === 'cookies' && args[1] === 'clear') return CLEAR_MSG_COOKIES
   if (args[0] === 'storage' && args[2] === 'clear') return CLEAR_MSG_STORAGE(args[1])
   if (BLOCKED_COMMANDS.has(args[0])) return `mab 에서는 쓰지 않는 명령입니다: ${args[0]}`
   if (args[0] === 'get' && args[1] === 'cdp-url') return '조종 주소는 mab 밖으로 내보내지 않습니다'
-  const bad = args.find((a) => BLOCKED_OPTIONS.has(a.split('=')[0]))
+  const bad = raw.find((a) => BLOCKED_OPTIONS.has(a.split('=')[0]))
   if (bad) return `mab 에서는 쓰지 않는 엔진 옵션입니다: ${bad.split('=')[0]} (탭은 --tab 을 명령 앞에 적으세요)`
   return null
 }
@@ -170,18 +208,28 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     if (kind === 'focus' && info.focused) return refuse
     return null
   }
+  // 탭 목록·대화 상자 거절처럼 run 밖의 답도 같은 가림을 지난다: 모든 탭의 지금 값과 마지막으로 읽은 값(M4-4 리뷰 must 3)
+  const allSecrets = async () => {
+    const out = []
+    for (const t of tabs.list?.() ?? []) {
+      if (typeof tabs.passwordInfo === 'function') out.push(...((await tabs.passwordInfo(t.id))?.values ?? []))
+      out.push(...(tabs.lastSecretsOf?.(t.id) ?? []))
+    }
+    return out
+  }
+  const maskAll = async (v) => maskSecrets(v, await allSecrets())
   return async function handle(req) {
     const op = req?.op
-    if (op === 'tab-list') return { ok: true, data: { tabs: tabs.list() } }
+    if (op === 'tab-list') return { ok: true, data: await maskAll({ tabs: tabs.list() }) }
     if (op === 'tab-create') {
       const url = typeof req.url === 'string' && req.url ? req.url : 'about:blank'
       if (req.space) {
         const sp = spaces.get(req.space)
         if (!sp) return { ok: false, code: 'usage', error: `작업 공간 ${req.space} 가 없습니다 (mab space list)` }
-        return { ok: true, data: await tabs.create({ url, owner: sp.name, space: sp.id, openedBy: 'agent', activate: true }) }
+        return { ok: true, data: await maskAll(await tabs.create({ url, owner: sp.name, space: sp.id, openedBy: 'agent', activate: true })) }
       }
       const info = await tabs.create({ url, owner: typeof req.session === 'string' && req.session ? req.session : null, activate: true })
-      return { ok: true, data: info }
+      return { ok: true, data: await maskAll(info) }
     }
     // 작업 공간(D-09 A): 만들기·목록·끝내기, 사람 탭 받아 쓰기·돌려주기
     if (op === 'space-create') return { ok: true, data: await spaces.create({ name: req.name ?? req.session, url: typeof req.url === 'string' && req.url ? req.url : undefined }) }
@@ -209,6 +257,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     if (op === 'run') {
       if (!Array.isArray(req.args) || req.args.length === 0 || req.args.some((a) => typeof a !== 'string'))
         return { ok: false, code: 'usage', error: '명령이 비었습니다 (예: mab --tab t1 get title)' }
+      // 시험 도우미 표지는 시험 모드 앱만 받는다. 아니면 무엇이든 한 줄로 거절한다(M4-4 리뷰 must 4).
+      if (req.helper !== undefined && !(testMode && req.helper === true)) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG }
       // 명령 이름보다 앞에 옵션을 두면(예: --json batch) 아래 검사가 명령 이름을 잘못 읽는다. 명령 이름을 먼저 쓰게 한다(M2-1 확인).
       if (req.args[0].startsWith('-')) return { ok: false, code: 'usage', error: `명령 이름을 먼저 적으세요 (옵션은 명령 뒤에): ${req.args[0]} …` }
       req = { ...req, args: textSelector(req.args) }
@@ -222,8 +272,9 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
       const endpoint = tabs.endpointOf(id)
       const args = req.args
+      const view = engineView(args) // 판정은 엔진이 읽는 꼴(공통 옵션을 뺀 명령과 위치 인자)로 한다
       const dialog = tabs.dialogOf?.(id)
-      if (dialog && args[0] !== 'dialog') return { ok: false, code: 'dialog_open', error: dialogMessage(id, dialog), tab: id }
+      if (dialog && args[0] !== 'dialog') return { ok: false, code: 'dialog_open', error: await maskAll(dialogMessage(id, dialog)), tab: id }
       if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
       // 시험 모드에서 시험 도우미(사람 몫)만: 비밀번호를 엔진 인자로 보내지 않고 탭 디버거로 넣는다
       if (testMode && req.helper === true && args[0] === 'fill' && args.length === 3 && tabs.helperFill) {
@@ -231,16 +282,17 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         return done ? { ok: true, data: { filled: true }, tab: id } : { ok: false, error: `시험 도우미: ${args[1]} 칸을 찾지 못했습니다`, tab: id }
       }
       // 없는 파일 올리기: 엔진을 부르기 전에 어느 파일인지 알려 거절한다(G8). 상대 경로는 부른 쪽 폴더(cwd) 기준.
-      if (args[0] === 'upload' && args.length > 2) {
-        if (args.slice(2).some((f) => f === '')) return { ok: false, code: 'usage', error: '올릴 파일 이름이 빈 문자열입니다', tab: id }
-        const isFolder = args.slice(2).filter((f) => !f.startsWith('-')).map((f) => path.resolve(req.cwd ?? '/', f)).find((f) => isDir(f))
+      if (args[0] === 'upload') {
+        if (!view.slice(2).some((f) => f !== '' && !f.startsWith('-')) && !view.slice(2).some((f) => f === '')) return { ok: false, code: 'usage', error: USE_UPLOAD, tab: id }
+        if (view.slice(2).some((f) => f === '')) return { ok: false, code: 'usage', error: '올릴 파일 이름이 빈 문자열입니다', tab: id }
+        const isFolder = view.slice(2).filter((f) => !f.startsWith('-')).map((f) => path.resolve(req.cwd ?? '/', f)).find((f) => isDir(f))
         if (isFolder) return { ok: false, code: 'usage', error: `올릴 것은 파일이어야 합니다 (폴더임: ${isFolder})`, tab: id }
-        const missing = args.slice(2).filter((f) => !f.startsWith('-')).find((f) => !fs.existsSync(path.resolve(req.cwd ?? '/', f)))
+        const missing = view.slice(2).filter((f) => !f.startsWith('-')).find((f) => !fs.existsSync(path.resolve(req.cwd ?? '/', f)))
         if (missing) return { ok: false, code: 'usage', error: `올릴 파일이 없습니다: ${path.resolve(req.cwd ?? '/', missing)}`, tab: id }
       }
       const info = typeof tabs.passwordInfo === 'function' ? await tabs.passwordInfo(id) : null
       const unreadable = typeof tabs.passwordInfo === 'function' && !info
-      const refused = await secretGuard(id, endpoint, args, info, unreadable)
+      const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
       const urlBefore = tabs.urlOf?.(id)
       let r
@@ -287,6 +339,15 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
           await runUntilDialog(id, () => engine.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd }))
           if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd }))
+        }
+      }
+      // eval 은 임의 코드라 글로 판정하지 못한다. 앞뒤로 비밀번호 칸 값을 견주어, 바뀌었으면 앞 값으로 되돌리고 거절한다(M4-4 리뷰 must 2).
+      if (view[0] === 'eval' && info?.count > 0 && info.frames && typeof tabs.passwordInfo === 'function') {
+        const after = await tabs.passwordInfo(id)
+        if (after?.frames && JSON.stringify(after.frames) !== JSON.stringify(info.frames)) {
+          await tabs.restorePasswords?.(id, info.frames)
+          await tabs.passwordInfo(id)
+          return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG, tab: id }
         }
       }
       if (!r.success && r.timedOut) {

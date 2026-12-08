@@ -279,3 +279,8 @@
 {"t":"2026-12-08T07:30:53.274Z","event":"worker_closed","stage":"milestone","milestone":"M4","step":"M4-4","terminal":"structworker_69da6aee-72a6-424c-abac-30998197e1a4","dispatch":"ctx_b20e21e1f3ec"}
 {"t":"2026-12-08T07:31:13.653Z","event":"gate_passed","stage":"milestone","milestone":"M4","target":"step-done","step":"M4-4"}
 {"t":"2026-12-08T07:31:13.654Z","event":"step_done","stage":"milestone","milestone":"M4","step":"M4-4","role":"마지막 리뷰","note":"Codex 리뷰 must 8·nice 5, node --test 91, run-tasks 3회 33/33+T12a 3/3, 섞임 0, 데몬 0, 비밀번호·토큰 0회","commit":"a95a5f3"}
+{"t":"2026-12-08T07:31:41.306Z","event":"gate_passed","stage":"milestone","milestone":"M4","target":"step-start","step":"M4-5"}
+{"t":"2026-12-08T07:31:41.307Z","event":"step_start","stage":"milestone","milestone":"M4","step":"M4-5","role":"고침"}
+{"t":"2026-12-08T07:31:49.057Z","event":"worker_start","stage":"milestone","milestone":"M4","step":"M4-5","agent":"claude","role":"fix","terminal":"structworker_b9053cc0-4a34-4b85-989a-74c1bbc07463","dispatch":"ctx_c4574b0ef571","name":"M4-5 M4 리뷰 must 1~6 고침","spec":".orchestration/M4-5-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T07:35:31.693Z","event":"worker_done","stage":"milestone","milestone":"M4","step":"M4-5","result":"ok","dispatch":"ctx_c4574b0ef571","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T07:35:31.693Z","event":"worker_closed","stage":"milestone","milestone":"M4","step":"M4-5","terminal":"structworker_b9053cc0-4a34-4b85-989a-74c1bbc07463","dispatch":"ctx_c4574b0ef571"}

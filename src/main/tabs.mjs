@@ -11,12 +11,13 @@ const TIMED_OUT = Symbol('timed-out')
 const PASSWORD_PROBE = `(() => {
   const isPw = (e) => e && e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'password'
   const values = []
+  const all = []
   let count = 0
-  const walk = (root) => { for (const e of root.querySelectorAll('*')) { if (isPw(e)) { count++; if (e.value) values.push(e.value) } if (e.shadowRoot) walk(e.shadowRoot) } }
+  const walk = (root) => { for (const e of root.querySelectorAll('*')) { if (isPw(e)) { count++; all.push(e.value || ''); if (e.value) values.push(e.value) } if (e.shadowRoot) walk(e.shadowRoot) } }
   walk(document)
   let a = document.activeElement
   while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement
-  return { count, values, focused: isPw(a) }
+  return { count, values, all, focused: isPw(a) }
 })()`
 
 export class TabManager extends EventEmitter {
@@ -134,9 +135,33 @@ export class TabManager extends EventEmitter {
     // 시간 안에 못 읽은 프레임이 있으면 읽지 못한 것(null): 부르는 쪽이 입력을 거절하고, 가림은 마지막으로 읽은 값으로 한다.
     if (all.includes(TIMED_OUT)) return null
     const got = all.filter(Boolean)
-    const info = { count: got.reduce((n, g) => n + g.count, 0), values: got.flatMap((g) => g.values), focused: got.some((g) => g.focused) }
+    const info = { count: got.reduce((n, g) => n + g.count, 0), values: got.flatMap((g) => g.values), focused: got.some((g) => g.focused), frames: all.map((g) => g?.all ?? null) }
     tab.lastSecrets = info.values // 앱 메모리에만 둔다(탭이 닫히면 같이 버려짐, 디스크·로그에 쓰지 않음)
     return info
+  }
+
+  // eval 이 바꾼 비밀번호 칸을 앞 값으로 되돌린다(frames: passwordInfo 가 준 프레임별 칸 값 목록). 값은 앱 안에서만 오간다.
+  async restorePasswords(id, frames) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed()) return false
+    let list
+    try {
+      list = wc.mainFrame.framesInSubtree
+    } catch {
+      return false
+    }
+    await Promise.all(
+      list.map((f, i) =>
+        frames[i]
+          ? f
+              .executeJavaScript(`((prev) => { let i = 0; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+                const walk = (root) => { for (const e of root.querySelectorAll('*')) { if (e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'password') { const v = prev[i++]; if (v !== undefined && e.value !== v) { set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })) } } if (e.shadowRoot) walk(e.shadowRoot) } }
+                walk(document) })(${JSON.stringify(frames[i])})`)
+              .catch(() => {})
+          : null
+      )
+    )
+    return true
   }
 
   // 이 탭에서 마지막으로 읽은 비밀번호 값들(지금 읽지 못할 때 가림에 쓴다).

@@ -2,7 +2,7 @@
 // 종료 코드: 0 성공, 1 명령 실패, 2 쓰는 법 잘못, 3 앱이 꺼져 있음.
 import net from 'node:net'
 import path from 'node:path'
-import { NEED_TAB } from '../main/commands.mjs'
+import { NEED_TAB, USE_UPLOAD, engineView } from '../main/commands.mjs'
 import { socketPath } from '../main/paths.mjs'
 
 export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요). 자세한 안내: mab skill
@@ -110,6 +110,7 @@ export function parseArgs(argv, env = process.env) {
   const args = [...rest]
   const at = PATH_ARG[args[0]]
   if (at && args[at] && !args[at].startsWith('-')) args[at] = path.resolve(args[at])
+  if (args[0] === 'upload' && !engineView(args).slice(2).length) return { error: USE_UPLOAD }
   if (args[0] === 'upload' && args.slice(2).some((f) => f === '')) return { error: '올릴 파일 이름이 빈 문자열입니다: mab --tab <id> upload <칸> <파일>' }
   if (args[0] === 'upload') for (let i = 3; i < args.length && !args[i].startsWith('-'); i++) args[i] = path.resolve(args[i]) // 올릴 파일 여럿
   return { req: { op: 'run', tab, args, session, cwd: process.cwd() } }
