@@ -134,6 +134,8 @@ $ mab --tab t2 get title
 
 확인: `node scripts/run-tasks.mjs --runs 3` → T1~T11 "성공 33/33". `node scripts/compare.mjs --runs 3` → 같은 과제를 mab 와 ego-lite 로 돌린 표(두 도구 스크립트는 `scripts/compare/` 에 나란히).
 
+- 앱이 사이트에 보이는 User-Agent 에서 Electron·앱 이름을 빼는 것은 사이트 호환용입니다. 자동화 표시(`navigator.webdriver` 등)를 숨기는 데는 쓰지 않습니다.
+
 ## 알려진 한계
 
 - **`prompt()` 창이 없습니다.** Electron 은 웹 페이지의 `window.prompt()` 를 지원하지 않아 페이지에 늘 `null` 을 돌려줍니다(창이 뜨지 않고, `dialog status` 도 "없음"). alert·confirm 은 됩니다. 사내 시스템에 prompt 로 값을 받는 화면이 있으면 다음 판에서 페이지 앞에 흉내 함수를 심는 길을 봅니다(2026-12-08, 주인이 감수하기로 함).

@@ -4,7 +4,7 @@ import { app, BaseWindow, ipcMain, Notification, safeStorage, session, WebConten
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createHandler } from './commands.mjs'
+import { createHandler, humanTurnText } from './commands.mjs'
 import { attachDownloads } from './downloads.mjs'
 import { Engine } from './engine.mjs'
 import { createLoginKeep } from './login-keep.mjs'
@@ -16,7 +16,7 @@ import { TabManager } from './tabs.mjs'
 // 조용함 = MAB_QUIET=1 또는 시험 모드(MAB_TEST_MODE=1): 시험·확인이 주인의 키보드 포커스를 뺏지 않게 창을 앞으로 올리지도 알리지도 않는다.
 export const isQuiet = (env = process.env) => env.MAB_QUIET === '1' || env.MAB_TEST_MODE === '1'
 export function humanTurnNotifier({ win, quiet = isQuiet(), log = (m) => console.log(`[mab] ${m}`), bounce = () => app.dock?.bounce('critical'), notify = (o) => new Notification(o), supported = () => Notification.isSupported(), front = () => (win.show(), win.focus(), app.focus({ steal: true })) } = {}) {
-  return (id) => {
+  return (id, turn) => {
     if (quiet) return
     try {
       front()
@@ -29,7 +29,7 @@ export function humanTurnNotifier({ win, quiet = isQuiet(), log = (m) => console
     }
     try {
       if (!supported()) return fallback('지원 안 함')
-      const n = notify({ title: '사람 차례', body: `탭 ${id}: 로그인한 뒤 앱의 "다 했음"을 누르세요` })
+      const n = notify({ title: '사람 차례', body: humanTurnText(id, turn) })
       n.once?.('failed', () => fallback('실패'))
       n.show()
     } catch {
@@ -43,6 +43,7 @@ app.setName(APP_NAME)
 // 시험·확인 작업자가 MAB_HOME 을 따로 주면 Electron 자료 폴더도 따로 써서, 주인의 앱과 동시에 떠도 "한 번에 하나" 잠금에 걸리지 않는다.
 if (process.env.MAB_HOME?.trim()) app.setPath('userData', path.join(mabHome(), 'electron'))
 // 사이트가 보는 브라우저 신원에서 Electron·앱 이름을 빼고 평범한 크롬처럼 보이게 한다.
+// 사이트 호환용일 뿐이다. 자동화 표시(navigator.webdriver 등)를 숨기는 데는 쓰지 않는다.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(?:Electron|my-agent-browser)\/\S+/g, '')
 // 창이 가려지거나 숨어도 탭이 계속 그리고 입력을 받게 한다(가려진 창에서 진짜 누르기가 먹지 않던 일, M0-3 확인).
 // 숨은 탭 타이머가 1분에 한 번으로 줄어드는 것도 끈다(Orca configure-process.ts 와 같은 기능 이름).

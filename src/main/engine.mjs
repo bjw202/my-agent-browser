@@ -83,6 +83,8 @@ export class Engine {
   }
 
   // 엔진 데몬은 뜰 때마다 토큰 없는 화면 송출 웹소켓(127.0.0.1)을 연다. 다리의 토큰 검사를 돌아가는 길이라 바로 끈다(M0-4 리뷰).
+  // 처음부터 막는 길은 없다(엔진 0.43.0 --help: "Streaming is always enabled", AGENT_BROWSER_STREAM_PORT 는 포트 고르기뿐,
+  // 끄는 환경 변수·설정·옵션 없음 — 찾아본 곳: --help 전문, 엔진 바이너리 문자열). 그래서 데몬이 뜬 명령이 끝나자마자 바로 끈다.
   // 데몬이 놀다 끝나 다시 뜨면 또 열리므로, 표지 파일(<세션>.stream)이 보일 때마다 끈다.
   async closeStream(session, endpoint) {
     if (!fs.existsSync(path.join(this.socketDir, `${session}.stream`))) return
@@ -105,6 +107,20 @@ export class Engine {
       const r = await exec(engineBinary(), ['--session', name, 'close', '--json'], { env: this.env, timeout: 10_000 })
       if (r.success) closed.push(name)
     }
+    this.sweepTargets()
     return closed
+  }
+
+  // 데몬이 죽으면서 남긴 `.target` 잔재를 치운다. 이 앱 엔진 소켓 폴더 안(바로 아래 파일)만 보고 다른 폴더·다른 파일은 건드리지 않는다.
+  sweepTargets() {
+    try {
+      for (const name of fs.readdirSync(this.socketDir)) {
+        if (!name.endsWith('.target')) continue
+        const f = path.join(this.socketDir, name)
+        try {
+          if (fs.lstatSync(f).isFile()) fs.rmSync(f, { force: true })
+        } catch {}
+      }
+    } catch {}
   }
 }

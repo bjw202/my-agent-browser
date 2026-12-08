@@ -340,6 +340,19 @@ export class HumanTurns {
 
 // 사람 차례인 탭에서도 되는 읽기 명령(가림을 거친다). dialog 는 대화 상자 때문에 멈춘 탭을 풀 길이라 열어 둔다.
 const HUMAN_TURN_OK = new Set(['snapshot', 'screenshot', 'get', 'is', 'dialog'])
+// 엔진이 아는 명령 첫 낱말(엔진 --help 기준) + 앱이 직접 받는 낱말. 사람 차례 탭에서 이 밖의 낱말은 사람 차례 문구 대신 쓰는 법 오류로 답한다.
+const KNOWN_COMMANDS = new Set([
+  'open', 'read', 'click', 'dblclick', 'type', 'fill', 'press', 'key', 'keydown', 'keyup', 'keyboard', 'hover', 'focus', 'check', 'uncheck', 'select', 'drag', 'upload', 'download',
+  'scroll', 'scrollintoview', 'wait', 'screenshot', 'pdf', 'snapshot', 'eval', 'connect', 'close', 'back', 'forward', 'reload', 'get', 'is', 'find', 'mouse', 'set', 'network',
+  'route', 'unroute', 'requests', 'har', 'cookies', 'storage', 'state', 'tab', 'diff', 'trace', 'profiler', 'record', 'console', 'errors', 'highlight', 'inspect', 'clipboard',
+  'stream', 'webmcp', 'flow', 'react', 'vitals', 'a11y', 'pushstate', 'removeinitscript', 'batch', 'auth', 'plugin', 'confirm', 'deny', 'session', 'skills', 'mcp', 'chat',
+  'dashboard', 'dialog', 'doctor', 'install', 'upgrade', 'profiles', 'offline', 'viewport', 'media', 'text', 'role', 'visible',
+])
+// 사람 차례 알림 문구(순수 함수). turn 은 차례 묶음({reason, note, …}) 또는 까닭 글. 메모는 문구에 넣지 않는다.
+export const humanTurnText = (id, turn) => {
+  const reason = typeof turn === 'string' ? turn : turn?.reason
+  return reason === 'handoff' ? `탭 ${id}: 에이전트가 넘김 — 할 일을 마친 뒤 앱의 "다 했음"을 누르세요` : `탭 ${id}: 로그인한 뒤 앱의 "다 했음"을 누르세요`
+}
 export const humanTurnMessage = (id, reason) =>
   reason === 'handoff'
     ? `사람 차례입니다(에이전트가 사람에게 넘김). 사람이 앱 창에서 할 일을 마치고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리거나 mab --tab ${id} takeover 로 되찾으세요`
@@ -589,6 +602,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
       // 사람 차례인 탭: 읽기 말고는 엔진에 닿기 전에 거절한다(비밀번호 칸 입력 거절이 먼저, 시험 도우미는 지나간다)
+      if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !KNOWN_COMMANDS.has(view[0])) return { ok: false, code: 'usage', error: `모르는 명령입니다: ${String(view[0]).slice(0, 40)} (쓰는 법: mab skill)`, tab: id }
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
       // 기본 인증 요구가 걸린 탭: 쪽이 적재 중이라 엔진이 붙지 못하고 16초 뒤 실패한다. 읽기는 앱이 직접 정직하게 답한다(M6-4).
       const authWait = tabs.basicAuthOf?.(id)

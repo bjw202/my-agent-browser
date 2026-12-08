@@ -126,16 +126,21 @@ export function createLoginKeep({ cookies, crypto, file, log = () => {}, debounc
         return 0
       }
       let n = 0
+      let failed = 0
       for (const c of list) {
         try {
-          if (!c || typeof c.name !== 'string' || typeof c.value !== 'string' || typeof c.domain !== 'string') continue
+          if (!c || typeof c.name !== 'string' || typeof c.value !== 'string' || typeof c.domain !== 'string') {
+            failed++
+            continue
+          }
           await cookies.set(toDetails(c))
           n++
         } catch {
-          // 한 개가 안 들어가도 나머지는 계속
+          failed++ // 한 개가 안 들어가도 나머지는 계속
         }
       }
       log(`로그인을 되살렸습니다: 세션 쿠키 ${n}개`)
+      if (failed > 0) log(`되살리지 못한 쿠키 ${failed}개`) // 개수만: 이름·값·도메인은 적지 않는다
       return n
     },
     // 쉬고 있다가 처음 온 변화는 바로 한 번 남기고(곧 죽어도 남게), 이어지는 변화만 잠깐 모아 한 번 더 남긴다.
