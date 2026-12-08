@@ -58,3 +58,12 @@
 {"t":"2026-12-08T02:41:46.583Z","event":"stage_advance","stage":"decide","milestone":"M1","from":"check","to":"decide","replan":["S2"]}
 {"t":"2026-12-08T02:42:15.615Z","event":"human_ask","stage":"decide","milestone":"M1","q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve"}
 {"t":"2026-12-08T02:42:15.650Z","event":"human_answer","stage":"decide","milestone":"M1","q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve","text":"맞음 (조정자가 전한 주인 답, 2026-12-08: M0 됨, 미리 만든 M1(탭 지정 없는 명령 거절, 섞임 막기)을 커밋하고 S2 를 확인 작업자와 리허설로 시험하라. S2 는 문구 자리만 옮기고 내용은 같음)","wait_sec":0}
+{"t":"2026-12-08T02:42:18.577Z","event":"gate_passed","stage":"decide","milestone":"M1","target":"milestone","via":"advance"}
+{"t":"2026-12-08T02:42:18.577Z","event":"stage_advance","stage":"milestone","milestone":"M1","from":"decide","to":"milestone"}
+{"t":"2026-12-08T02:42:35.100Z","event":"human_ask","stage":"milestone","milestone":"M1","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve"}
+{"t":"2026-12-08T02:42:35.135Z","event":"human_answer","stage":"milestone","milestone":"M1","q":"이대로 시작할까요? (시작 / 바꿀 것)","kind":"approve","text":"시작 (조정자가 전한 주인 답, 2026-12-08: 미리 만든 M1 을 커밋하고 S2 를 확인 작업자와 리허설로 시험하라. 확인은 Sonnet, 리뷰는 Fable, 겹쳐 돌려라)","wait_sec":0,"steps":["M1-1","M1-2","M1-3"]}
+{"t":"2026-12-08T02:42:35.172Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"step-start","step":"M1-1"}
+{"t":"2026-12-08T02:42:35.173Z","event":"step_start","stage":"milestone","milestone":"M1","step":"M1-1","role":"기능"}
+{"t":"2026-12-08T02:42:35.209Z","event":"gate_passed","stage":"milestone","milestone":"M1","target":"step-start","step":"M1-2"}
+{"t":"2026-12-08T02:42:35.210Z","event":"step_start","stage":"milestone","milestone":"M1","step":"M1-2","role":"기능","alongside":["M1-1"]}
+{"t":"2026-12-08T02:42:35.210Z","event":"gate_warning","stage":"milestone","milestone":"M1","target":"step-start","step":"M1-2","warnings":["docs/plan/M1.md M1-1: 뒤 step M1-2 이 시작됐는데 이 step 의 \"상태\" 칸이 ✅ 가 아닙니다"]}

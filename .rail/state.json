@@ -1,8 +1,8 @@
 {
   "project": "timingila",
-  "stage": "decide",
+  "stage": "milestone",
   "milestone": "M1",
-  "step": null,
+  "step": "M1-2",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -36,6 +36,14 @@
         "D-04",
         "T-01",
         "T-02"
+      ],
+      "M1": [
+        "D-01",
+        "D-02",
+        "D-03",
+        "D-04",
+        "T-01",
+        "T-02"
       ]
     },
     "unplanned": {
@@ -45,11 +53,11 @@
   "closed": [
     "M0"
   ],
-  "updated": "2026-12-08T02:42:15.650Z",
+  "updated": "2026-12-08T02:42:35.209Z",
   "busy": {
     "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
-    "at": "2026-12-08T02:41:25.427Z",
-    "cmd": "answer 됨 (조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: 최소판 M0 장면 S1 됨)"
+    "at": "2026-12-08T02:42:25.603Z",
+    "cmd": "status"
   },
   "leader_session": "135e526e-da0c-4023-a1c2-0a3431af4363"
 }

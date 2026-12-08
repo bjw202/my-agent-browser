@@ -2,6 +2,7 @@
 // 종료 코드: 0 성공, 1 명령 실패, 2 쓰는 법 잘못, 3 앱이 꺼져 있음.
 import net from 'node:net'
 import path from 'node:path'
+import { NEED_TAB } from '../main/commands.mjs'
 import { socketPath } from '../main/paths.mjs'
 
 export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요)
@@ -10,7 +11,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
   mab tab create [--url <주소>]         새 탭을 열고 탭 id 를 돌려줌 (적재 끝까지 기다림)
   mab tab close <id>                   탭 닫기 (그 탭 엔진 데몬도 닫힘)
   mab tab show <id>                    창에서 그 탭을 앞으로
-  mab --tab <id> <명령...>              그 탭에 agent-browser 명령 실행
+  mab --tab <id> <명령...>              그 탭에 agent-browser 명령 실행 (--tab 없이는 거절)
       예) mab --tab t2 get title | snapshot -i | click "li.next a" | fill "#q" "글자"
           wait --load load | eval "document.title" | screenshot shot.png | open <주소>
 
@@ -59,7 +60,8 @@ export function parseArgs(argv, env = process.env) {
     if (!id) return { error: `어느 탭인지 적으세요: mab tab ${sub} <id> (열린 탭 보기: mab tab list)` }
     return { req: { op: `tab-${sub}`, tab: id } }
   }
-  if (tab === '') return { error: '--tab 뒤에 탭 id 를 적으세요 (열린 탭 보기: mab tab list)' }
+  // D-03(A): 탭 명령에는 --tab 이 꼭 있어야 한다(앱 쪽도 같은 문구로 거절한다)
+  if (!tab) return { error: NEED_TAB }
   const args = [...rest]
   const at = PATH_ARG[args[0]]
   if (at && args[at] && !args[at].startsWith('-')) args[at] = path.resolve(args[at])

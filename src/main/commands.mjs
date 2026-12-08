@@ -2,6 +2,8 @@
 // 결과 꼴: { ok: true, data } | { ok: false, error, code? }
 
 const NO_TAB_HINT = '열린 탭 보기: mab tab list'
+// D-03(A): 탭을 적지 않은 명령은 거절한다. "지금 탭"으로 보내면 여러 에이전트가 서로의 탭을 읽는다(판정 보고에서 관찰).
+export const NEED_TAB = `어느 탭인지 --tab <id>로 적으세요 (${NO_TAB_HINT})`
 
 // 엔진에 넘기지 않는 옵션: 세션 이름·연결 대상·브라우저 띄우기를 바꾸면 이 탭이 아닌 곳에 붙거나,
 // 이 앱이 닫지 못하는 데몬이 생기거나, 주인의 Chrome 을 건드릴 수 있다(M0-4 리뷰).
@@ -53,9 +55,8 @@ export function createHandler({ tabs, engine }) {
         return { ok: false, code: 'usage', error: '명령이 비었습니다 (예: mab --tab t1 get title)' }
       const blocked = blockedReason(req.args)
       if (blocked) return { ok: false, code: 'usage', error: blocked }
-      // M0: 탭을 적지 않으면 지금 탭. (M1 에서 거절로 바뀐다: D-03)
-      const id = req.tab || tabs.activeId
-      if (!id) return { ok: false, code: 'no_tab', error: `열린 탭이 없습니다 (mab tab create --url <주소>)` }
+      const id = typeof req.tab === 'string' ? req.tab.trim() : ''
+      if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(id)
       if (miss) return miss
       if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }

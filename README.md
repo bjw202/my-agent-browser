@@ -7,7 +7,7 @@
 ```
 npm install && npm start                                  # 앱(창)을 띄운다
 node bin/mab.mjs tab create --url https://quotes.toscrape.com/   # 새 탭 → {"id":"t2",...}
-node bin/mab.mjs --tab t2 get title                       # 그 탭에 명령 (snapshot -i, click, fill, screenshot …)
+node bin/mab.mjs --tab t2 get title                       # 그 탭에 명령. --tab 은 꼭 적는다 (snapshot -i, click, fill, screenshot …)
 ```
 
 `npm link` 하면 `mab` 로 바로 부를 수 있다. 전체 도움말은 `mab --help`.
