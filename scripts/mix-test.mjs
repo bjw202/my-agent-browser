@@ -8,6 +8,12 @@ import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
 import { engineSocketDir } from '../src/main/paths.mjs'
 
+// 이름이 *-test.mjs 라 `node --test` 가 시험 파일로 집어 든다. 이 스크립트는 떠 있는 앱이 필요한 무거운 확인이라 그때는 건너뛴다.
+if (process.env.NODE_TEST_CONTEXT) {
+  console.log('# 건너뜀: 앱이 필요한 확인입니다. node scripts/mix-test.mjs 로 직접 돌리세요')
+  process.exit(0)
+}
+
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MAB = path.join(ROOT, 'bin', 'mab.mjs')
 const at = process.argv.indexOf('--rounds')
