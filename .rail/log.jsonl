@@ -393,3 +393,9 @@
 {"t":"2026-12-08T09:03:11.885Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-2-check","agent":"claude","role":"check","terminal":"structworker_4c7da690-ea1c-4b0f-b33a-a54752a30f97","dispatch":"ctx_2bf24f1eabb8","name":"M6-2-check 풀림 알아채기 확인","spec":".orchestration/M6-2-check-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T09:09:05.149Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-2-check","result":"ok","dispatch":"ctx_2bf24f1eabb8","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T09:09:05.149Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-2-check","terminal":"structworker_4c7da690-ea1c-4b0f-b33a-a54752a30f97","dispatch":"ctx_2bf24f1eabb8"}
+{"t":"2026-12-08T09:09:05.302Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-done","step":"M6-2"}
+{"t":"2026-12-08T09:09:05.304Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"feature-check","step":"M6-2"}
+{"t":"2026-12-08T09:09:05.304Z","event":"step_done","stage":"milestone","milestone":"M6","step":"M6-2","role":"기능","note":"확인 must 0·nice 3(늦은 풀림 안 알림 → M6-3 에서), node --test 137, checks/T-05 8/8·오알림 0/2, run-tasks 12/12, 풀림 아닌 동작 +0.1초 · 커밋 fa0d90b","commit":null}
+{"t":"2026-12-08T09:09:05.342Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-start","step":"M6-3"}
+{"t":"2026-12-08T09:09:05.343Z","event":"step_start","stage":"milestone","milestone":"M6","step":"M6-3","role":"기능"}
+{"t":"2026-12-08T09:09:43.226Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-3","agent":"claude","role":"feature","terminal":"structworker_a7386422-8abd-47b0-a85a-ebba36f07151","dispatch":"ctx_8b826ecbaccb","name":"M6-3 사람 차례 (G32, D-13 B)","spec":".orchestration/M6-3-spec.md","via":"orca-agent"}
