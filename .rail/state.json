@@ -1,6 +1,6 @@
 {
   "project": "timingila",
-  "stage": "milestone",
+  "stage": "check",
   "milestone": "M2",
   "step": null,
   "waiting_for": "none",
@@ -84,11 +84,11 @@
     "M0",
     "M1"
   ],
-  "updated": "2026-12-08T05:59:41.356Z",
+  "updated": "2026-12-08T06:01:14.511Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
-    "at": "2026-12-08T05:59:20.424Z",
-    "cmd": "step-done M2-4"
+    "at": "2026-12-08T06:01:14.511Z",
+    "cmd": "log worker_start {\"step\":\"M2-rehearsal\",\"role\":\"rehearsal\",\"agent\":\"claude\",\"model\":\"claude-sonnet-5-5\",\"dispatch\":\"ctx_c67ab98e60f2\",\"note\":\"orca 구조화 모드로 띄움(rail worker start 는 Orca 신뢰 화면에서 멈춤)\"}"
   },
-  "leader_session": "2d3dba05-3b12-4a0f-9eac-87aeec281ff7"
+  "leader_session": "77b9964f-3813-4056-8c28-9dfab804f00e"
 }

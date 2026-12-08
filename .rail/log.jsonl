@@ -130,3 +130,7 @@
 {"t":"2026-12-08T05:59:27.458Z","event":"step_start","stage":"milestone","milestone":"M2","step":"M2-5","role":"고침"}
 {"t":"2026-12-08T05:59:41.356Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-done","step":"M2-5"}
 {"t":"2026-12-08T05:59:41.357Z","event":"step_done","stage":"milestone","milestone":"M2","step":"M2-5","role":"고침","note":"리뷰 must 2 고침, 앱에서 재현 둘 0초에 풀림, node --test 46, run-tasks 3회 33/33, 섞임 0, 토큰 0","commit":"c229f8c"}
+{"t":"2026-12-08T06:00:04.043Z","event":"verify_run","stage":"milestone","milestone":"M2","ok":true,"results":[{"name":"T-03","status":"pass","code":0,"ms":13638,"tail":["회차 1 T7 성공 1.48초 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel","회차 1 T8 성공 0.94초 — Images.txt 1145바이트","회차 1 T9 성공 1.41초 — 고른 파일 T9-run1-upload.txt","회차 1 T10 성공 3.08초 — Mystery 32권","회차 1 T11 성공 3.14초 — LEFT,MIDDLE,RIGHT,BOTTOM + 편집기","사진 폴더: /var/folders/y4/3w12s_ns7c32yh937159cj440000gn/T/mab-shots-f7NdZy","남은 데몬 0","성공 6/6"]}]}
+{"t":"2026-12-08T06:00:22.544Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"check","via":"advance"}
+{"t":"2026-12-08T06:00:22.545Z","event":"stage_advance","stage":"check","milestone":"M2","from":"milestone","to":"check","living":"c6c9e13a9d2e"}
+{"t":"2026-12-08T06:01:14.513Z","event":"worker_start","stage":"check","milestone":"M2","step":"M2-rehearsal","role":"rehearsal","agent":"claude","model":"claude-sonnet-5-5","dispatch":"ctx_c67ab98e60f2","note":"orca 구조화 모드로 띄움(rail worker start 는 Orca 신뢰 화면에서 멈춤)"}
