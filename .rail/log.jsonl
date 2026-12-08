@@ -614,3 +614,10 @@
 {"t":"2026-12-08T14:55:07.875Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-8","terminal":"structworker_5c98faad-b30c-4106-950f-cf3443756dc8","dispatch":"ctx_4572f53600d5"}
 {"t":"2026-12-08T14:56:10.833Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-8"}
 {"t":"2026-12-08T14:56:10.834Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-8","role":"고침","note":"D-18 엄격 모드: 재현 38/38, node --test 370/370(리더 직접), run-tasks T12a·T13s·T21s 3/3 건너뜀 0, long-run 끝 1/1 알아챔 11/11 우회 0, T-05 종료 0, 앱·데몬 0","commit":"975ccf9"}
+{"t":"2026-12-08T14:56:19.829Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-9"}
+{"t":"2026-12-08T14:56:19.830Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-9","role":"고침"}
+{"t":"2026-12-08T14:56:58.572Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-9","agent":"claude","role":"fix","terminal":"structworker_4336d485-5a95-4cdb-9e0d-9fe5bed4e59b","dispatch":"ctx_612bcc06a0bb","name":"M7-9 D-18 판정 보강: 닫힌 shadow root 안 비밀번호 칸 (리뷰 mu…","spec":".orchestration/M7-9-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T15:05:05.294Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-9","result":"ok","dispatch":"ctx_612bcc06a0bb","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T15:05:05.295Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-9","terminal":"structworker_4336d485-5a95-4cdb-9e0d-9fe5bed4e59b","dispatch":"ctx_612bcc06a0bb"}
+{"t":"2026-12-08T15:06:22.081Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-9"}
+{"t":"2026-12-08T15:06:22.082Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-9","role":"고침","note":"닫힌 shadow 칸 셈: 재현 49/49, node --test 375/375(리더 직접), run-tasks 3/3 건너뜀 0, snapshot +22ms","commit":"639725b"}
