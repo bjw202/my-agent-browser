@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M3",
-  "step": "M3-4",
+  "step": "M3-1",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -131,11 +131,11 @@
     "M1",
     "M2"
   ],
-  "updated": "2026-12-08T06:28:29.765Z",
+  "updated": "2026-12-08T06:28:37.080Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
     "at": "2026-12-08T06:27:56.245Z",
     "cmd": "ask M3-2 에서 시험 고치기를 허락할까요? (tests/skill.test.mjs:끝 — 안내 예시 명령이 parseArgs 를 통과하는지 보는 시험 한 덩이를 덧붙임, 지우거나 느슨하게 하는 줄 없음) 보기: A 시험 고치기 허락(같은 시험을 skill.test.mjs 끝에 덧붙임) / B 허락 안 함(이미 쓴 새 파일 tests/m3-2-skill-examples.test.mjs 로 두고, 재현 시험이 파일 이름을 보는 것은 미룸으로 적음)"
   },
-  "leader_session": "5839b737-09fc-4e41-8475-239f4141a6a3"
+  "leader_session": "a7a6506a-ebb4-44a0-aba4-5f53d777baba"
 }

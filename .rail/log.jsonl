@@ -177,3 +177,6 @@
 {"t":"2026-12-08T06:28:30.253Z","event":"worker_closed","stage":"milestone","milestone":"M3","step":"M3-4","terminal":null,"dispatch":"ctx_0231b84dac3c","close_error":"창 핸들이 없습니다"}
 {"t":"2026-12-08T06:28:30.322Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-done","step":"M3-4"}
 {"t":"2026-12-08T06:28:30.322Z","event":"gate_blocked","stage":"milestone","milestone":"M3","target":"feature-check","step":"M3-4","problems":[".rail/check/M3-4.json 을 읽지 못했습니다 ({\"must\":[{\"what\",\"repro\"}],\"nice\":[]} 꼴)"]}
+{"t":"2026-12-08T06:28:37.078Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-done","step":"M3-4"}
+{"t":"2026-12-08T06:28:37.079Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"feature-check","step":"M3-4"}
+{"t":"2026-12-08T06:28:37.080Z","event":"step_done","stage":"milestone","milestone":"M3","step":"M3-4","role":"기능","note":"처음 보는 Sonnet 이 skill(5.7KB)만 읽고 T6~T11 성공 6/6, 재시도 0, 호출 7, 가장 긴 명령 3.8초","commit":null}
