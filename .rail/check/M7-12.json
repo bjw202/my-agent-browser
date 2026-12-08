@@ -1,0 +1,25 @@
+{
+ "must": [
+  { "what": "리뷰 must 2: 엄격 탭의 get value 가 가시성·타입 조회 실패·빈 답을 허용하고, value 속성에 기댄 읽기 선택자가 엔진에 닿는다", "repro": ".rail/check/M7-12/m2-strict-read.test.mjs (현재 실패)" },
+  { "what": "리뷰 must 5: 둘째 탐침·엄격 판정 뒤 문서가 바뀌면 이전 문서에 승인된 eval·wait --fn·get html·cookies 가 새 문서로 전달된다", "repro": ".rail/check/M7-12/m5-doc-generation.test.mjs (현재 실패)" },
+  { "what": "리뷰 must 6: 탐침 실패(탐침 없음·표지 없는 null·프레임 목록 예외·동기 예외·일부 프레임만 조사한 DOMSnapshot)가 영구 엄격으로 기록되지 않는다", "repro": ".rail/check/M7-12/m6-probe-failure.test.mjs (현재 실패)" },
+  { "what": "리뷰 must 7(일부): login forget 이 실행 중 보호 목록을 비워 같은 호스트의 새 탭이 로그인 안 한 탭이 된다", "repro": ".rail/check/M7-12/m7-forget-running.test.mjs (현재 실패)" },
+  { "what": "리뷰 must 8: 소켓 서버의 예외 메시지와 앱 기록의 scrub·log 가 저장소 값·다리 토큰·표 값을 가리지 않는다", "repro": ".rail/check/M7-12/m8-exits.test.mjs (현재 실패)" },
+  { "what": "리뷰 must 9: stream disable 과 close 가 모두 실패해도 성공과 \"닫았습니다\" 안내가 나간다", "repro": ".rail/check/M7-12/m9-stream-close.test.mjs (현재 실패)" },
+  { "what": "리뷰 must 10: handoff 되찾기가 관측된 401 신호와 대화 상자 중의 확인 불가 상태를 무시하고 풀린다", "repro": ".rail/check/M7-12/m10-takeover-late.test.mjs (현재 실패)" },
+  { "what": "리뷰 must 11: 긴 시험 프레임 읽기와 T-05 프레임 누르기가 대상 프레임이 아닌 곳의 글·링크를 인정하고, T-05 의 ref 찾기가 만료 뒤에 돈다", "repro": ".rail/check/M7-12/m11-verifier-strength.test.mjs (현재 실패, 실앱 3회·약 1분)" },
+  { "what": "리뷰 must 12: tests/m7-1-mask 의 목록 갈래 키 단언과 실앱 갈래 본문 읽기 가림 단언이 돌연변이(키 제거·가림 제거)에 통과한다", "repro": ".rail/check/M7-12/m12-mask-assertions.test.mjs (현재 실패, 실앱 3회·약 35초)" },
+  { "what": "리뷰 must 13: D-18 도움말 대조 시험이 명령별 도움말 수집 실패를 삼키고 옵션을 전체 이름 집합에만 대조한다", "repro": ".rail/check/M7-12/m13-help-compare.test.mjs (현재 실패)" }
+ ],
+ "nice": [
+  { "what": "시험을 쓰지 않은 must: 1(엄격 탭 출력 관문을 값 생김새로 선별), 3(screenshot·download 파일), 4(일반 탭 스크립트의 자격 증명 포함 요청), 7 의 \"로그인에 얽힌 호스트를 빠짐없이 기록\" 부분 — 약속의 범위를 주인이 정한 뒤에 쓴다(조정자 지시)." },
+  { "what": "must 4 사실 조사(시험 파일 없음): 흉내 사이트에 로그인한 탭 t2 는 strict, localhost 이름의 쪽 탭 t3 는 strict 아님. t3 에서 eval 로 업무 쪽 /list 에 credentials:'include' fetch → 'TypeError: Failed to fetch'(응답을 읽지 못함). 흉내 사이트는 access-control-* 머리를 주지 않고 OPTIONS 에도 없음, 쿠키는 HttpOnly·SameSite=Lax·호스트 전용(127.0.0.1). 즉 흉내 사이트에서는 읽을 수 없었다(CORS 머리 없음 + 다른 사이트라 쿠키도 안 실림). 실제 서버가 CORS 머리를 주는 경우는 확인하지 못함. 127.0.0.1 다른 포트 탭은 로그인 사이트 목록 때문에 strict 라 eval 자체가 거절됨." },
+  { "what": "must 2 에서 뺀 것(주인 결정 필요): 누르기·기다리기(click·wait)의 value 속성 선택자(버튼 value=\"저장\" 같은 평범한 쓰임을 막게 됨)와 wait --text·find text 의 성공 여부가 비밀에 의존하는 문제(허용 목록 명령이라 막으면 쓰임새가 줄어듦). 시험은 get count·get text·get box 의 value 속성 선택자만 단언한다." },
+  { "what": "must 5 시험은 가짜 탭이 \"탐침 N번째 뒤(또는 엄격 판정을 읽은 뒤) 처음 건드리는 탭 함수에서 문서가 바뀐다\"고 가정한다. 고침이 탐침을 한 번으로 줄이거나 문서 세대 함수를 새로 부르면 가짜 탭에 그 함수를 더해야 할 수 있다(문서가 바뀐 뒤 엔진 호출 수로만 단언하므로 대개 그대로 통과)." },
+  { "what": "must 6 ⑤ 는 \"프레임 수 > DOMSnapshot 문서 수면 엄격\"을 가정한다(다른 프로세스 프레임이 루트 스냅샷에 안 담기는 실제 경우를 고침이 따로 다루면 이 가정을 조정). 닫힌 shadow 안 칸의 초점·값 가림 자료·로그인 호스트 기록 부분은 시험하지 않았다." },
+  { "what": "must 8 은 앱 기록 쪽을 TabManager.scrub 과 tabs.log 이름에 묶었다. main.mjs 의 직접 console.log·console.error('시작 실패', e) 줄(scrub 을 안 거침)은 시험하지 못했다." },
+  { "what": "must 10 시험은 401 신호를 session.webRequest.onCompleted 콜백으로 넣는다(가짜 electron 로더). 고침이 신호 수집 자리를 옮기면 그 끼움 자리를 맞춰야 한다. 대화 상자 갈래는 대화 상자 중 되찾기 거절을 약속으로 삼았다(대화 상자를 풀고 재검사한 뒤 풀어 주는 고침도 이 시험을 통과하려면 대화 상자가 남은 채 요청한 경우를 거절해야 함)." },
+  { "what": "must 11·12·13 은 돌연변이 장치다: 제품·시험 파일을 임시 복사본에 옮겨 문자열 자리를 바꾼다. 바꿀 자리 글(commands.mjs 의 maskStorageAnswer 줄·gate 의 가림 줄, strict.mjs 의 click/get opts 줄, engine.mjs engineBinary 줄, T-05-server.mjs·intranet-sim/server.mjs 의 쪽 글, tests/m7-1-mask·m7-8 의 시험 이름 '분류표 대조'·'가짜 엔진: storage 읽기'·'진짜 앱: 로그인한 탭의 cookies')이 고침으로 바뀌면 \"장면 점검: …에 바꿀 자리가 없다\"로 실패하므로 그 자리만 맞추면 된다. must 11(다)는 같은 파일의 앞 장면 점검(T-05 대조 실행) 결과를 이어 쓴다." },
+  { "what": "must 11 (가) 는 긴 시험을 --minutes 0.01 로 한 바퀴만 돌려 \"끝 N/1\" 줄로 판정한다. 프레임 소유 확인 방식은 고침이 정하므로, 고침이 snapshot 외 명령(frame 선택·get text)을 쓰면 실제 앱 위에서 그대로 돌아야 한다(가짜 응답을 쓰지 않음)." }
+ ]
+}

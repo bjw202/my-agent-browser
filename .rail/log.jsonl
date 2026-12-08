@@ -625,3 +625,6 @@
 {"t":"2026-12-08T15:06:27.036Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-12","role":"마지막 리뷰"}
 {"t":"2026-12-08T15:07:13.068Z","event":"worker_start","stage":"milestone","milestone":"M7","note":"M7-12"}
 {"t":"2026-12-08T15:23:30.502Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-12-check","agent":"claude","role":"check","terminal":"structworker_6f9c0b0f-a5cd-439b-8d44-6f78fd09a52f","dispatch":"ctx_f6d466a85b86","name":"M7-12-check 다시 리뷰 must 의 재현 시험 쓰기 (버그 갈래 10건)","spec":".orchestration/M7-12-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T15:24:27.417Z","event":"human_ask","stage":"milestone","milestone":"M7","q":"AI 가 사람이 로그인해 둔 회사 사이트를 다룰 때, '비밀이 안 나간다'는 약속의 울타리를 어디에 칠까요? 지금(D-18)은 탭마다 '로그인한 탭'을 짐작해 엄격하게 막는데, 같은 브라우저의 다른 탭이 같은 로그인 쿠키를 쓰기 때문에 짐작이 빗나가는 틈이 리뷰마다 새로 나옵니다(이번에 13건).","kind":"decide"}
+{"t":"2026-12-08T15:41:22.992Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-12-check","result":"ok","dispatch":"ctx_f6d466a85b86","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T15:41:22.992Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-12-check","terminal":"structworker_6f9c0b0f-a5cd-439b-8d44-6f78fd09a52f","dispatch":"ctx_f6d466a85b86"}
