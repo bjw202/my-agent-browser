@@ -122,6 +122,16 @@ export class TabManager extends EventEmitter {
     })
   }
 
+  // 누르기가 실패하면 걸어 둔 경로를 푼다(남아 있으면 그 탭의 다른 내려받기를 가로챈다).
+  disarmDownload(id) {
+    const tab = this.#tabs.get(id)
+    if (tab?.pendingDownload) {
+      const p = tab.pendingDownload
+      tab.pendingDownload = null
+      p.resolve(null)
+    }
+  }
+
   // 멈춘 이동 끊기: 적재 중이면 멈춘다.
   stopLoading(id) {
     const wc = this.#tabs.get(id)?.view.webContents

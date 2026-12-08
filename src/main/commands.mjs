@@ -1,7 +1,16 @@
 // mab 요청을 탭 관리(tabs)와 엔진(engine)으로 나눠 보낸다. 요청 꼴: { op, tab, args, url, session, cwd }.
 // 결과 꼴: { ok: true, data } | { ok: false, error, code? }
 
+import fs from 'node:fs'
 import { HUMAN_TAB, Spaces } from './spaces.mjs'
+
+const isDir = (p) => {
+  try {
+    return fs.statSync(p).isDirectory()
+  } catch {
+    return false
+  }
+}
 
 const NO_TAB_HINT = '열린 탭 보기: mab tab list'
 // D-03(A): 탭을 적지 않은 명령은 거절한다. "지금 탭"으로 보내면 여러 에이전트가 서로의 탭을 읽는다(판정 보고에서 관찰).
@@ -137,8 +146,10 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         // 엔진은 다리 연결에서 내려받기를 거절하므로 앱이 받는다(D-08 A): 경로를 걸어 두고 누른 뒤 끝날 때까지 기다린다.
         if (args.length < 3 || !tabs.armDownload) return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> download <누를 곳> <저장 경로>', tab: id }
         const timeout = Number(args[args.indexOf('--timeout') + 1]) || 30_000
+        if (isDir(args[2])) return { ok: false, code: 'usage', error: `저장 경로는 파일 이름까지 적으세요 (폴더임: ${args[2]})`, tab: id }
         const waiting = tabs.armDownload(id, args[2], timeout)
         r = await engine.run(id, endpoint, ['click', args[1]], { cwd: req.cwd })
+        if (!r.success) tabs.disarmDownload?.(id)
         if (r.success) {
           const rec = await waiting
           r = rec && rec.state === 'completed' ? { success: true, data: rec } : { success: false, error: rec ? `내려받기가 끝나지 않았습니다 (${rec.state})` : `${timeout / 1000}초 안에 내려받기가 시작되지 않았습니다. 누를 곳이 파일 링크인지 snapshot 으로 보세요` }
