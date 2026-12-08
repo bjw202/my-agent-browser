@@ -31,5 +31,9 @@
     "final-review": "claude-fable-5-2",
     "stale": "claude-sonnet-5-5",
     "default": "claude-sonnet-5-5"
-  }
+  },
+  "coordinatorMay": [
+    "start",
+    "test-edit"
+  ]
 }
