@@ -132,7 +132,14 @@ export const TASKS = {
   // 내려받기: 첫 .txt 파일 링크(없으면 첫 링크)를 정한 경로에 저장.
   async T8(d, { shotPath }) {
     const p = await d.newPage(`${NET}/download`)
-    const href = await evalJson(d, p, `JSON.stringify((l => l.find(h => h.endsWith('.txt')) ?? l[0])([...document.querySelectorAll('.example a')].map(a => a.getAttribute('href'))))`)
+    // 고르기: 목록의 .txt 가운데 연습 사이트가 크기 0 이 아니라고 답하는 첫 파일(공개 파일에 HEAD 만, 없으면 첫 .txt·첫 파일). 단언은 그대로(2026-12-09, 사이트의 첫 .txt 가 0바이트로 바뀜)
+    const list = await evalJson(d, p, `JSON.stringify([...document.querySelectorAll('.example a')].map(a => a.getAttribute('href')))`)
+    const txts = list.filter((h) => h.endsWith('.txt'))
+    let href = txts[0] ?? list[0]
+    for (const h of txts) {
+      const head = await fetch(new URL(h, `${NET}/download`), { method: 'HEAD' }).catch(() => null)
+      if (Number(head?.headers.get('content-length')) > 0) { href = h; break }
+    }
     const dest = shotPath.replace(/\.png$/, '-download.bin')
     const r = await d.run(p, ['download', `a[href="${href}"]`, dest])
     must(r.state === 'completed' && fs.statSync(dest).size === r.size && r.size > 0, `내려받기 ${JSON.stringify(r)}`)
