@@ -453,3 +453,5 @@
 {"t":"2026-12-08T10:57:57.425Z","event":"hook_blocked","stage":"milestone","milestone":"M6","hook":"guard-tests","file":"tests/long-run.test.mjs","tool":"Edit"}
 {"t":"2026-12-08T11:00:26.759Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-7","result":"ok","dispatch":"ctx_6abfe540213f","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T11:00:26.759Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-7","terminal":"structworker_b65903ff-a873-47b4-8616-92d68bfce6b4","dispatch":"ctx_6abfe540213f"}
+{"t":"2026-12-08T11:00:31.080Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-done","step":"M6-7"}
+{"t":"2026-12-08T11:00:31.081Z","event":"step_done","stage":"milestone","milestone":"M6","step":"M6-7","role":"고침","note":"리뷰 must 6 고침, node --test 176(직접), T-05 종료 0·T13s·T21s 성공·짧은 판 7/7 헛걸음 0(작업자), 앱·데몬 0","commit":"ce25835"}
