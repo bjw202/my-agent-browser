@@ -78,7 +78,7 @@ export class TabManager extends EventEmitter {
     const tab = this.#tabs.get(id)
     if (!tab) return false
     this.#tabs.delete(id)
-    this.emit('closing', id)
+    this.emit('closing', id, tab.endpoint) // 다리를 닫기 전에 알려 엔진 데몬을 닫게 한다
     await tab.proxy?.stop().catch(() => {})
     this.#win.contentView.removeChildView(tab.view)
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close()

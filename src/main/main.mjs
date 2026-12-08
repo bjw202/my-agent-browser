@@ -1,17 +1,19 @@
 // 앱 시작점: 창 하나, 위에 탭 줄, 아래에 지금 탭. 조종 길은 탭마다 다리(tabs.mjs)뿐이고,
 // 앱 전체를 여는 원격 디버깅 포트 스위치는 쓰지 않는다(판정 보고 위험 2).
 import { app, BaseWindow, ipcMain, WebContentsView } from 'electron'
+import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { APP_NAME } from './paths.mjs'
+import { createHandler } from './commands.mjs'
+import { Engine } from './engine.mjs'
+import { APP_NAME, engineSocketDir, mabHome, socketPath } from './paths.mjs'
+import { startServer } from './server.mjs'
 import { TAB_BAR_HEIGHT, TabManager } from './tabs.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 app.setName(APP_NAME)
 // 사이트가 보는 브라우저 신원에서 Electron·앱 이름을 빼고 평범한 크롬처럼 보이게 한다.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(?:Electron|my-agent-browser)\/\S+/g, '')
-
-if (!app.requestSingleInstanceLock()) app.quit()
 
 export async function startApp() {
   await app.whenReady()
@@ -33,12 +35,44 @@ export async function startApp() {
   return { win, tabs }
 }
 
+// 엔진과 소켓 서버를 붙인다: 지난번 데몬 정리 → 서버 열기. 탭이 닫히면(명령이든 × 든) 그 탭 데몬도 닫는다.
+export async function startService(tabs, env = process.env) {
+  const engine = new Engine({ home: mabHome(env), socketDir: engineSocketDir(env), runId: randomBytes(3).toString('hex') })
+  const swept = await engine.sweep()
+  if (swept.length) console.log(`[mab] 지난번 데몬 ${swept.length}개를 닫았습니다`)
+  tabs.on('closing', (id, endpoint) => void engine.close(id, endpoint))
+  const server = await startServer(createHandler({ tabs, engine }), { socketPath: socketPath(env) })
+  const closeAll = async () => {
+    await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
+    await server.close()
+  }
+  return { engine, server, closeAll }
+}
+
 if (process.env.MAB_NO_AUTOSTART !== '1') {
-  startApp()
-    .then(({ tabs }) => tabs.create({ url: 'about:blank' }))
-    .catch((e) => {
-      console.error('[mab] 시작 실패:', e)
-      app.quit()
+  if (!app.requestSingleInstanceLock()) {
+    console.error('[mab] 이미 떠 있습니다')
+    app.quit()
+  } else {
+    let service = null
+    startApp()
+      .then(async ({ tabs }) => {
+        service = await startService(tabs)
+        await tabs.create({ url: 'about:blank' })
+        console.log(`[mab] 준비됨. 소켓: ${socketPath()}`)
+      })
+      .catch((e) => {
+        console.error('[mab] 시작 실패:', e)
+        app.quit()
+      })
+    // 끝날 때 이 앱이 띄운 데몬을 모두 닫는다.
+    let quitting = false
+    app.on('before-quit', (e) => {
+      if (quitting || !service) return
+      e.preventDefault()
+      quitting = true
+      service.closeAll().finally(() => app.quit())
     })
+  }
 }
 app.on('window-all-closed', () => app.quit())
