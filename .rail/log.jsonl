@@ -645,3 +645,6 @@
 {"t":"2026-12-08T16:07:26.179Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-14","terminal":"structworker_6e6fb635-c2ba-4be0-9a71-6b4689418537","dispatch":"ctx_91e7749b3afe"}
 {"t":"2026-12-08T16:09:20.955Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-14"}
 {"t":"2026-12-08T16:09:20.956Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-14","role":"고침","note":"재현 98/98, node --test 376/376, T-05 통과 8/8(리더 직접), long-run 우회 0(작업자)","commit":"ad99330"}
+{"t":"2026-12-08T16:52:46.729Z","event":"human_answer","stage":"milestone","milestone":"M7","q":"AI 가 사람이 로그인해 둔 회사 사이트를 다룰 때, '비밀이 안 나간다'는 약속의 울타리를 어디에 칠까요? 지금(D-18)은 탭마다 '로그인한 탭'을 짐작해 엄격하게 막는데, 같은 브라우저의 다른 탭이 같은 로그인 쿠키를 쓰기 때문에 짐작이 빗나가는 틈이 리뷰마다 새로 나옵니다(이번에 13건).","kind":"decide","text":"비밀 울타리를 칠 필요가 없는게, 회사내에서 사용하는 ai는 서버에 내용이 넘어가지 않게 클로드 오픈에이아이 제미나이랑 다 계약이 된 상태다","wait_sec":5299}
+{"t":"2026-12-08T16:53:01.701Z","event":"human_ask","stage":"milestone","milestone":"M7","q":"회사 AI 계약으로 'AI 회사 서버로 내용이 넘어가는 위험'은 걱정 없다는 뜻으로 알겠습니다. 그러면 지금까지 지은 비밀 막기를 어디까지 남길까요?","kind":"decide"}
+{"t":"2026-12-08T16:55:24.401Z","event":"human_answer","stage":"milestone","milestone":"M7","q":"회사 AI 계약으로 'AI 회사 서버로 내용이 넘어가는 위험'은 걱정 없다는 뜻으로 알겠습니다. 그러면 지금까지 지은 비밀 막기를 어디까지 남길까요?","kind":"decide","text":"가로 해","wait_sec":143}
