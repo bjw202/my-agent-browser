@@ -5,3 +5,6 @@
 .rail/proto/*/
 .rail/trial/*/
 node_modules/
+# 비밀 키는 .env 에만 두고 올리지 않는다(공개 레포)
+.env
+.env.*
