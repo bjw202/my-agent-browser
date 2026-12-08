@@ -1,7 +1,7 @@
 {
   "project": "timingila",
-  "stage": "check",
-  "milestone": "M3",
+  "stage": "done",
+  "milestone": null,
   "step": null,
   "waiting_for": "none",
   "human_ask": null,
@@ -34,6 +34,15 @@
         "at": "2026-12-08T06:24:04.919Z",
         "rehearsal": {
           "pass": 5,
+          "total": 8
+        }
+      },
+      "M3": {
+        "result": "pass",
+        "note": "1.png 탭 줄에 t1·t3 둘 다 표지 \"사람\", finish 답 closed [t2,t4] kept [t3], 사람 탭 닫기는 종료 2 와 adopt 안내, 처음 보는 에이전트 6/6 성공·재시도 0, 바이트 1797 대 2587.",
+        "at": "2026-12-08T06:45:20.926Z",
+        "rehearsal": {
+          "pass": 8,
           "total": 8
         }
       }
@@ -72,6 +81,12 @@
           }
         ],
         "at": "2026-12-08T06:13:27.115Z"
+      },
+      "M3": {
+        "total": 8,
+        "pass": 8,
+        "failed": [],
+        "at": "2026-12-08T06:44:55.120Z"
       }
     },
     "plan_marks": {
@@ -123,15 +138,17 @@
     "unplanned": {
       "M0": 0,
       "M1": 0,
-      "M2": 0
+      "M2": 0,
+      "M3": 0
     }
   },
   "closed": [
     "M0",
     "M1",
-    "M2"
+    "M2",
+    "M3"
   ],
-  "updated": "2026-12-08T06:44:45.572Z",
+  "updated": "2026-12-08T06:45:29.290Z",
   "busy": {
     "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
     "at": "2026-12-08T06:44:45.569Z",
