@@ -40,3 +40,7 @@
 {"t":"2026-12-08T01:50:34.587Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-3"}
 {"t":"2026-12-08T01:50:34.588Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"feature-check","step":"M0-3"}
 {"t":"2026-12-08T01:50:34.588Z","event":"step_done","stage":"milestone","milestone":"M0","step":"M0-3","role":"기능","note":"node --test 14개 통과와 재현 시험 별도 통과, 숨긴 창 run-tasks 3회 15/15 두 번·보이는 창 15/15, 남은 데몬 0. 확인 must 2 고침(2266d02) nice 2 반영","commit":"5a6fb09"}
+{"t":"2026-12-08T01:50:57.245Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-start","step":"M0-4"}
+{"t":"2026-12-08T01:50:57.246Z","event":"step_start","stage":"milestone","milestone":"M0","step":"M0-4","role":"마지막 리뷰"}
+{"t":"2026-12-08T02:01:43.358Z","event":"gate_passed","stage":"milestone","milestone":"M0","target":"step-done","step":"M0-4"}
+{"t":"2026-12-08T02:01:43.359Z","event":"step_done","stage":"milestone","milestone":"M0","step":"M0-4","role":"마지막 리뷰","note":"Fable 리뷰 must 3 모두 고침(ad8e1c1) nice 11 은 M1·나중에, node --test 17개 통과, 숨긴 앱 run-tasks 3회 15/15 남은 데몬 0, 앱 끈 뒤 데몬 0","commit":"ad8e1c1"}

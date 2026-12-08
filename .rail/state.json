@@ -23,11 +23,11 @@
     }
   },
   "closed": [],
-  "updated": "2026-12-08T01:50:34.588Z",
+  "updated": "2026-12-08T02:01:43.359Z",
   "busy": {
     "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
-    "at": "2026-12-08T01:50:30.173Z",
-    "cmd": "log worker_start {\"step\":\"M0-3-fix\",\"role\":\"fix\",\"via\":\"leader\",\"note\":\"주인 지시(만들기는 리더가 직접)로 리더가 고침, 작업자 창 없음\"}"
+    "at": "2026-12-08T02:01:37.542Z",
+    "cmd": "status"
   },
-  "leader_session": "135e526e-da0c-4023-a1c2-0a3431af4363"
+  "leader_session": "e9b5a57f-cd50-4170-805a-c97f8582e549"
 }
