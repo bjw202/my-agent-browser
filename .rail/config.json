@@ -9,7 +9,9 @@
       "why": "다리 너머 대화 상자·새 창·내려받기·올리기·여러 쪽·프레임(앱이 꺼져 있으면 3 건너뜀)"
     }
   ],
-  "codexRoles": [],
+  "codexRoles": [
+    "final-review"
+  ],
   "autonomy": {
     "mode": "off"
   },
