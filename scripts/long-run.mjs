@@ -281,8 +281,9 @@ async function main() {
     const d = r.json?.data ?? r.json
     return typeof d?.text === 'string' ? d.text : typeof d?.result === 'string' ? d.result : JSON.stringify(d)
   }
-  // 프레임 안 읽기(M7-8, D-18): 흉내 사이트에 로그인한 탭은 엄격해 eval 이 거절되므로, 허용 목록 길(snapshot 은 프레임 안 글까지 보여 준다)로 읽는다. 판정 정규식은 그대로.
-  const FRAME_READ = ['snapshot']
+  // 프레임 안 읽기(M7-8·M7-14, D-18): 흉내 사이트에 로그인한 탭은 엄격해 eval 이 거절되므로 허용 목록 길로 읽는다.
+  // 지정한 본문 프레임(frame[name=body])에 들어가 그 프레임의 글(get text body)만 읽고 메인으로 나온다. 쪽 전체 snapshot 어디에 있든 인정하던 길은 버렸다. 판정 정규식은 그대로.
+  const FRAME_READ = [['frame', 'frame[name=body]'], ['get', 'text', 'body'], ['frame', 'main']]
   // 걸음 하나: 쪽을 열고 읽는다. 풀림이면 기다렸다 같은 걸음을 다시 한다.
   const step = async (url, read) => {
     for (let guard = 0; guard < 8; guard++) {
@@ -299,7 +300,20 @@ async function main() {
         continue
       }
       if (o.outcome !== 'ok') throw new Error(`open 실패: ${JSON.stringify(o.r.json ?? o.r.text).slice(0, 200)}`)
-      const g = await cmd(read)
+      let g
+      if (Array.isArray(read[0])) {
+        // 여러 명령 읽기: 글은 두 번째(get text)의 답. 중간에 실패해도 마지막(메인으로 나오기)은 꼭 보낸다.
+        const last = read.length - 1
+        for (const [i, one] of read.entries()) {
+          const x = await cmd(one)
+          if (x.outcome !== 'ok') {
+            g = x
+            if (i < last) await cmd(read[last])
+            break
+          }
+          if (i === 1) g = x
+        }
+      } else g = await cmd(read)
       if (g.outcome !== 'ok') {
         if (g.outcome === 'human_turn' || g.outcome === 'loggedOut' || g.outcome === 'dialog_rejected' || g.outcome === 'dialog') {
           if (g.outcome === 'dialog' || g.outcome === 'dialog_rejected') { dialogsByAgent++; const a = await cmd(['dialog', 'accept']); if (a.outcome !== 'loggedOut' && a.outcome !== 'human_turn') continue }

@@ -11,17 +11,20 @@ const S = 'strict'
 const X = 'all'
 const RANK = { allow: 0, strict: 1, all: 2 }
 
-// 명령 → { t: 이 명령 자체(하위 명령 없이)의 칸, subs: 하위 명령별 칸, subDefault: 표에 없는 하위 명령의 칸, opts: 이 명령 자기 옵션(칸 allow) }
+// 명령 → { t: 이 명령 자체(하위 명령 없이)의 칸, subs: 하위 명령별 칸, subDefault: 표에 없는 하위 명령의 칸, opts: 이 명령 자기 옵션(칸 allow),
+//   strictOpts: 이 명령 도움말에 나오지만 로그인한 탭에서는 거절하는 옵션(classify 는 표에 없는 옵션과 똑같이 strict 로 친다. 도움말 대조가 명령별로 보도록 이름만 적는다) }
+// 옵션은 명령별로 대조한다(tests/m7-8-strict-tab.test.mjs 분류표 대조): 그 명령 도움말의 옵션은 그 명령 칸(opts·strictOpts)에, 칸의 옵션은 그 명령 도움말에 있어야 한다.
+// 겹친 이름 --state: wait 의 선택자 기다리기 옵션(--state visible|hidden|attached|detached)과 엔진 공통 인증 상태 옵션(--state <path>)이 같은 이름이다. 구분하지 않고 공통 옵션 칸(all)이 이긴다 → wait ... --state 는 모든 탭에서 거절(거절 쪽으로만 겹침을 푼다).
 export const COMMANDS = {
   // 이동
-  open: { t: A, opts: [] },
-  navigate: { t: A, opts: [] }, // open 의 별칭(명령별 도움말로만 보임)
-  goto: { t: A, opts: [] }, // open 의 별칭
+  open: { t: A, opts: [], strictOpts: ['--frame'] },
+  navigate: { t: A, opts: [], strictOpts: ['--frame'] }, // open 의 별칭(명령별 도움말로만 보임)
+  goto: { t: A, opts: [], strictOpts: ['--frame'] }, // open 의 별칭
   back: { t: A }, forward: { t: A }, reload: { t: A },
   // 동작
   click: { t: A, opts: ['--new-tab', '--human'] }, dblclick: { t: A }, hover: { t: A }, focus: { t: A },
   check: { t: A }, uncheck: { t: A }, select: { t: A },
-  fill: { t: A }, type: { t: A, opts: ['--delay'] }, press: { t: A }, key: { t: A }, // key 는 press 의 별칭
+  fill: { t: A }, type: { t: A, opts: ['--delay'], strictOpts: ['--clear'] }, press: { t: A }, key: { t: A }, // key 는 press 의 별칭
   // 글자 입력의 한 가족(press 와 같은 앱 검사를 받는다: 초점이 비밀번호 칸이면 secret_input). 잠긴 시험 tests/secret-mask 가 비밀번호 칸이 있는 탭에서 keyboard type 이 통과함을 기대한다.
   keyboard: { t: S, subs: { type: A, inserttext: A }, subDefault: S },
   keydown: { t: A }, keyup: { t: A },
@@ -57,21 +60,21 @@ export const COMMANDS = {
   webmcp: { t: S, subs: { list: S, invoke: S, result: S, cancel: S }, subDefault: S, opts: ['--frame', '--params', '--detach', '--timeout'] },
   flow: { t: S, subs: { steps: S, save: S, run: S, list: S }, subDefault: S, opts: ['--from', '--to', '--param', '--output', '--description', '--timeout', '--where', '--fields', '--limit', '--origin', '--allow-write'] },
   react: { t: S, subs: { tree: S, inspect: S, renders: S, suspense: S }, subDefault: S, opts: ['--only-dynamic'] },
-  vitals: { t: S }, a11y: { t: S, opts: ['--tags', '--selector'] },
+  vitals: { t: S }, a11y: { t: S, opts: ['--tags', '--selector'], strictOpts: ['-s'] },
   pushstate: { t: S }, removeinitscript: { t: S },
   confirm: { t: S }, deny: { t: S },
-  skills: { t: S, subs: { list: S, get: S, path: S }, subDefault: S, opts: ['--full', '--ref'] },
-  plugin: { t: S, subs: { list: S, show: S, add: X, run: X }, subDefault: X, opts: ['--project', '--capability', '--no-manifest', '--payload'] },
+  skills: { t: S, subs: { list: S, get: S, path: S }, subDefault: S, opts: ['--full', '--ref'], strictOpts: ['--all'] },
+  plugin: { t: S, subs: { list: S, show: S, add: X, run: X }, subDefault: X, opts: ['--project', '--capability', '--no-manifest', '--payload'], strictOpts: ['--name'] },
   doctor: { t: S, opts: ['--fix', '--offline', '--quick'] },
   close: { t: S, opts: ['--all'] },
   // 모든 탭에서 거절(자격 증명·상태 내보내기·다른 브라우저에 붙기·화면 밖 열기 따위)
   auth: { t: X, subs: { save: X, login: X, list: X, show: X, delete: X }, subDefault: X, opts: ['--url', '--username', '--password', '--password-stdin', '--no-navigate', '--credential-provider', '--item', '--username-selector', '--password-selector', '--submit-selector'] },
-  batch: { t: X, opts: ['--bail', '--omit-command'] },
+  batch: { t: X, opts: ['--bail', '--omit-command'], strictOpts: ['-i'] },
   connect: { t: X, opts: ['--remote-debugging-port'] }, stream: { t: X, subs: { enable: X, disable: X, status: X }, subDefault: X, opts: ['--port'] },
   dashboard: { t: X, subs: { start: X, stop: X }, subDefault: X, opts: ['--port', '--allowed-origins'] },
-  session: { t: X, opts: ['--scope', '--prefix'] }, mcp: { t: X, opts: ['--tools'] }, chat: { t: X },
-  install: { t: X, opts: ['--with-deps'] }, upgrade: { t: X },
-  profiles: { t: X }, inspect: { t: X }, tab: { t: X, opts: ['--label'] }, window: { t: X, subs: { new: X }, subDefault: X },
+  session: { t: X, opts: ['--scope', '--prefix'] }, mcp: { t: X, opts: ['--tools'] }, chat: { t: X, strictOpts: ['--frame'] },
+  install: { t: X, opts: ['--with-deps'], strictOpts: ['-d'] }, upgrade: { t: X },
+  profiles: { t: X }, inspect: { t: X }, tab: { t: X, opts: ['--label'], strictOpts: ['--new-tab'] }, window: { t: X, subs: { new: X }, subDefault: X },
 }
 
 // find: 어떤 찾는 법이든 그 동작이 아래 목록이면 허용(비밀번호 칸 입력은 앱의 다른 검사가 거절)
@@ -93,7 +96,7 @@ export const GLOBAL_OPTIONS = {
 // 표에 있는 모든 옵션 이름(분류표 대조 시험이 쓴다). --timeout 은 여러 명령 도움말에 나오는 공통 옵션이라 여기에 둔다.
 export const ALL_KNOWN_OPTIONS = () => {
   const set = new Set(Object.keys(GLOBAL_OPTIONS))
-  for (const c of Object.values(COMMANDS)) for (const o of c.opts ?? []) set.add(o)
+  for (const c of Object.values(COMMANDS)) for (const o of [...(c.opts ?? []), ...(c.strictOpts ?? [])]) set.add(o)
   return set
 }
 

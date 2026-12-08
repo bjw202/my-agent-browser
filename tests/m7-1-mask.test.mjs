@@ -65,8 +65,23 @@ test('가짜 엔진: storage 읽기는 키만, 값은 가림(목록·get 키·�
       assert.equal(r.ok, true)
       clean(r, LS, 'dark-mode-x')
       // M7-8: 목록 명령(키 없이 부름)은 답 모양으로 짐작하지 않고 글자 값을 모두 가린다(M7-7 must 1). { key, value } 두 칸뿐인 답은 키 이름 자리의 값도 가려진다.
+      // M7-14 must 12: 키가 남았는지는 입력 자료가 아니라 돌려받은 답 r 에서 본다(반환에서 key 칸이 사라지면 실패해야 한다).
       const listCmd = args.length === 2
-      assert.ok(JSON.stringify(r).includes('prefs') || data.value !== undefined && !data.key || (listCmd && (data.key === 'prefs' || data.entries)), '키 이름은 남아야 함')
+      const keySlot = (o) => (listCmd ? STORAGE_MASK : o.key === undefined ? undefined : 'prefs') // 목록 명령은 key 칸이 남되 값은 가림, 키를 부른 명령은 키 이름이 그대로
+      if (data.data) assert.deepEqual(Object.keys(r.data.data), ['prefs', 'theme'], '객체 꼴: 키 이름(객체의 키)은 남아야 함')
+      else if (data.entries) {
+        assert.equal(r.data.entries.length, 1)
+        assert.ok('key' in r.data.entries[0], '목록 항목의 key 칸이 답에 남아야 함')
+        assert.equal(r.data.entries[0].key, keySlot({ key: 1 }), listCmd ? '목록 명령: key 칸 값은 가림 글자' : '키를 부른 명령: 키 이름이 답에 남아야 함')
+        assert.equal(r.data.entries[0].value, STORAGE_MASK)
+      } else if (data.key !== undefined) {
+        assert.ok('key' in r.data, 'key 칸이 답에 남아야 함')
+        assert.equal(r.data.key, keySlot({ key: 1 }), listCmd ? '목록 명령: key 칸 값은 가림 글자' : '키를 부른 명령: 키 이름이 답에 남아야 함')
+        assert.equal(r.data.value, STORAGE_MASK)
+      } else {
+        assert.ok(!('key' in r.data), '키 없는 답에 key 칸이 생기면 안 됨')
+        assert.equal(r.data.value, STORAGE_MASK)
+      }
       assert.ok(JSON.stringify(r).includes(STORAGE_MASK))
     }
   }
@@ -160,7 +175,8 @@ before(async () => {
     const m = /intranet_sid=([^;\s]+)/.exec(req.headers.cookie ?? '')
     if (m) cookieSeen = m[1]
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': `pagec=${PAGE_COOKIE}; Path=/` })
-    res.end(`<h1>${PLAIN}</h1><script>var v='${PAGE_LS.slice(0, 10)}'+'${PAGE_LS.slice(10)}';localStorage.setItem('prefs',v);sessionStorage.setItem('sprefs',v)</script>`) // 쪽 원문에 값이 통째로 없게 둘로 쪼갬(쪽 글 자체가 값을 담아 세는 것을 피함)
+    // M7-14 must 12: 비밀 값을 서버가 화면 글에 직접 싣는다(로그인한 탭에서는 eval 이 거절돼 쪽 안에서 올릴 수 없다). 세션 쿠키·쪽 쿠키·저장소 값이 글로 보이는 쪽.
+    res.end(`<h1>${PLAIN}</h1><p id="ck">세션 ${m ? m[1] : ''}</p><p id="pc">쪽쿠키 ${PAGE_COOKIE}</p><p id="ls">저장소 ${PAGE_LS}</p><script>var v='${PAGE_LS.slice(0, 10)}'+'${PAGE_LS.slice(10)}';localStorage.setItem('prefs',v);sessionStorage.setItem('sprefs',v)</script>`) // 쪽 원문에 값이 통째로 없게 둘로 쪼갬(쪽 글 자체가 값을 담아 세는 것을 피함)
   })
   await new Promise((r) => side.listen(0, '127.0.0.1', r))
   side.url = `http://127.0.0.1:${side.address().port}`
@@ -220,9 +236,17 @@ test('진짜 앱: 로그인한 탭의 cookies·storage·eval·mab js·표 주소
   const ev = keep('eval cookie', await rr(t, ['eval', 'document.cookie']))
   assert.equal(ev.code, 'strict_tab', asText(ev).slice(0, 300))
   keep('eval cookie html', await rr(t, ['eval', 'document.body.innerHTML + document.cookie']))
-  // 쿠키 값을 글로 찍는 쪽을 만들어 get text·html 에서도 본다
-  keep('eval write', await rr(t, ['eval', "document.body.insertAdjacentHTML('beforeend','<p id=\"ck\">'+document.cookie+'</p>')"]))
-  keep('get text ck', await rr(t, ['get', 'text', '#ck']))
+  // 값이 화면 글로 실린 쪽(서버가 직접 싣는다)을 로그인한 탭에서 읽는다: get text·snapshot 답에서 값은 0회, 가림 글자는 실제로 쓰여야 한다(M7-14 must 12).
+  // 이 시험이 보는 것은 "쿠키 보관소·저장소 보관소의 값이 그대로 화면 글에 들어간 경우 지금 관문이 가리는가"이다(화면 글이 비밀인지의 방침은 D-18 주인 결정 전).
+  const ckText = keep('get text ck', await rr(t, ['get', 'text', '#ck']))
+  const pcText = keep('get text pc', await rr(t, ['get', 'text', '#pc']))
+  const lsText = keep('get text ls', await rr(t, ['get', 'text', '#ls']))
+  const snap = keep('snapshot', await rr(t, ['snapshot']))
+  for (const [label, r] of [['ck', ckText], ['pc', pcText], ['ls', lsText], ['snapshot', snap]]) assert.equal(r.ok, true, `${label}: 읽기가 허용돼야 한다: ${asText(r).slice(0, 200)}`)
+  assert.ok(count(asText(ckText), COOKIE_MASK) >= 1, '세션 쿠키 값 자리에 쿠키 가림 글자가 있어야 함')
+  assert.ok(count(asText(pcText), COOKIE_MASK) >= 1, '쪽 쿠키 값 자리에 쿠키 가림 글자가 있어야 함')
+  assert.ok(count(asText(lsText), STORAGE_MASK) >= 1, '저장소 값 자리에 저장소 가림 글자가 있어야 함')
+  assert.ok(count(asText(snap), COOKIE_MASK) + count(asText(snap), STORAGE_MASK) >= 3, 'snapshot 답에도 가림 글자가 실제로 쓰여야 함')
   keep('get html', await rr(t, ['get', 'html', 'body']))
   // mab js 반환
   let jsOut = ''

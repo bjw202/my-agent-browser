@@ -377,11 +377,15 @@ test('분류표 대조: 엔진 0.43.0 도움말(주 도움말·명령별 --help)
   fs.writeFileSync(path.join(dir, 'c.json'), '{}')
   const env = { PATH: process.env.PATH, AGENT_BROWSER_SOCKET_DIR: dir, AGENT_BROWSER_CONFIG: path.join(dir, 'c.json'), AGENT_BROWSER_NO_VERSION_CHECK: '1' }
   const help = (args) => {
+    // 읽기 실패(비정상 종료·시간 초과)는 빈 글로 삼키지 않고 시험을 실패시킨다(M7-14 must 13)
+    let out
     try {
-      return execFileSync(engineBinary(), args, { env, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'] })
-    } catch {
-      return ''
+      out = execFileSync(engineBinary(), args, { env, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (e) {
+      assert.fail(`도움말 수집 실패: agent-browser ${args.join(' ')} (종료 ${e.status ?? e.signal ?? e.code})`)
     }
+    assert.ok(String(out).trim().length > 0, `도움말이 비어 있음: agent-browser ${args.join(' ')}`)
+    return out
   }
   try {
     assert.match(execFileSync(engineBinary(), ['--version'], { env, encoding: 'utf8' }), /0\.43\.0/, '표는 엔진 0.43.0 기준: 판을 올리면 다시 대조')
@@ -418,7 +422,32 @@ test('분류표 대조: 엔진 0.43.0 도움말(주 도움말·명령별 --help)
     for (const m of main.matchAll(/^ {2}(webmcp|flow|react|stream|dashboard|auth|plugin|session|skills|record|trace|profiler|diff|network|cookies|state) ([a-z][a-z0-9-]*)(?=\s{2,}|$|\s\[)/gm)) {
       assert.ok(!COMMANDS[m[1]].subs || m[2] in COMMANDS[m[1]].subs, `${m[1]} ${m[2]} 가 표에 없음`)
     }
-    // 이름이 겹치는 도움말 글자가 아닌 별칭·숨은 명령은 표에 직접 적었다(도움말에 안 나오므로 존재만 확인)
+    // 옵션을 명령별로 대조한다(M7-14 must 13): 명령별 도움말(Global Options·Examples 앞까지)에 나온 옵션 = 표의 그 명령 칸(opts·strictOpts)이어야 한다.
+    //  도움말에 있는데 칸에 없으면 실패, 칸에 있는데 그 명령 도움말에 없으면(다른 명령에만 있어도) 실패. 명령별 도움말이 따로 없는 명령은 주 도움말 글이 그대로 나온다(아래에서 이름을 고정).
+    const mainFirst = main.split('\n')[0]
+    const noOwnHelp = Object.keys(COMMANDS).filter((c) => texts[c].split('\n')[0] === mainFirst)
+    assert.deepEqual(noOwnHelp, ['webmcp', 'flow', 'react', 'vitals', 'pushstate', 'removeinitscript'], '명령별 도움말이 따로 없는 명령 목록이 바뀜: 엔진 판을 올렸으면 표와 다시 견준다')
+    const OPT_RE = /(?<![\w-])(--[a-zA-Z][\w-]*|-[a-zA-Z])(?![\w-])/g
+    const optsOf = (t) => {
+      let body = t
+      for (const mark of ['\nGlobal Options:', '\nExamples:']) { const i = body.indexOf(mark); if (i >= 0) body = body.slice(0, i) }
+      return new Set([...body.matchAll(OPT_RE)].map((m) => m[1]))
+    }
+    // 명령별 도움말에는 없고 주 도움말에만 나오는 그 명령의 옵션(이름을 고정하고 주 도움말에 있는지도 본다)
+    const MAIN_ONLY = { network: ['--resource-type'], cookies: ['--curl'] }
+    for (const [c, os] of Object.entries(MAIN_ONLY)) for (const o of os) assert.ok(main.includes(o) && !optsOf(texts[c]).has(o) && !texts[c].includes(o), `${c} ${o}: 주 도움말에만 있어야 함`)
+    const perCmd = []
+    for (const [c, spec] of Object.entries(COMMANDS)) {
+      if (noOwnHelp.includes(c)) continue
+      const inHelp = optsOf(texts[c])
+      const inTable = new Set([...(spec.opts ?? []), ...(spec.strictOpts ?? [])])
+      // 도움말 → 표: 그 명령 도움말 본문(공통 옵션 절·예시 앞)의 옵션은 표의 그 명령 칸에 있어야 한다. 공통 옵션 이름이 글 속에 언급만 된 것은(표 앞쪽 공통 옵션표가 맡음) 제외.
+      for (const o of inHelp) if (!inTable.has(o) && !(o in GLOBAL_OPTIONS)) perCmd.push(`${c}: 도움말에 있는 ${o} 가 표의 ${c} 칸에 없음`)
+      // 표 → 도움말: 표의 그 명령 칸 옵션은 그 명령 도움말(예시 글 포함)에 나와야 한다
+      for (const o of inTable) if (!texts[c].includes(o) && !(MAIN_ONLY[c] ?? []).includes(o)) perCmd.push(`${c}: 표의 ${c} 칸에 있는 ${o} 가 ${c} 도움말에 없음`)
+    }
+    assert.deepEqual(perCmd, [], `명령별 옵션 어긋남:\n${perCmd.join('\n')}`)
+    // 별칭·짧은 명령도 표에 있다(명령별 도움말이 있어 위 명령별 옵션 대조를 이미 받는다. 존재도 한 번 더 확인)
     for (const alias of ['navigate', 'goto', 'frame', 'window', 'key', 'keydown', 'keyup']) assert.ok(alias in COMMANDS, alias)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
@@ -436,6 +465,12 @@ test('분류 판정 표본: engineView 로 뺀 명령·위치 인자와 옵션�
   assert.equal(c(['wait', '--fn', 'x']), 'strict')
   assert.equal(c(['open', 'x', '--headers', '{}']), 'all')
   assert.equal(c(['cookies', 'set', 'a', 'b', '--curl', 'f']), 'all')
+  // 겹친 이름 --state(wait 의 선택자 기다리기 옵션 ↔ 엔진 공통 인증 상태 옵션): 거절 쪽으로만 푼다(M7-14 must 13)
+  assert.equal(c(['wait', '#a', '--state', 'visible']), 'all')
+  assert.equal(c(['wait', '#a', '--state', './auth.json']), 'all')
+  // 도움말에 나오지만 로그인한 탭에서 거절하는 명령 옵션(strictOpts)은 표에 없는 옵션처럼 strict
+  assert.equal(c(['type', '#a', 'x', '--clear']), 'strict')
+  assert.equal(c(['open', 'x', '--frame', 'f']), 'strict')
   assert.equal(c(['nope']), 'unknown')
   assert.equal(c(['fill', '#a', '-5']), 'allow', '글자로 넣는 음수·숫자는 옵션이 아니다')
   assert.ok(Object.keys(GLOBAL_OPTIONS).length > 40)
