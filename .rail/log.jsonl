@@ -356,3 +356,7 @@
 {"t":"2026-12-08T08:29:33.528Z","event":"gate_passed","stage":"milestone","milestone":"M5","target":"check","via":"advance"}
 {"t":"2026-12-08T08:29:33.529Z","event":"stage_advance","stage":"check","milestone":"M5","from":"milestone","to":"check","living":"104b3a50086d"}
 {"t":"2026-12-08T08:30:16.264Z","event":"worker_start","stage":"check","milestone":"M5","step":"M5-rehearsal","agent":"claude","role":"rehearsal","terminal":"structworker_8b488deb-c4a6-409f-b4a0-0a40c42e1b2e","dispatch":"ctx_ca1c370c95ae","name":"M5-rehearsal M5 장면 리허설","spec":".orchestration/M5-rehearsal-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T08:33:07.058Z","event":"gate_passed","stage":"check","milestone":"M5","target":"rehearsal-record"}
+{"t":"2026-12-08T08:33:07.058Z","event":"rehearsal_recorded","stage":"check","milestone":"M5","file":".rail/rehearsal/M5/result.json","total":9,"pass":9,"failed":[]}
+{"t":"2026-12-08T08:33:18.331Z","event":"worker_done","stage":"check","milestone":"M5","step":"M5-rehearsal","result":"ok","dispatch":"ctx_ca1c370c95ae","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T08:33:18.331Z","event":"worker_closed","stage":"check","milestone":"M5","step":"M5-rehearsal","terminal":"structworker_8b488deb-c4a6-409f-b4a0-0a40c42e1b2e","dispatch":"ctx_ca1c370c95ae"}

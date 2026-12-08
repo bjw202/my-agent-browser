@@ -1,0 +1,22 @@
+# 8
+Electron·agent-browser·intranet-sim 프로세스(이 레포 경로): 0
+git status 쿠키·로그인 파일: 0
+ M .rail/state.json
+?? .rail/rehearsal/M5/0.png
+?? .rail/rehearsal/M5/0.txt
+?? .rail/rehearsal/M5/1.png
+?? .rail/rehearsal/M5/1.txt
+?? .rail/rehearsal/M5/2.txt
+?? .rail/rehearsal/M5/3.png
+?? .rail/rehearsal/M5/3.txt
+?? .rail/rehearsal/M5/4.png
+?? .rail/rehearsal/M5/4.txt
+?? .rail/rehearsal/M5/5.png
+?? .rail/rehearsal/M5/5.txt
+?? .rail/rehearsal/M5/6.png
+?? .rail/rehearsal/M5/6.txt
+?? .rail/rehearsal/M5/7.png
+?? .rail/rehearsal/M5/7.txt
+?? .rail/rehearsal/M5/8.txt
+주인 앱 자리 login 폴더: ls: ~/Library/Application Support/my-agent-browser/login: No such file or directory
+임시 자리 지움: /tmp/m5r.8yJs

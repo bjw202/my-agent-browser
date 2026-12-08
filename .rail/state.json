@@ -102,6 +102,12 @@
         "pass": 9,
         "failed": [],
         "at": "2026-12-08T07:39:11.739Z"
+      },
+      "M5": {
+        "total": 9,
+        "pass": 9,
+        "failed": [],
+        "at": "2026-12-08T08:33:07.058Z"
       }
     },
     "plan_marks": {
@@ -217,11 +223,11 @@
     "M3",
     "M4"
   ],
-  "updated": "2026-12-08T08:30:14.771Z",
+  "updated": "2026-12-08T08:33:15.918Z",
   "busy": {
-    "who": "claude:305de868-e5d5-4abe-9597-cdb100f55503",
-    "at": "2026-12-08T08:30:14.769Z",
-    "cmd": "status"
+    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
+    "at": "2026-12-08T08:33:15.918Z",
+    "cmd": "worker done M5-rehearsal"
   },
-  "leader_session": "305de868-e5d5-4abe-9597-cdb100f55503"
+  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }

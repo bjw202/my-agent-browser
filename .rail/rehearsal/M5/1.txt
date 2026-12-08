@@ -1,0 +1,6 @@
+# 1
+{"id":"t2","title":"로그인","url":"http://127.0.0.1:47811/login?next=http%3A%2F%2F127.0.0.1%3A47812%2F","active":true,"owner":null,"openedBy":"agent"}
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t2","title":"로그인","url":"http://127.0.0.1:47811/login?next=http%3A%2F%2F127.0.0.1%3A47812%2F","active":true,"owner":null,"openedBy":"agent"}]}
+login ok
+{"title":"업무 첫 화면"}
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t2","title":"업무 첫 화면","url":"http://127.0.0.1:47812/","active":true,"owner":null,"openedBy":"agent"}]}

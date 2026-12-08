@@ -1,0 +1,13 @@
+# 7
+login ok
+{"title":"업무 첫 화면"}
+{"id":"t3","title":"The Internet","url":"https://the-internet.herokuapp.com/","active":true,"owner":null,"openedBy":"agent"}
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t2","title":"업무 첫 화면","url":"http://127.0.0.1:47812/","active":false,"owner":null,"openedBy":"agent"},{"id":"t3","title":"The Internet","url":"https://the-internet.herokuapp.com/","active":true,"owner":null,"openedBy":"agent"}]}
+
+--- 끈 뒤
+[mab] 로그인을 남겼습니다: 세션 쿠키 1개
+[mab] 로그인을 남겼습니다: 세션 쿠키 2개
+[mab] 로그인을 남겼습니다: 세션 쿠키 2개
+-rw-------@ 1 USER  wheel  739 Dec  8 17:32 session-cookies.bin
+--- 다시 켠 뒤
+[mab] 로그인을 되살렸습니다: 세션 쿠키 2개

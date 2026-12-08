@@ -1,0 +1,5 @@
+앱 출력:
+[mab] 준비됨. 소켓: /tmp/m5r.8yJs/home/mab.sock
+시각(분) 17:30
+git 2a858e5
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":true,"owner":null,"openedBy":"human"}]}
