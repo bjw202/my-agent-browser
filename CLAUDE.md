@@ -10,7 +10,17 @@
 - 이 파일은 모든 세션에 통째로 들어가므로 늘 읽힐 것(무엇·코드 지도·꼭 지킬 몇 줄)만 짧게 둔다(한도 `.rail/config.json` 의 `sizeKB`, 넘으면 닫기가 막힌다). 특정 파일을 만질 때만 필요한 규칙은 `.claude/rules/<이름>.md` 에 머리말 `paths:`(glob 목록)로 두거나 그 폴더의 `CLAUDE.md` 에 둔다(그 파일을 읽고 쓸 때만 읽힌다). `@` 가져오기는 시작 때 다 읽히므로 쓰지 않는다.
 
 ## 코드 지도
-<M0 을 닫을 때 만든 코드를 있는 그대로 적는다(미리 설계하는 칸이 아니다). 15줄 안쪽: 영역(폴더·모듈 묶음)마다 맡은 일 한 줄과 그 영역 상세를 적은 `.claude/rules` 파일 이름, 자료가 흐르는 길 하나, 깨면 안 되는 약속 몇 줄(약속마다 끝에 그 약속을 지키는 시험 파일 이름, 없으면 "(시험 없음)"). 기술 선택의 까닭은 쓰지 않고 결정 번호(D-xx)만 가리킨다. 마일스톤을 닫을 때마다 덧붙이지 않고 영역별로 다시 쓰고, 종류 목록 같은 상세는 규칙 파일에만 적는다.>
+- `src/main/` 앱: 창·탭 줄(main, tabbar.*), 탭마다 WebContentsView+다리(tabs), 소켓 서버(server), 요청 나누기·거절(commands), 엔진 부르기·데몬 정리(engine) — `.claude/rules/engine.md`
+- `src/vendor/orca/` Orca 에서 잘라 온 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
+- `src/cli/mab.mjs`, `bin/mab.mjs` 명령줄: 소켓에 JSON 한 줄 — `.claude/rules/engine.md`
+- `scripts/` T1~T5 실행기(`run-tasks.mjs`, S1 자동 확인)
+- 흐름: 에이전트 `mab --tab t2 click …` → `~/Library/Application Support/my-agent-browser/mab.sock` → commands → engine(agent-browser, 환경 변수로 다리 주소) → 탭 다리 → 페이지
+- 약속: 다리는 127.0.0.1+64자 토큰, 없으면 404, Origin 403 (tests/bridge.test.mjs)
+- 약속: 다리 주소는 엔진 인자·mab 답에 없다 (tests/cli.test.mjs, tests/run-guard.test.mjs)
+- 약속: 소켓 폴더 0700·소켓 0600, 앱 꺼짐 종료 코드 3 (tests/cli.test.mjs)
+- 약속: 탭 닫기·앱 끄기 뒤 이 앱 데몬 0 (tests/stray-daemon.test.mjs, tests/tasks-leak.test.mjs)
+- 약속: 엔진의 토큰 없는 화면 송출은 끈다 (시험 없음)
+- 결정: D-01 엔진, D-02 다리, D-03 섞임 막기, D-04 잘라 오기(docs/PLAN.md)
 
 ## 이 레포에서 배운 규칙
 마일스톤을 닫을 때 레일이 제안하고 사람이 승인한 규칙만 한 줄씩 더한다.

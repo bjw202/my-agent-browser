@@ -1,7 +1,7 @@
 {
   "project": "timingila",
-  "stage": "check",
-  "milestone": "M0",
+  "stage": "decide",
+  "milestone": "M1",
   "step": null,
   "waiting_for": "none",
   "human_ask": null,
@@ -9,7 +9,17 @@
     "asked": 4
   },
   "gates": {
-    "scene_checked": {},
+    "scene_checked": {
+      "M0": {
+        "result": "pass",
+        "note": "(조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: 최소판 M0 장면 S1 됨)",
+        "at": "2026-12-08T02:41:25.430Z",
+        "rehearsal": {
+          "pass": 8,
+          "total": 8
+        }
+      }
+    },
     "rehearsed": {
       "M0": {
         "total": 8,
@@ -27,14 +37,19 @@
         "T-01",
         "T-02"
       ]
+    },
+    "unplanned": {
+      "M0": 0
     }
   },
-  "closed": [],
-  "updated": "2026-12-08T02:04:02.666Z",
+  "closed": [
+    "M0"
+  ],
+  "updated": "2026-12-08T02:41:46.583Z",
   "busy": {
     "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
-    "at": "2026-12-08T02:03:57.292Z",
-    "cmd": "status"
+    "at": "2026-12-08T02:41:25.427Z",
+    "cmd": "answer 됨 (조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: 최소판 M0 장면 S1 됨)"
   },
-  "leader_session": "d936e837-b658-44d4-892b-ec5b195fdb8e"
+  "leader_session": "135e526e-da0c-4023-a1c2-0a3431af4363"
 }
