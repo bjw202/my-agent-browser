@@ -354,11 +354,11 @@
     "M6",
     "M7"
   ],
-  "updated": "2026-12-08T21:06:21.973Z",
+  "updated": "2026-12-08T21:14:29.130Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T21:05:37.823Z",
-    "cmd": "worker done M8-6"
+    "at": "2026-12-08T21:14:29.130Z",
+    "cmd": "worker done M8-6-check"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
