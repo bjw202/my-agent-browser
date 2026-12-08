@@ -303,11 +303,11 @@
     "M5",
     "M6"
   ],
-  "updated": "2026-12-08T11:18:39.060Z",
+  "updated": "2026-12-08T11:22:38.763Z",
   "busy": {
-    "who": "claude:a0371922-c20a-48d2-818d-78972ac91c19",
-    "at": "2026-12-08T11:18:39.056Z",
-    "cmd": "status"
+    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
+    "at": "2026-12-08T11:22:38.763Z",
+    "cmd": "worker done M7-1-check"
   },
-  "leader_session": "a0371922-c20a-48d2-818d-78972ac91c19"
+  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }

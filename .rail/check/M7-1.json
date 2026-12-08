@@ -1,0 +1,10 @@
+{"must":[
+{"what":"엔진 `state save <경로>` 가 막히지 않아, 쿠키 값(세션 쿠키 포함)과 저장소 값이 통째로 든 파일이 생긴다. 에이전트가 그 파일을 읽으면 cookies·storage 가림이 무의미하다(앱에서 직접 확인: 파일 안 쿠키 값 1회·저장소 값 1회).","repro":".rail/check/M7-1/state-save.test.mjs (현재 실패)"},
+{"what":"저장소 읽기 가림: localStorage 에 키 이름 `key` 와 `value` 가 둘 다 있으면 `{key,value}` 쌍으로 잘못 보고 `value` 항목만 가리고 다른 항목 값(예: prefs)은 그대로 내보낸다(`storage local` 목록, 실제 엔진 답 꼴 data.data). 앱에서도 같은 누출 확인.","repro":".rail/check/M7-1/fake.test.mjs 첫 시험 (현재 실패)"}
+],
+"nice":[
+{"what":"가림이 글자 맞추기라서 쿠키 값이 흔한 낱말(예: ui=dashboard, theme=dark)이면 평상시 쪽 글·스냅숏의 그 낱말이 전부 <쿠키 값 가림>으로 바뀐다(앱에서 get text h1 의 dashboard 가 사라짐 확인). 길이·낱말 기준만으로는 부족하니 HttpOnly·긴 무작위 값 위주로 좁히거나 이름 짝을 보는 방안. 고치면 좋다 (시험: fake.test.mjs 둘째, 현재 실패)."},
+{"what":"eval 로 localStorage·sessionStorage 를 읽으면 값이 그대로 나온다(앱에서 확인, 값 1회). 쿠키처럼 앱이 저장소 값을 알고 가리는 길이 없다. 감사 ① 의 시험 범위(`storage` 명령)는 아니라 must 로 안 셈."},
+{"what":"쿠키 경로가 다른 값: 쿠키 조회가 탭 주소 기준이라 Path=/admin 쿠키는 가림 목록에 없다. 탭이 /page 일 때 eval fetch('/admin/echo') 로 쿠키 머리를 되돌려 주는 서버면 그 값이 그대로 나온다(앱 확인 1회). 되돌려 주는 서버가 있어야 해서 nice. 도메인 전체 쿠키를 모으면 막힌다."},
+{"what":"가림을 비껴가는 길은 원리상 못 막음: eval 로 쿠키를 거꾸로·글자 사이 띄우기·base64 로 바꿔 받으면 통과(거꾸로 1회 누출 확인). 완벽 막기 불가라 nice, 스킬 안내에 한계를 적어 두면 좋다."}
+]}
