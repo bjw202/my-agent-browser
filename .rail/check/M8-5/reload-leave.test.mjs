@@ -27,6 +27,11 @@ test('진짜 앱: 나가기 전 확인 쪽에서 reload·back·forward 가 1초 
     const tab = c.data.id
     await sleep(400)
     const R = (args) => send({ op: 'run', tab, args })
+    // 앞으로 갈 기록을 먼저 만든다(조정자 허락 2026-12-09): 기록이 없으면 forward 는 이동을 시도하지 않아 나가기 전 확인 신호가 생길 수 없다.
+    // 아직 확인이 안 걸린 쪽에서 다른 쪽으로 갔다가 back 으로 돌아온 뒤 칸을 채운다. 판정은 그대로.
+    await R(['open', `${sim.app}/slow/fast`])
+    await R(['back'])
+    await sleep(400)
     await R(['fill', '#f', '메모 합성'])
     const bad = []
     for (const args of [['reload'], ['back'], ['forward']]) {
