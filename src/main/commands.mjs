@@ -131,6 +131,12 @@ export function dialogMessage(id, d) {
 
 // 영수증(receipt)을 붙일 동작: 누르기·입력·이동처럼 새 창·대화 상자·내려받기를 부를 수 있는 것
 const ACTIONS = new Set(['click', 'dblclick', 'fill', 'type', 'press', 'keyboard', 'check', 'uncheck', 'select', 'hover', 'drag', 'open', 'back', 'forward', 'reload', 'eval', 'mouse', 'find', 'upload', 'download', 'dialog', 'scroll', 'focus', 'pushstate'])
+// 풀림 알아채기(M6-2): 페이지를 바꿀 수 있는 동작만 앞뒤로 비밀번호 칸 수를 견준다(hover·scroll·focus 는 바꾸지 않는다)
+const LOGIN_WATCH = new Set(['click', 'dblclick', 'fill', 'type', 'press', 'keyboard', 'check', 'uncheck', 'select', 'drag', 'open', 'back', 'forward', 'reload', 'eval', 'mouse', 'find', 'upload', 'download', 'dialog', 'pushstate'])
+// 까닭이 여럿이면 basicAuth > 401 > newPasswordField 하나
+export const pickReason = (reasons) => ['basicAuth', '401', 'newPasswordField'].find((r) => reasons.includes(r)) ?? null
+// 앞 셈과 뒤 셈 견주기: 늘 때만 풀림(앞 셈 0 → 1 이상 포함). 못 읽은 쪽(null)은 판정하지 않는다.
+export const countGrew = (before, after) => typeof before === 'number' && typeof after === 'number' && after > before
 const SCROLL_RETRY = new Set(['click', 'dblclick', 'hover', 'check', 'uncheck', 'fill', 'type', 'focus', 'select'])
 const NAVIGATIONS = new Set(['open', 'back', 'forward', 'reload', 'pushstate'])
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -218,6 +224,12 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     return out
   }
   const maskAll = async (v) => maskSecrets(v, await allSecrets())
+  // 탭을 막 만든 뒤: 앞 셈 0 으로 보고, 풀림이면 답에 receipt.loggedOut (처음 연 쪽이 곧바로 로그인 쪽이어도 같다)
+  const withLoggedOut = async (info) => {
+    if (typeof tabs.loginCheck !== 'function' || !info?.id) return info
+    const loggedOut = await tabs.loginCheck(info.id, { count: 0, t0: 0 })
+    return loggedOut ? { ...info, receipt: { loggedOut } } : info
+  }
   return async function handle(req) {
     const op = req?.op
     if (op === 'tab-list') return { ok: true, data: await maskAll({ tabs: tabs.list() }) }
@@ -226,10 +238,10 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (req.space) {
         const sp = spaces.get(req.space)
         if (!sp) return { ok: false, code: 'usage', error: `작업 공간 ${req.space} 가 없습니다 (mab space list)` }
-        return { ok: true, data: await maskAll(await tabs.create({ url, owner: sp.name, space: sp.id, openedBy: 'agent', activate: true })) }
+        return { ok: true, data: await maskAll(await withLoggedOut(await tabs.create({ url, owner: sp.name, space: sp.id, openedBy: 'agent', activate: true }))) }
       }
       const info = await tabs.create({ url, owner: typeof req.session === 'string' && req.session ? req.session : null, activate: true })
-      return { ok: true, data: await maskAll(info) }
+      return { ok: true, data: await maskAll(await withLoggedOut(info)) }
     }
     // 사람이 남긴 로그인을 지운다(M5-2). 열린 탭의 쿠키는 건드리지 않는다. 답에는 쿠키 정보가 없다.
     if (op === 'login-forget') {
@@ -307,6 +319,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
       const urlBefore = tabs.urlOf?.(id)
+      const watch = LOGIN_WATCH.has(args[0]) && !(args[0] === 'dialog' && args[1] === 'status') && typeof tabs.loginBegin === 'function' && typeof tabs.loginCheck === 'function'
+      const loginBegin = watch ? await tabs.loginBegin(id) : null
       let r
       if (args[0] === 'dialog' && tabs.handleDialog) {
         // 대화 상자는 앱이 그 탭 디버거로 바로 푼다(엔진은 대화 상자가 뜬 쪽에 새로 붙지 못해 16초 뒤 실패, M2-4 리뷰).
@@ -369,7 +383,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         r.error = d ? dialogMessage(id, d) : `${r.timedOut / 1000}초 안에 끝나지 않았습니다${stopped ? '(멈춘 이동을 끊음)' : ''}. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''} — 다시 하기 전에 mab --tab ${id} get url 이나 snapshot -i 로 보세요`
       }
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
-      const receipt = await receiptOf(id, args, urlBefore)
+      const [receipt0, loggedOut] = await Promise.all([receiptOf(id, args, urlBefore), loginBegin ? tabs.loginCheck(id, loginBegin) : null])
+      const receipt = loggedOut ? { ...(receipt0 ?? {}), loggedOut } : receipt0
       // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
       const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? []), ...(tabs.lastSecretsOf?.(id) ?? [])] : []
       const out = (v) => maskSecrets(redact(v, endpoint), secrets)

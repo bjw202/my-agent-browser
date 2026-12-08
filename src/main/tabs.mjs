@@ -2,6 +2,7 @@
 // 다리 주소(토큰 포함)는 이 파일 밖으로 내보내지 않고 engine 이 환경 변수로만 쓴다.
 import { EventEmitter } from 'node:events'
 import { WebContentsView } from 'electron'
+import { countGrew, pickReason } from './commands.mjs'
 import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
@@ -20,6 +21,25 @@ const PASSWORD_PROBE = `(() => {
   return { count, values, all, focused: isPw(a) }
 })()`
 
+// 풀림 알아채기(D-12 D): 한 프레임 안의 "보이는" 비밀번호 칸 수만 센다(값은 읽지 않는다). 프레임 창이 0×0 이면 그 프레임 칸은 안 센다.
+const VISIBLE_PROBE = `(() => {
+  if (!(window.innerWidth > 0 && window.innerHeight > 0)) return 0
+  let n = 0
+  const shown = (e) => {
+    if (e.getClientRects().length === 0 || e.offsetWidth <= 0 || e.offsetHeight <= 0) return false
+    const s = getComputedStyle(e)
+    return s.visibility !== 'hidden' && s.display !== 'none'
+  }
+  const walk = (root) => { for (const e of root.querySelectorAll('*')) { if (e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'password' && shown(e)) n++; if (e.shadowRoot) walk(e.shadowRoot) } }
+  walk(document)
+  return n
+})()`
+const CHECK_MS = 500
+const POLL_MS = 50
+const QUIET_MIN_MS = 200
+const QUIET_GAP_MS = 150
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
 export class TabManager extends EventEmitter {
   #win
   #tabs = new Map()
@@ -31,6 +51,7 @@ export class TabManager extends EventEmitter {
   constructor(win) {
     super()
     this.#win = win
+    this.log = (m) => console.log(`[mab] ${m}`)
     win.on('resize', () => this.layout())
   }
 
@@ -47,6 +68,7 @@ export class TabManager extends EventEmitter {
     this.#tabs.set(id, tab)
     opener?.popups.push(id)
     const wc = view.webContents
+    this.#watchLogin(tab, wc)
     // 페이지가 새 창을 열면 막고, 같은 주인의 새 mab 탭으로 연다(원래 탭은 그대로 남는다).
     wc.setWindowOpenHandler(({ url: next }) => {
       if (/^https?:|^about:blank$/.test(next)) void this.create({ url: next, owner: tab.owner, space: tab.space, openedBy: tab.space ? 'agent' : tab.openedBy, activate: false, opener: tab }).catch(() => {})
@@ -78,6 +100,93 @@ export class TabManager extends EventEmitter {
     if (!this.#tabs.has(id)) throw new Error(`탭 ${id} 가 여는 도중 닫혔습니다`)
     this.#changed()
     return this.info(tab)
+  }
+
+  // 풀림 신호: 이 탭 문서·하위 문서의 401 응답, 기본 인증 요구(login 신호), 적재·이동 신호 때. login 은 막지 않아 요구는 취소된다(사람 입력은 M6-4).
+  #watchLogin(tab, wc) {
+    tab.loginSignals = []
+    tab.lastSignalAt = 0
+    tab.lastVisible = null
+    const ses = wc.session
+    if (ses && !this.#hooked.has(ses)) {
+      this.#hooked.add(ses)
+      ses.webRequest.onCompleted({ urls: ['<all_urls>'] }, (d) => {
+        if (d.statusCode !== 401 || (d.resourceType !== 'mainFrame' && d.resourceType !== 'subFrame')) return
+        for (const t of this.#tabs.values()) if (t.view.webContents.id === d.webContentsId) t.loginSignals.push({ kind: '401', t: Date.now() })
+      })
+    }
+    wc.on('login', () => {
+      tab.loginSignals.push({ kind: 'basicAuth', t: Date.now() })
+    })
+    for (const ev of ['did-frame-finish-load', 'did-navigate', 'did-navigate-in-page']) {
+      wc.on(ev, () => {
+        tab.lastSignalAt = Date.now()
+        tab.wake?.()
+      })
+    }
+  }
+
+  #hooked = new WeakSet()
+
+  // 모든 프레임의 보이는 비밀번호 칸 수. 못 읽으면(프레임이 이동 중·시간 초과·대화 상자) null.
+  async visiblePasswordCount(id, timeoutMs = 300) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog) return null
+    let frames
+    try {
+      frames = wc.mainFrame.framesInSubtree
+    } catch {
+      return null
+    }
+    const one = (f) => {
+      let timer
+      const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+      return Promise.race([f.executeJavaScript(VISIBLE_PROBE).catch(() => null), limit]).finally(() => clearTimeout(timer))
+    }
+    const all = await Promise.all(frames.map(one))
+    if (all.some((n) => typeof n !== 'number')) return null
+    return all.reduce((a, b) => a + b, 0)
+  }
+
+  // 동작 앞: 앞 셈과 시작 때를 잡는다. 대화 상자가 떠 있으면 못 세므로 마지막 셈을 쓴다.
+  async loginBegin(id) {
+    const tab = this.#tabs.get(id)
+    if (!tab) return null
+    const count = tab.dialog ? tab.lastVisible : await this.visiblePasswordCount(id)
+    if (typeof count === 'number') tab.lastVisible = count
+    return { count: typeof count === 'number' ? count : null, t0: Date.now() }
+  }
+
+  // 동작 뒤: 0.5초 동안 50ms 마다 셈을 본다(적재·이동 신호가 오면 바로 한 번 더, 적재가 끝나 조용하면 일찍 멈춤).
+  // 풀림 까닭('basicAuth'|'401'|'newPasswordField') 또는 null.
+  async loginCheck(id, begin) {
+    const tab = this.#tabs.get(id)
+    if (!tab || !begin) return null
+    const deadline = Date.now() + CHECK_MS
+    const started = Date.now()
+    let reason = null
+    for (;;) {
+      const found = []
+      const sig = tab.loginSignals.filter((x) => x.t >= begin.t0).map((x) => x.kind)
+      found.push(...sig)
+      const n = tab.dialog ? null : await this.visiblePasswordCount(id)
+      if (typeof n === 'number') {
+        tab.lastVisible = n
+        if (countGrew(begin.count, n)) found.push('newPasswordField')
+      }
+      reason = pickReason(found)
+      if (reason) break
+      const wc = tab.view.webContents
+      if (!this.#tabs.has(id) || wc.isDestroyed() || tab.dialog) break
+      const now = Date.now()
+      if (now >= deadline) break
+      if (now - started >= QUIET_MIN_MS && !wc.isLoading() && now - tab.lastSignalAt >= QUIET_GAP_MS) break
+      await Promise.race([wait(Math.min(POLL_MS, deadline - now)), new Promise((r) => (tab.wake = r))])
+      tab.wake = null
+    }
+    if (reason) this.log?.(`로그인 풀림: ${reason} (탭 ${id})`)
+    return reason
   }
 
   // 다리가 디버거를 붙일 때 Page.enable 을 해 두므로, 같은 디버거의 신호로 대화 상자가 떴는지 안다(D-07 A).
