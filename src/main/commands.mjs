@@ -14,8 +14,10 @@ const BLOCKED_OPTIONS = new Set([
 ])
 // 엔진에 넘기지 않는 명령: 조종 주소를 돌려주거나(get cdp-url), 다른 브라우저에 붙거나(connect), 토큰 없는 포트를 연다(stream, dashboard).
 const BLOCKED_COMMANDS = new Set(['connect', 'stream', 'dashboard', 'session', 'install', 'upgrade', 'mcp'])
+// 엔진의 tab 명령은 엔진 안의 번호(늘 t1 처럼 보임)를 돌려줘, 에이전트가 mab 탭 id 로 착각하면 남의 탭으로 간다(M1-3 리뷰).
 
 export function blockedReason(args) {
+  if (args[0] === 'tab') return '탭은 mab tab list / create / close / show 로 다루세요 (엔진의 tab 명령은 쓰지 않습니다)'
   if (BLOCKED_COMMANDS.has(args[0])) return `mab 에서는 쓰지 않는 명령입니다: ${args[0]}`
   if (args[0] === 'get' && args[1] === 'cdp-url') return '조종 주소는 mab 밖으로 내보내지 않습니다'
   const bad = args.find((a) => BLOCKED_OPTIONS.has(a.split('=')[0]))
@@ -44,6 +46,7 @@ export function createHandler({ tabs, engine }) {
       return { ok: true, data: info }
     }
     if (op === 'tab-close' || op === 'tab-show') {
+      if (typeof req.tab !== 'string' || !req.tab.trim()) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(req.tab)
       if (miss) return miss
       if (op === 'tab-show') return { ok: true, data: { shown: tabs.activate(req.tab), tab: req.tab } }

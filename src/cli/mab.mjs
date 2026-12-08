@@ -16,7 +16,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
           wait --load load | eval "document.title" | screenshot shot.png | open <주소>
 
   --session <이름>   탭을 만든 에이전트 이름(탭 줄에 표시). 환경 변수 MAB_SESSION 도 됨
-  결과는 JSON 한 줄. 실패는 표준 오류에 한 줄과 종료 코드 1`
+  결과는 JSON 한 줄. 실패는 표준 오류에 한 줄과 종료 코드 1, 쓰는 법 잘못·거절(--tab 없음 등)은 2, 앱이 꺼져 있으면 3`
 
 // 파일 경로를 받는 명령은 mab 를 부른 폴더 기준으로 바꾼다(앱은 다른 폴더에서 돈다).
 const PATH_ARG = { screenshot: 1, pdf: 1, download: 2, upload: 2 }

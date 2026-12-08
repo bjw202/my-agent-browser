@@ -13,11 +13,12 @@
 - `src/main/` 앱: 창·탭 줄(main, tabbar.*), 탭마다 WebContentsView+다리(tabs), 소켓 서버(server), 요청 나누기·거절(commands), 엔진 부르기·데몬 정리(engine) — `.claude/rules/engine.md`
 - `src/vendor/orca/` Orca 에서 잘라 온 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
 - `src/cli/mab.mjs`, `bin/mab.mjs` 명령줄: 소켓에 JSON 한 줄 — `.claude/rules/engine.md`
-- `scripts/` T1~T5 실행기(`run-tasks.mjs`, S1 자동 확인)
+- `scripts/` T1~T5 실행기(`run-tasks.mjs`, S1 자동 확인), 섞임 시험(`mix-test.mjs`, S2 자동 확인)
 - 흐름: 에이전트 `mab --tab t2 click …` → `~/Library/Application Support/my-agent-browser/mab.sock` → commands → engine(agent-browser, 환경 변수로 다리 주소) → 탭 다리 → 페이지
 - 약속: 다리는 127.0.0.1+64자 토큰, 없으면 404, Origin 403 (tests/bridge.test.mjs)
 - 약속: 다리 주소는 엔진 인자·mab 답에 없다 (tests/cli.test.mjs, tests/run-guard.test.mjs)
 - 약속: 소켓 폴더 0700·소켓 0600, 앱 꺼짐 종료 코드 3 (tests/cli.test.mjs)
+- 약속: 탭을 적지 않은 탭 명령은 CLI·앱 둘 다 종료 코드 2 와 한 줄로 거절(D-03) (tests/need-tab.test.mjs)
 - 약속: 탭 닫기·앱 끄기 뒤 이 앱 데몬 0 (tests/stray-daemon.test.mjs, tests/tasks-leak.test.mjs)
 - 약속: 엔진의 토큰 없는 화면 송출은 끈다 (시험 없음)
 - 결정: D-01 엔진, D-02 다리, D-03 섞임 막기, D-04 잘라 오기(docs/PLAN.md)

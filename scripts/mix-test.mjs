@@ -65,18 +65,30 @@ const fails = []
 
 async function worker(w) {
   const session = `mix-${w.name}-${process.pid}`
-  const main = (await mab(session, ['tab', 'create', '--url', w.home])).id
-  made.push(main)
-  const form = (await mab(session, ['tab', 'create', '--url', FORM])).id
-  made.push(form)
   const mix = (round, what, saw) => mixes.push(`${w.name} ${round}회 ${what}: ${saw}`)
+  const mine = []
+  let main = null
+  let form = null
+  // 탭마다 표지(window.name)를 심어 둔다. 같은 사이트 안에서는 이동해도 남아서, 명령이 남의 탭으로 가면 표지가 달라 잡힌다
+  const mark = (tab, kind) => `mix-${w.name}-${kind}-${process.pid}`
+  const checkMark = async (round, tab, kind) => {
+    const r = await mab(session, ['--tab', tab, 'eval', 'window.name'])
+    const got = r?.result ?? r
+    if (got !== mark(tab, kind)) mix(round, `${kind} 탭 표지`, JSON.stringify(got))
+  }
   try {
+    main = (await mab(session, ['tab', 'create', '--url', w.home])).id
+    made.push(main), mine.push(main)
+    form = (await mab(session, ['tab', 'create', '--url', FORM])).id
+    made.push(form), mine.push(form)
     await mab(session, ['--tab', form, 'wait', 'input[name=custname]'])
+    await mab(session, ['--tab', main, 'eval', `window.name = ${JSON.stringify(mark(main, 'main'))}`])
+    await mab(session, ['--tab', form, 'eval', `window.name = ${JSON.stringify(mark(form, 'form'))}`])
     for (let i = 1; i <= ROUNDS; i++) {
       try {
         // 자기 값을 먼저 넣고, 쪽 넘기기를 한 뒤에 다시 읽는다(그 사이 남이 이 칸에 쓰면 섞임으로 잡히게 틈을 넓힌다)
-        const mine = `${w.name}-${i}-${process.pid}`
-        await mab(session, ['--tab', form, 'fill', 'input[name=custname]', mine])
+        const value = `${w.name}-${i}-${process.pid}`
+        await mab(session, ['--tab', form, 'fill', 'input[name=custname]', value])
         await mab(session, ['--tab', main, 'open', w.home])
         const t = await mab(session, ['--tab', main, 'get', 'title'])
         if (t?.title !== w.title) mix(i, '제목', t?.title)
@@ -87,7 +99,9 @@ async function worker(w) {
         if (url.host !== w.host || url.pathname !== w.path) mix(i, '누른 뒤 주소', u?.url)
         const v = await mab(session, ['--tab', form, 'get', 'value', 'input[name=custname]'])
         const got = v?.value ?? v?.text ?? v
-        if (got !== mine) mix(i, '칸 값', JSON.stringify(got))
+        if (got !== value) mix(i, '칸 값', JSON.stringify(got))
+        await checkMark(i, main, 'main')
+        await checkMark(i, form, 'form')
         // --tab 없이 내린 명령: 거절되어야 하고, 남의 탭 제목이 나오면 섞임
         const bare = await mabRaw(session, ['get', 'title'])
         if (bare.code === 0) mix(i, '--tab 없는 명령이 돌았음', JSON.stringify(bare.data))
@@ -97,8 +111,10 @@ async function worker(w) {
       }
     }
   } finally {
-    await mabRaw(session, ['tab', 'close', main])
-    await mabRaw(session, ['tab', 'close', form])
+    for (const tab of mine) {
+      const r = await mabRaw(session, ['tab', 'close', tab])
+      if (r.code !== 0) fails.push(`${w.name} 탭 ${tab} 닫기 실패: ${r.stderr}`)
+    }
   }
 }
 
@@ -106,9 +122,10 @@ function liveSessions() {
   return new Promise((resolve) => {
     execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => {
       try {
-        resolve(JSON.parse(out).data.sessions ?? [])
+        const list = JSON.parse(out).data.sessions
+        resolve(Array.isArray(list) ? list : null)
       } catch {
-        resolve([])
+        resolve(null) // 목록을 못 읽으면 0 으로 치지 않는다
       }
     })
   })
@@ -123,7 +140,12 @@ const started = Date.now()
 const results = await Promise.allSettled(WORKERS.map(worker))
 for (const r of results) if (r.status === 'rejected') fails.push(`작업자 시작 실패: ${r.reason?.message}`)
 await new Promise((r) => setTimeout(r, 500)) // 데몬은 close 답 뒤 ~100ms 안에 끝난다
-const left = (await liveSessions()).filter((s) => made.some((id) => s.endsWith(`-${id}`)))
+const live = await liveSessions()
+if (live === null) fails.push('엔진 세션 목록을 읽지 못해 남은 데몬을 셀 수 없음')
+const left = (live ?? []).filter((s) => made.some((id) => s.endsWith(`-${id}`)))
+const listed = await mabRaw('mix', ['tab', 'list'])
+const leftTabs = (listed.data?.tabs ?? []).filter((t) => made.includes(t.id)).map((t) => t.id)
+if (leftTabs.length) fails.push(`닫히지 않은 탭 ${leftTabs.join(', ')}`)
 for (const m of mixes) console.log(`섞임: ${m}`)
 for (const f of fails) console.log(`실패: ${f}`)
 console.log(`작업자 2 × ${ROUNDS}회, ${((Date.now() - started) / 1000).toFixed(1)}초, 실패 ${fails.length}, 남은 데몬 ${left.length}`)

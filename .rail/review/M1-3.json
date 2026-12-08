@@ -1,0 +1,61 @@
+{
+  "must": [],
+  "nice": [
+    {
+      "what": "꼬리의 --tab 이 앞에 적은 --tab 을 말없이 이긴다. 명령 끝 글자가 '--tab=t3' 이거나 끝 두 낱말이 '--tab t3' 이면 채울 글자가 사라지고 명령이 t3 으로 간다. 탭을 적은 명령이라 D-03 범위 밖이지만 남의 탭에 닿는 길이다. 앞과 꼬리에 둘 다 있고 값이 다르면 종료 코드 2 로 거절하면 된다.",
+      "where": "src/cli/mab.mjs:41-46",
+      "repro": "node -e \"import('./src/cli/mab.mjs').then(m=>console.log(m.parseArgs(['--tab','t2','fill','#q','--tab=t3'],{})))\" → tab 이 t3, args 가 ['fill','#q']"
+    },
+    {
+      "what": "엔진의 tab 명령이 그대로 통과해, mab 탭 t30 에서 'mab --tab t30 tab' 을 치면 엔진이 자기 번호 tabId 't1' 을 돌려준다. 다른 탭은 보이지 않아 섞임은 아니지만, 에이전트가 이 't1' 을 mab 탭 id 로 알고 --tab t1 을 적으면 남의 탭으로 간다. tab 을 BLOCKED_COMMANDS 에 넣거나 'mab tab list 를 쓰세요' 로 거절하는 것을 다음 판 후보로.",
+      "where": "src/main/commands.mjs:16 (BLOCKED_COMMANDS), src/cli/mab.mjs:50",
+      "repro": "ID=$(node bin/mab.mjs tab create --url https://quotes.toscrape.com/ | node -pe 'JSON.parse(require(\"fs\").readFileSync(0)).id'); node bin/mab.mjs --tab $ID tab; node bin/mab.mjs tab close $ID → 답의 tabId 가 t1"
+    },
+    {
+      "what": "남의 탭 id 를 적으면 막지 않는다(탭 owner 와 요청 session 을 견주지 않음). D-03 A안의 범위 밖이라 다음 판 후보.",
+      "where": "src/main/commands.mjs:58-61",
+      "repro": "mab --session A tab create → t5, mab --session B --tab t5 get title → B 가 A 탭 제목을 읽음"
+    },
+    {
+      "what": "mix-test 의 '남은 데몬' 세기가 실패를 0 으로 읽는다. 엔진 목록 명령이 실패하거나 답 꼴이 바뀌면 liveSessions 가 빈 목록을 돌려줘 '남은 데몬 0' 이 된다(run-tasks.mjs 도 같은 꼴, M0 부터). 목록을 못 읽으면 실패로 세야 한다.",
+      "where": "scripts/mix-test.mjs:105-115, scripts/run-tasks.mjs:41",
+      "repro": "liveSessions 안의 engineBinary() 를 없는 경로로 바꿔 돌리면 데몬이 남아 있어도 '남은 데몬 0'"
+    },
+    {
+      "what": "칸 값 확인은 두 작업자의 양식 탭이 서로 통째로 바뀌어도 통과한다. 8a3fee2 가 채우기와 다시 읽기 사이에 쪽 넘기기를 넣어 남의 덮어쓰기를 잡을 틈은 넓혔지만, 채우기와 다시 읽기가 같은 --tab 으로 가고 두 양식 탭이 같은 주소라, A 의 양식 명령이 늘 B 의 양식 탭으로 가도 읽은 값은 자기 값이다. 탭을 만들 때 탭마다 표지를 심어 두고 회차마다 읽거나(예: eval 로 window.name), 끝에 두 양식 탭을 엇갈려 읽어 남의 값이 없는지 보면 막힌다. 제목·주소 확인은 두 사이트가 달라 이 구멍이 없다.",
+      "where": "scripts/mix-test.mjs:79, 88-90",
+      "repro": "코드 읽기: fill 과 get value 가 같은 form id 를 쓰고 FORM 주소가 두 작업자에게 같음"
+    },
+    {
+      "what": "mix-test 가 탭을 남기는 길이 셋 있다. (1) 둘째 tab create(양식 탭)가 실패하면 첫 탭은 try 밖이라 닫히지 않는다. (2) finally 의 tab close 결과를 보지 않아 닫기가 실패해도 모른다. (3) Ctrl-C 나 시간 초과로 죽으면 탭 넷과 데몬이 남는다. 끝에 'mab tab list' 로 made 의 탭이 0 인지도 세고, 만들기를 try 안으로 옮기면 된다.",
+      "where": "scripts/mix-test.mjs:68-71, 99-102",
+      "repro": "httpbin.org 를 막고(예: 네트워크 끊김) 돌린 뒤 mab tab list → 작업자 첫 탭이 남음. 또는 돌리는 중 Ctrl-C 뒤 mab tab list"
+    },
+    {
+      "what": "NODE_TEST_CONTEXT 건너뛰기가 종료 코드 0 이라, node 시험 안에서 이 스크립트를 자식으로 부르면(환경 변수가 물려짐) 아무것도 안 하고 통과로 보인다. 지금은 그렇게 부르는 시험이 없어 숨는 시험은 없다. 파일 이름을 시험 패턴(*-test.mjs)에서 벗어나게 바꾸거나 package.json 의 test 를 'node --test tests/' 로 좁히면 이 분기가 필요 없다. 또 node --test 의 22개 통과에는 이 건너뛴 파일이 통과 1개로 들어 있다(건너뜀 0 으로 찍힘).",
+      "where": "scripts/mix-test.mjs:12-15, package.json scripts.test",
+      "repro": "NODE_TEST_CONTEXT=child node scripts/mix-test.mjs; echo $? → '# 건너뜀' 한 줄과 0"
+    },
+    {
+      "what": "섞임 시험의 판정이 '값이 다르면 섞임' 이라 페이지 적재 실패도 섞임으로 센다(안전한 쪽이라 괜찮음). 반대로 사진(screenshot)과 '한 작업자가 탭을 새로 만드는 동안 다른 작업자가 누르기' 는 20회 안에 없다. tab create 는 늘 새 탭을 맨 위로 올리므로(activate: true) 다음 판에서 회차 안에 tab create·screenshot 을 섞어 보면 좋다.",
+      "where": "scripts/mix-test.mjs:75-97, src/main/commands.mjs:43",
+      "repro": "코드 읽기: 회차 안에 tab create·screenshot 호출이 없음"
+    },
+    {
+      "what": "도움말 끝 줄이 '실패는 표준 오류에 한 줄과 종료 코드 1' 뿐이라 거절(2)·앱 꺼짐(3)이 빠져 있다. 에이전트가 --help 만 읽는 경우를 위해 '거절은 2, 앱 꺼짐은 3' 을 더한다.",
+      "where": "src/cli/mab.mjs:19",
+      "repro": "node bin/mab.mjs --help | tail -1"
+    },
+    {
+      "what": "소켓에 직접 보낸 tab-close·tab-show 에 탭이 없으면 '탭 undefined 가 없습니다' 가 나온다(다른 탭에는 닿지 않음). run 과 같은 NEED_TAB 문구로 맞추면 좋다.",
+      "where": "src/main/commands.mjs:34-37, 46-48",
+      "repro": "node -e \"import('./src/cli/mab.mjs').then(async m=>console.log(await m.send({op:'tab-show'})))\""
+    },
+    {
+      "what": "문서 맞춤(마일스톤 닫을 때): CLAUDE.md 코드 지도의 scripts 줄에 mix-test.mjs(S2 자동 확인)가 없고, 약속 줄에 \"탭 없는 탭 명령은 CLI·앱 둘 다 종료 코드 2 (tests/need-tab.test.mjs)\" 가 없다. .claude/rules/engine.md 에도 같은 규칙 한 줄이 없다. 기획서 맨 위 네 줄·살아 있는 세 줄과 step 표(M1-1·M1-2 ✅)는 지금 코드와 맞다.",
+      "where": "CLAUDE.md 코드 지도, .claude/rules/engine.md",
+      "repro": "grep -n \"mix-test\\|need-tab\" CLAUDE.md .claude/rules/engine.md → 없음"
+    }
+  ],
+  "leader_note": "must 0. nice 중 엔진 tab 명령 거절, tab-close·show 탭 없음 문구, 도움말 종료 코드, mix-test 탭 표지·데몬 목록 실패·탭 남김 세 길을 고침(리더 직접). 앞·꼬리 --tab 충돌은 M0 잠긴 시험과 부딪혀 기획서 '나중에'로. t9(owner mix-A) 가 books 에 있던 일은 확인 작업자의 메인 탭 공유 사본(.rail/check/M1-2.json nice 2) 결과로 설명됨."
+}
