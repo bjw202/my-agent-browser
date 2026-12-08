@@ -1,61 +1,64 @@
 {
- "must": [
-  {
-   "what": "탭이 스스로 닫히면(window.close()) 앱 전체가 먹통이 된다. 닫힌 탭이 탭 목록에 남아 tabs.info 가 던지고, 그 뒤 tab list·space list·space finish·tab close 가 모두 'Cannot read properties of undefined (reading 'isDestroyed')' 로 실패하고 tab create 는 120초 멈춘다(앱을 다시 띄워야 풀림). 그래서 S6 의 끝내기를 할 수 없고 에이전트 탭이 남는다. 같은 길로 받아 쓰지 않은 사람 탭도 닫힌다(mab --tab <사람 탭> eval \"window.close()\" 는 거절되지 않음). 이 상태에서 앱을 끄면 엔진 데몬도 남았다(1번은 1개, 2번은 2개 — 다음 시작 때 sweep 이 닫음). 빈틈 자체는 M0 부터 있었지만 M2 의 새 창 탭과 M3 의 finish 가 이것에 걸린다: 사내 시스템 팝업의 '닫기' 단추가 바로 이 꼴이다.",
-   "where": "src/main/tabs.mjs create()(webContents 'destroyed' 를 듣지 않음), info()(tab.view.webContents 가 없을 때), src/main/spaces.mjs tabsOf()·finish()(tabs.list 에 기댐)",
-   "repro": "앱을 띄우고 mab js 로: newSpace → the-internet /windows 에서 a[href='/windows/new'] 누름 → 새 탭에 eval \"setTimeout(() => window.close(), 50); 1\" → 1초 뒤 mab tab list 와 mab space finish s1 이 둘 다 isDestroyed 오류(앱에서 두 번 재현)"
-  },
-  {
-   "what": "받아 쓴(adopt) 사람 탭이 finish 때 닫힌다. finish 는 'openedBy 가 human 이고 opener 가 없는 탭'만 돌려주는데, 사람 탭이 연 새 창(사람 탭)이나 finish --keep 으로 사람에게 돌려준 새 창 탭은 opener 가 남아 있어, 다음 작업 공간이 adopt 한 뒤 finish 하면 returned 가 아니라 closed 로 간다. S6 '사람이 연 탭은 닫히지 않는다'와 mab skill 의 '다 쓰면 finish 가 돌려준다'를 어긴다. 지금 코드는 작업 공간 탭의 새 창을 openedBy 'agent' 로 만들므로 '!t.opener' 조건은 tests/m3-1-space-review.test.mjs 첫 시험의 옛 꼴(openedBy human + space + opener) 때문에만 남아 있다. adopt 때 '받아 쓴 탭' 표시를 따로 두면 두 경우를 가를 수 있다.",
-   "where": "src/main/spaces.mjs finish() 76행, release()(opener 를 지우지 않음), src/main/tabs.mjs setWindowOpenHandler",
-   "repro": "사람 탭 tH 에서 mab --tab tH open https://the-internet.herokuapp.com/windows → click \"a[href='/windows/new']\" (새 탭 tP: openedBy human, opener tH) → mab space create X → mab tab adopt tP --space sX → mab space finish sX → 답이 closed:[tP, …] 이고 tP 가 사라짐(앱에서 확인: {\"space\":\"s2\",\"closed\":[\"t48\",\"t49\"],\"kept\":[]})"
-  },
-  {
-   "what": "mab skill 에 적힌 waitFor(sel, { state, timeout }) 의 state 는 늘 거절된다. script.mjs 가 --state 를 붙이는데 commands.mjs 의 BLOCKED_OPTIONS 에 --state 가 있어 'mab 에서는 쓰지 않는 엔진 옵션입니다: --state (탭은 --tab 을 명령 앞에 적으세요)' 가 나온다(문구도 엉뚱한 쪽을 가리킴). 요소가 사라지기를 기다리는(state: hidden) 흔한 걸음에서 처음 보는 에이전트가 헛걸음한다. 안내에서 state 를 빼거나, wait 명령에서만 --state 를 지나가게 하면 된다. 안내의 다른 메서드(select·attr·count·html·snapshot·waitForText·waitForLoad·waitForFunction·fetch·press·hover·focus·back·reload·text=·xpath=·space()·tabs())는 앱에서 모두 됐다.",
-   "where": "src/cli/skill.mjs 기다리기 줄, src/cli/script.mjs waitFor, src/main/commands.mjs BLOCKED_OPTIONS",
-   "repro": "mab js -e 'const s = await newSpace(\"w\", { url: \"https://the-internet.herokuapp.com/\" }); await s.tab.waitFor(\"h1\", { state: \"hidden\" })' → --state 거절(timeout 만 주면 됨)"
-  }
- ],
- "nice": [
-  {
-   "what": "다른 작업 공간의 탭을 두 걸음으로 가로챌 수 있다. tab adopt 는 '다른 작업 공간 것입니다' 로 거절하지만 tab release 는 누구 탭인지 보지 않아, release 한 뒤 adopt 하면 넘어온다. 원래 작업 공간은 그 탭을 잃고(space list 의 tabs 가 빔) 탭은 사람 탭으로 남는다. 주인 없는 에이전트 탭(mab tab create 만 한 남의 탭)도 그냥 adopt 되어 finish 때 닫힌다. 탭 id 만 알면 명령이 가는 것은 D-03 에서 감수한 일이라 must 로 올리지 않았다. 기획서 '나중에'의 '남의 탭 id 를 작업 공간 주인으로 막을지'와 함께 볼 것.",
-   "where": "src/main/spaces.mjs release()·adopt()",
-   "repro": "mab space create A(t50) → mab space create B → mab tab adopt t50 --space s4 는 거절 → mab tab release t50 → mab tab adopt t50 --space s4 는 성공(앱에서 확인)"
-  },
-  {
-   "what": "사람 탭에 엔진의 close 명령(mab --tab <사람 탭> close)을 보내면 {\"closed\":true} 가 돌아오지만 탭은 그대로다(데몬만 닫힘). 에이전트가 닫혔다고 믿는다. blockedReason 에서 'mab tab close 로 닫으세요' 로 거절하면 된다. adopt 하지 않은 사람 탭에 click·eval 이 그대로 가는 것(M3-1 확인 nice)도 skill 의 '쓰려면 adopt' 와 어긋난 채다.",
-   "where": "src/main/commands.mjs blockedReason",
-   "repro": "mab --tab t1 close → {\"closed\":true,…}, mab tab list 에 t1 그대로"
-  },
-  {
-   "what": "비교의 바이트 차이는 읽기 효율이 아니라 과제마다 똑같이 붙는 고정 몫에서만 나온다: compare-v2.md 표의 11개 과제 모두 ego 가 mab 보다 정확히 71~72바이트 많다(139/211, 605/677, 66/138 …). 과제 스크립트가 찍는 값은 두 도구가 같으므로, 차이는 끝내기 호출이 찍는 답과 작업 공간 id 모양일 가능성이 높다(ego 는 돌리지 않아 확인하지 못함). 표 아래에 '차이는 과제당 고정 72바이트' 한 줄을 적거나 끝내기 답을 찍지 않고 재면 공정하다. 스크립트 자체는 같은 일을 한다(T4 는 ego 가 newPage+goto, T11 은 ego 가 evaluate 한 번, 둘 다 호출 1번). 호출·바이트·시간 세는 법은 두 도구가 같은 함수(call)를 쓴다.",
-   "where": "docs/plan/refs/compare-v2.md, scripts/compare/*/finish.js",
-   "repro": "compare-v2.md 표에서 ego 바이트 − mab 바이트를 과제마다 빼 보면 모두 71 또는 72"
-  },
-  {
-   "what": "compare.mjs 의 종료 코드는 ego 성공 수를 보지 않는다(mab 성공과 호출·바이트만). ego 가 일부 실패하면 오류 글이 바이트에 더해져 'mab ≤ ego' 가 쉽게 통과한다. 완료 기준은 '두 도구 성공 33/33' 이다. 또 compare-v2.md 의 표는 빌드 6e9eb20 에서 잰 것이라 M3-1 고침(fc83034) 앞이다(mab 과제 스크립트가 타는 길은 바뀌지 않아 숫자는 같을 것으로 봄, 다시 재지는 않음).",
-   "where": "scripts/compare.mjs 120행 ok 계산, docs/plan/refs/compare-v2.md",
-   "repro": "scripts/compare.mjs 의 const ok = … 에 sum.ego.ok === sum.ego.n 이 없음"
-  },
-  {
-   "what": "작업 공간 시험은 모두 흉내 탭(fakeTabs)으로만 돈다. 새 창이 여는 탭의 주인을 물려받는 진짜 길(tabs.mjs setWindowOpenHandler 의 openedBy: tab.space ? 'agent' : tab.openedBy)은 시험이 없다. tests/m3-1-space-review.test.mjs 첫 시험은 'TabManager 가 만드는 꼴'이라며 openedBy human + space + opener 탭을 직접 넣는데, 지금 코드는 그 꼴을 만들지 않는다. 이 잠긴 시험 때문에 finish 의 '!t.opener' 조건이 남았고 must 둘째의 원인이 됐다. 대 본 기대값: tests/space.test.mjs 첫 시험의 finish 답 {closed:[t2,t4], kept:[t3]} 과 남은 탭 [t1 human, t3 human] 은 S6 완료 기준과 맞고, 앱에서도 같은 순서로 closed:[t45,t47], kept:[t46], t46 은 owner null·openedBy human 이었다.",
-   "where": "tests/m3-1-space-review.test.mjs 19~26행, tests/space.test.mjs",
-   "repro": "grep -n \"openedBy: 'human', opener\" tests/m3-1-space-review.test.mjs"
-  },
-  {
-   "what": "다음 기능을 어렵게 하는 자리. (1) commands.mjs 가 이번 판에 가장 많이 자랐다(+157줄, run 가지 하나에 대화 상자·내려받기·wait --url·굴려 다시 하기·시간 초과 안내가 이어 붙음, 기획서 '나중에'에 이미 있음). (2) text= 바꾸기가 두 곳에 있다: script.mjs 의 Page.act 와 commands.mjs 의 textSelector. 앱이 바꾸므로 act 는 필요 없는데 tests/v2-guard 의 mab js 시험이 요청 꼴을 잠가 남아 있다. (3) mab.mjs parseArgs 의 space·tab 가지가 옵션을 제각각 읽는다(opt, plain, more.find 세 가지 꼴). 다음 명령(handoff·takeover)을 더할 때 --keep 공백 꼴 같은 빈틈이 다시 나기 쉽다. (4) tabs.mjs create() 한 함수가 뷰·새 창 처리·다리·대화 상자 듣기·적재 경쟁을 다 한다. must 첫째를 고칠 때 탭 수명(destroyed) 처리를 따로 빼면 좋다.",
-   "where": "src/main/commands.mjs run 가지, src/cli/script.mjs act, src/cli/mab.mjs parseArgs, src/main/tabs.mjs create",
-   "repro": "git diff 51a033a..HEAD --stat -- src"
-  },
-  {
-   "what": "문서와 코드 맞춤. 기획서 S4·S5·S6 에는 S3 같은 '지금 사실' 줄이 없다(비교 33/33·호출 22=22·바이트 1797 대 2587, 처음 보는 에이전트 6/6, 작업 공간 확인 결과를 한 줄씩). docs/plan/M3.md 의 M3-3 줄은 커밋 3924fc0·cdad0e6 뒤에도 '진행 중'이다. CLAUDE.md 코드 지도와 약속 줄은 이번 변경과 맞았다(spaces·skill·compare 자리, 사람 탭 약속, skill 8KB). 승인 뒤 더한 결정은 없고 D-09 A(탭 id t# 그대로)와 코드가 맞는다. 조종 주소: space 답·mab js 오류·eval 오류·get cdp-url·batch·connect·--json batch 를 앱에서 내 보았고 출력에 ws://·127.0.0.1·64자 토큰이 없었다(grep 0건).",
-   "where": "docs/PLAN.md S4~S6, docs/plan/M3.md",
-   "repro": "grep -n '지금 사실' docs/PLAN.md → S3 한 곳뿐"
-  },
-  {
-   "what": "M3-4 skillGaps 중 프레임 이름 찾는 법은 안내에 들어갔다(5,839바이트). 남은 것 중 한 줄씩 더할 만한 것: download 의 저장 폴더가 없을 때 어떻게 되는지, 스크립트 끝에서 바로 s.finish() 를 불러도 된다는 것(지금 글은 '따로 마지막 호출로'라 호출을 하나 더 쓰게 읽힌다). 나머지(upload 뒤 input.files 확인, text= 가 여럿일 때)는 미뤄도 된다. 또 M3-1 확인 nice 둘(finish 도중 늦게 생긴 새 창이 사라진 작업 공간 id 와 이름표를 단 채 남음, space-create 실패 때 빈 작업 공간이 남음)은 그대로다.",
-   "where": "src/cli/skill.mjs, src/main/spaces.mjs create()·finish()",
-   "repro": "mab skill | grep -n 'finish'"
-  }
- ]
+  "must": [
+    {
+      "what": "탭이 스스로 닫히면(window.close()) 앱 전체가 먹통이 된다. 닫힌 탭이 탭 목록에 남아 tabs.info 가 던지고, 그 뒤 tab list·space list·space finish·tab close 가 모두 'Cannot read properties of undefined (reading 'isDestroyed')' 로 실패하고 tab create 는 120초 멈춘다(앱을 다시 띄워야 풀림). 그래서 S6 의 끝내기를 할 수 없고 에이전트 탭이 남는다. 같은 길로 받아 쓰지 않은 사람 탭도 닫힌다(mab --tab <사람 탭> eval \"window.close()\" 는 거절되지 않음). 이 상태에서 앱을 끄면 엔진 데몬도 남았다(1번은 1개, 2번은 2개 — 다음 시작 때 sweep 이 닫음). 빈틈 자체는 M0 부터 있었지만 M2 의 새 창 탭과 M3 의 finish 가 이것에 걸린다: 사내 시스템 팝업의 '닫기' 단추가 바로 이 꼴이다.",
+      "where": "src/main/tabs.mjs create()(webContents 'destroyed' 를 듣지 않음), info()(tab.view.webContents 가 없을 때), src/main/spaces.mjs tabsOf()·finish()(tabs.list 에 기댐)",
+      "repro": "앱을 띄우고 mab js 로: newSpace → the-internet /windows 에서 a[href='/windows/new'] 누름 → 새 탭에 eval \"setTimeout(() => window.close(), 50); 1\" → 1초 뒤 mab tab list 와 mab space finish s1 이 둘 다 isDestroyed 오류(앱에서 두 번 재현)",
+      "fixed": "M3-6 ce58b19"
+    },
+    {
+      "what": "받아 쓴(adopt) 사람 탭이 finish 때 닫힌다. finish 는 'openedBy 가 human 이고 opener 가 없는 탭'만 돌려주는데, 사람 탭이 연 새 창(사람 탭)이나 finish --keep 으로 사람에게 돌려준 새 창 탭은 opener 가 남아 있어, 다음 작업 공간이 adopt 한 뒤 finish 하면 returned 가 아니라 closed 로 간다. S6 '사람이 연 탭은 닫히지 않는다'와 mab skill 의 '다 쓰면 finish 가 돌려준다'를 어긴다. 지금 코드는 작업 공간 탭의 새 창을 openedBy 'agent' 로 만들므로 '!t.opener' 조건은 tests/m3-1-space-review.test.mjs 첫 시험의 옛 꼴(openedBy human + space + opener) 때문에만 남아 있다. adopt 때 '받아 쓴 탭' 표시를 따로 두면 두 경우를 가를 수 있다.",
+      "where": "src/main/spaces.mjs finish() 76행, release()(opener 를 지우지 않음), src/main/tabs.mjs setWindowOpenHandler",
+      "repro": "사람 탭 tH 에서 mab --tab tH open https://the-internet.herokuapp.com/windows → click \"a[href='/windows/new']\" (새 탭 tP: openedBy human, opener tH) → mab space create X → mab tab adopt tP --space sX → mab space finish sX → 답이 closed:[tP, …] 이고 tP 가 사라짐(앱에서 확인: {\"space\":\"s2\",\"closed\":[\"t48\",\"t49\"],\"kept\":[]})",
+      "fixed": "M3-6 ce58b19"
+    },
+    {
+      "what": "mab skill 에 적힌 waitFor(sel, { state, timeout }) 의 state 는 늘 거절된다. script.mjs 가 --state 를 붙이는데 commands.mjs 의 BLOCKED_OPTIONS 에 --state 가 있어 'mab 에서는 쓰지 않는 엔진 옵션입니다: --state (탭은 --tab 을 명령 앞에 적으세요)' 가 나온다(문구도 엉뚱한 쪽을 가리킴). 요소가 사라지기를 기다리는(state: hidden) 흔한 걸음에서 처음 보는 에이전트가 헛걸음한다. 안내에서 state 를 빼거나, wait 명령에서만 --state 를 지나가게 하면 된다. 안내의 다른 메서드(select·attr·count·html·snapshot·waitForText·waitForLoad·waitForFunction·fetch·press·hover·focus·back·reload·text=·xpath=·space()·tabs())는 앱에서 모두 됐다.",
+      "where": "src/cli/skill.mjs 기다리기 줄, src/cli/script.mjs waitFor, src/main/commands.mjs BLOCKED_OPTIONS",
+      "repro": "mab js -e 'const s = await newSpace(\"w\", { url: \"https://the-internet.herokuapp.com/\" }); await s.tab.waitFor(\"h1\", { state: \"hidden\" })' → --state 거절(timeout 만 주면 됨)",
+      "fixed": "M3-6 ce58b19"
+    }
+  ],
+  "nice": [
+    {
+      "what": "다른 작업 공간의 탭을 두 걸음으로 가로챌 수 있다. tab adopt 는 '다른 작업 공간 것입니다' 로 거절하지만 tab release 는 누구 탭인지 보지 않아, release 한 뒤 adopt 하면 넘어온다. 원래 작업 공간은 그 탭을 잃고(space list 의 tabs 가 빔) 탭은 사람 탭으로 남는다. 주인 없는 에이전트 탭(mab tab create 만 한 남의 탭)도 그냥 adopt 되어 finish 때 닫힌다. 탭 id 만 알면 명령이 가는 것은 D-03 에서 감수한 일이라 must 로 올리지 않았다. 기획서 '나중에'의 '남의 탭 id 를 작업 공간 주인으로 막을지'와 함께 볼 것.",
+      "where": "src/main/spaces.mjs release()·adopt()",
+      "repro": "mab space create A(t50) → mab space create B → mab tab adopt t50 --space s4 는 거절 → mab tab release t50 → mab tab adopt t50 --space s4 는 성공(앱에서 확인)"
+    },
+    {
+      "what": "사람 탭에 엔진의 close 명령(mab --tab <사람 탭> close)을 보내면 {\"closed\":true} 가 돌아오지만 탭은 그대로다(데몬만 닫힘). 에이전트가 닫혔다고 믿는다. blockedReason 에서 'mab tab close 로 닫으세요' 로 거절하면 된다. adopt 하지 않은 사람 탭에 click·eval 이 그대로 가는 것(M3-1 확인 nice)도 skill 의 '쓰려면 adopt' 와 어긋난 채다.",
+      "where": "src/main/commands.mjs blockedReason",
+      "repro": "mab --tab t1 close → {\"closed\":true,…}, mab tab list 에 t1 그대로"
+    },
+    {
+      "what": "비교의 바이트 차이는 읽기 효율이 아니라 과제마다 똑같이 붙는 고정 몫에서만 나온다: compare-v2.md 표의 11개 과제 모두 ego 가 mab 보다 정확히 71~72바이트 많다(139/211, 605/677, 66/138 …). 과제 스크립트가 찍는 값은 두 도구가 같으므로, 차이는 끝내기 호출이 찍는 답과 작업 공간 id 모양일 가능성이 높다(ego 는 돌리지 않아 확인하지 못함). 표 아래에 '차이는 과제당 고정 72바이트' 한 줄을 적거나 끝내기 답을 찍지 않고 재면 공정하다. 스크립트 자체는 같은 일을 한다(T4 는 ego 가 newPage+goto, T11 은 ego 가 evaluate 한 번, 둘 다 호출 1번). 호출·바이트·시간 세는 법은 두 도구가 같은 함수(call)를 쓴다.",
+      "where": "docs/plan/refs/compare-v2.md, scripts/compare/*/finish.js",
+      "repro": "compare-v2.md 표에서 ego 바이트 − mab 바이트를 과제마다 빼 보면 모두 71 또는 72"
+    },
+    {
+      "what": "compare.mjs 의 종료 코드는 ego 성공 수를 보지 않는다(mab 성공과 호출·바이트만). ego 가 일부 실패하면 오류 글이 바이트에 더해져 'mab ≤ ego' 가 쉽게 통과한다. 완료 기준은 '두 도구 성공 33/33' 이다. 또 compare-v2.md 의 표는 빌드 6e9eb20 에서 잰 것이라 M3-1 고침(fc83034) 앞이다(mab 과제 스크립트가 타는 길은 바뀌지 않아 숫자는 같을 것으로 봄, 다시 재지는 않음).",
+      "where": "scripts/compare.mjs 120행 ok 계산, docs/plan/refs/compare-v2.md",
+      "repro": "scripts/compare.mjs 의 const ok = … 에 sum.ego.ok === sum.ego.n 이 없음"
+    },
+    {
+      "what": "작업 공간 시험은 모두 흉내 탭(fakeTabs)으로만 돈다. 새 창이 여는 탭의 주인을 물려받는 진짜 길(tabs.mjs setWindowOpenHandler 의 openedBy: tab.space ? 'agent' : tab.openedBy)은 시험이 없다. tests/m3-1-space-review.test.mjs 첫 시험은 'TabManager 가 만드는 꼴'이라며 openedBy human + space + opener 탭을 직접 넣는데, 지금 코드는 그 꼴을 만들지 않는다. 이 잠긴 시험 때문에 finish 의 '!t.opener' 조건이 남았고 must 둘째의 원인이 됐다. 대 본 기대값: tests/space.test.mjs 첫 시험의 finish 답 {closed:[t2,t4], kept:[t3]} 과 남은 탭 [t1 human, t3 human] 은 S6 완료 기준과 맞고, 앱에서도 같은 순서로 closed:[t45,t47], kept:[t46], t46 은 owner null·openedBy human 이었다.",
+      "where": "tests/m3-1-space-review.test.mjs 19~26행, tests/space.test.mjs",
+      "repro": "grep -n \"openedBy: 'human', opener\" tests/m3-1-space-review.test.mjs"
+    },
+    {
+      "what": "다음 기능을 어렵게 하는 자리. (1) commands.mjs 가 이번 판에 가장 많이 자랐다(+157줄, run 가지 하나에 대화 상자·내려받기·wait --url·굴려 다시 하기·시간 초과 안내가 이어 붙음, 기획서 '나중에'에 이미 있음). (2) text= 바꾸기가 두 곳에 있다: script.mjs 의 Page.act 와 commands.mjs 의 textSelector. 앱이 바꾸므로 act 는 필요 없는데 tests/v2-guard 의 mab js 시험이 요청 꼴을 잠가 남아 있다. (3) mab.mjs parseArgs 의 space·tab 가지가 옵션을 제각각 읽는다(opt, plain, more.find 세 가지 꼴). 다음 명령(handoff·takeover)을 더할 때 --keep 공백 꼴 같은 빈틈이 다시 나기 쉽다. (4) tabs.mjs create() 한 함수가 뷰·새 창 처리·다리·대화 상자 듣기·적재 경쟁을 다 한다. must 첫째를 고칠 때 탭 수명(destroyed) 처리를 따로 빼면 좋다.",
+      "where": "src/main/commands.mjs run 가지, src/cli/script.mjs act, src/cli/mab.mjs parseArgs, src/main/tabs.mjs create",
+      "repro": "git diff 51a033a..HEAD --stat -- src"
+    },
+    {
+      "what": "문서와 코드 맞춤. 기획서 S4·S5·S6 에는 S3 같은 '지금 사실' 줄이 없다(비교 33/33·호출 22=22·바이트 1797 대 2587, 처음 보는 에이전트 6/6, 작업 공간 확인 결과를 한 줄씩). docs/plan/M3.md 의 M3-3 줄은 커밋 3924fc0·cdad0e6 뒤에도 '진행 중'이다. CLAUDE.md 코드 지도와 약속 줄은 이번 변경과 맞았다(spaces·skill·compare 자리, 사람 탭 약속, skill 8KB). 승인 뒤 더한 결정은 없고 D-09 A(탭 id t# 그대로)와 코드가 맞는다. 조종 주소: space 답·mab js 오류·eval 오류·get cdp-url·batch·connect·--json batch 를 앱에서 내 보았고 출력에 ws://·127.0.0.1·64자 토큰이 없었다(grep 0건).",
+      "where": "docs/PLAN.md S4~S6, docs/plan/M3.md",
+      "repro": "grep -n '지금 사실' docs/PLAN.md → S3 한 곳뿐"
+    },
+    {
+      "what": "M3-4 skillGaps 중 프레임 이름 찾는 법은 안내에 들어갔다(5,839바이트). 남은 것 중 한 줄씩 더할 만한 것: download 의 저장 폴더가 없을 때 어떻게 되는지, 스크립트 끝에서 바로 s.finish() 를 불러도 된다는 것(지금 글은 '따로 마지막 호출로'라 호출을 하나 더 쓰게 읽힌다). 나머지(upload 뒤 input.files 확인, text= 가 여럿일 때)는 미뤄도 된다. 또 M3-1 확인 nice 둘(finish 도중 늦게 생긴 새 창이 사라진 작업 공간 id 와 이름표를 단 채 남음, space-create 실패 때 빈 작업 공간이 남음)은 그대로다.",
+      "where": "src/cli/skill.mjs, src/main/spaces.mjs create()·finish()",
+      "repro": "mab skill | grep -n 'finish'"
+    }
+  ]
 }

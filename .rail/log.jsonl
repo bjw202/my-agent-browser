@@ -202,3 +202,5 @@
 {"t":"2026-12-08T06:39:59.847Z","event":"step_done","stage":"milestone","milestone":"M3","step":"M3-5","role":"마지막 리뷰","note":"Fable 리뷰: must 3(window.close 먹통, 다시 받아 쓴 사람 탭 닫힘, waitFor state 거절), nice 8","commit":null}
 {"t":"2026-12-08T06:39:59.889Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-start","step":"M3-6"}
 {"t":"2026-12-08T06:39:59.890Z","event":"step_start","stage":"milestone","milestone":"M3","step":"M3-6","role":"고침"}
+{"t":"2026-12-08T06:40:05.170Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-done","step":"M3-6"}
+{"t":"2026-12-08T06:40:05.172Z","event":"step_done","stage":"milestone","milestone":"M3","step":"M3-6","role":"고침","note":"리뷰 must 3 고침, node --test 55, 앱에서 window.close 뒤 목록·finish 됨, 남은 데몬 0","commit":"ce58b19"}
