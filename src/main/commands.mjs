@@ -608,10 +608,25 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     const gated = (v) => gate(v, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
     return { ok: false, code: 'navigating', error: await gated(`이 탭은 아직 이동 중입니다(지금 주소 ${url}). mab --tab ${id} wait --load 로 더 기다리거나 reload·open 으로 다시 불러오세요.`), url: await gated(url), tab: id }
   }
+  // 문서 세대가 바뀐 뒤 다시 보기(M8-2·M8-3): 새 문서가 로그인한 탭·사람 차례가 됐거나 보이는 비밀번호 칸이 새로 생겼으면 true(로그인한 탭 표지도 세운다). 바뀐 것이 없으면 false.
+  const changedAfterGen = async (id, human0) => {
+    if (tabs.strictOf?.(id) || localStrict.has(id)) return true
+    const h = tabs.humanTurnOf?.(id)
+    if (h && h.reason !== 'handoff' && !human0) return true
+    if (typeof tabs.passwordInfo === 'function') {
+      const again = await tabs.passwordInfo(id)
+      if (!again) return true
+      if (again.count > 0) {
+        noteStrict(id, 'password')
+        return true
+      }
+    }
+    return false
+  }
   // frame 전환 뒤(M8-3): 엔진은 고른 프레임 안에서 찾으므로 앱이 주 문서만 보고 없다고 하면 안 된다. 그 탭은 `frame main` 까지 엔진에 맡긴다.
   const framed = new Set()
   // 조용하면 일찍 끊기: 끊으면 엔진에 보내지 않는 실패 답을, 보내도 되면 null. 대상이 아니거나 앱이 못 푸는 선택자·못 읽는 탭은 null(엔진에 맡김).
-  const quietGuard = async (id, endpoint, args, view, t0, human0, gen, strict) => {
+  const quietGuard = async (id, endpoint, args, view, t0, human0, st, strict) => {
     const sel = typeof tabs.elementProbe === 'function' && !framed.has(id) ? quietTarget(args, view) : null
     if (!sel) return null
     // 로그인한 탭에서 value 속성으로 칸을 고르는 선택자는 있음·없음이 숨은 칸의 값을 알려 준다(M7-13 must 2): 앱이 먼저 답하지 않고 엔진 길(위 거절)에 맡긴다
@@ -622,7 +637,13 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!tabs.get(id)) return { ok: false, code: 'no_tab', error: `탭 ${id} 가 닫혔습니다`, tab: id } // 기다리는 사이 닫힘: 엔진에 보내지 않는다
       if (!p || p.count === null || p.count > 0) return null // 못 읽음·CSS 선택자 아님·요소 있음 → 엔진에 맡긴다
       if (tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) return null // 대화 상자·기본 인증은 엔진 길의 runUntilDialog 가 맡는다
-      if (tabs.docGenOf && tabs.docGenOf(id) !== gen) return { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
+      // 기다리는 사이 문서 세대가 올랐다(하위 프레임 적재 등): 바뀐 것이 없으면 새 세대로 기준을 옮겨 계속 기다린다. 세대가 바뀔 때만 다시 본다.
+      if (tabs.docGenOf && tabs.docGenOf(id) !== st.gen) {
+        if (strict || (await changedAfterGen(id, human0))) return { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
+        st.gen = tabs.docGenOf(id)
+        st.moved = true // 세대가 바뀐 적 있다: 엔진에 보내기 직전에 한 번 더 본다(바뀐 직후엔 칸이 아직 안 그려졌을 수 있다)
+        if (!tabs.get(id)) return { ok: false, code: 'no_tab', error: `탭 ${id} 가 닫혔습니다`, tab: id }
+      }
       const h = tabs.humanTurnOf?.(id)
       if (h && h.reason !== 'handoff' && !human0) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, h.reason), tab: id }
       if (p.quietMs >= quietMs) {
@@ -630,6 +651,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         return { ok: false, code: 'not_found_quiet', error: await gated(`요소 ${sel} 가 없고 쪽이 ${sec}초 동안 조용했습니다(요청·화면 변화 없음). mab --tab ${id} snapshot 으로 지금 쪽을 보세요.`), tab: id }
       }
       if (Date.now() - t0 >= QUIET_CAP_MS) return { ok: false, code: 'not_found', error: await gated(`요소 ${sel} 가 ${QUIET_CAP_MS / 1000}초 안에 생기지 않았습니다(쪽은 계속 바쁨). mab --tab ${id} snapshot 으로 지금 쪽을 보세요.`), tab: id }
+      st.waited = true
       await sleep(QUIET_POLL_MS)
     }
   }
@@ -1015,25 +1037,21 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         if (stop) return stop
         // 기다리는 사이 이동이 끝나 새 문서가 되었다: 위 판정은 앞 문서 것이므로 새 문서가 로그인한 탭·사람 차례가 됐는지 다시 보고, 그러면 보내지 않는다(같은 명령을 다시 하게 한다)
         if (tabs.docGenOf && tabs.docGenOf(id) !== gen0 && !strict) {
-          const changed = { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
-          if (tabs.strictOf?.(id) || localStrict.has(id)) return changed
-          const h = tabs.humanTurnOf?.(id)
-          if (h && h.reason !== 'handoff' && !human0) return changed
-          if (typeof tabs.passwordInfo === 'function') {
-            const again = await tabs.passwordInfo(id)
-            if (!again) return changed
-            if (again.count > 0) {
-              noteStrict(id, 'password')
-              return changed
-            }
-          }
+          if (await changedAfterGen(id, human0)) return { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
           genNow = tabs.docGenOf(id)
         }
       }
       // 조용하면 일찍 끊기(M8-3, G16): 위 엔진 전 거절과 이동 중 기다림을 다 지난 뒤, 엔진 바로 앞. 새 문서가 됐으면 위 확인을 다시 하게 한다(doc_changed).
       if (args[0] !== 'dialog' && args[0] !== 'download' && args[0] !== 'wait') {
-        const quiet = await quietGuard(id, endpoint, args, view, t0, human0, genNow, strict)
+        const qst = { gen: genNow }
+        const quiet = await quietGuard(id, endpoint, args, view, t0, human0, qst, strict)
         if (quiet) return quiet
+        // 기다리는 사이 세대가 바뀐 적이 있으면(바뀐 직후엔 그 문서의 비밀번호 칸이 아직 안 그려졌을 수 있다) 엔진 바로 앞에서 한 번 더 본다.
+        if (tabs.docGenOf && (qst.moved || (qst.waited && tabs.docGenOf(id) !== qst.gen))) {
+          if (strict || (await changedAfterGen(id, human0))) return { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
+          qst.gen = tabs.docGenOf(id)
+        }
+        genNow = qst.gen
       }
       // 판정과 실행을 같은 문서 세대에 묶는다(M7-13 must 5): 저장소 조회·별도 엔진 실행(위)을 마친 지금, 문서가 바뀌었거나 보호 상태가 올랐으면 엔진에 보내지 않는다.
       // 로그인 안 한 탭에서만 되는 명령과 get value 만 본다(나머지는 로그인한 탭과 다르게 다뤄지지 않는다).

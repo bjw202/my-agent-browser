@@ -159,11 +159,20 @@ test('로그인한 탭(strict)에서도 없는 요소는 같은 한 줄로 끊�
   assert.deepEqual(Object.keys(r).sort(), ['code', 'error', 'ok', 'tab'])
 })
 
-test('기다리는 사이 새 문서가 되면 doc_changed 로 보내지 않는다', async () => {
+test('기다리는 사이 새 문서가 되고 보이는 비밀번호 칸이 생겼으면 doc_changed 로 보내지 않는다', async () => {
   let gen = 1
-  const { handle, st } = fake({ over: { docGenOf: () => gen, __opts: { quietMs: 5000 } } })
+  const { handle, st } = fake({ over: { docGenOf: () => gen, passwordInfo: async () => ({ count: gen > 1 ? 1 : 0, values: [], frames: [], focused: false }), __opts: { quietMs: 5000 } } })
   setTimeout(() => gen++, 300)
   const r = await run(handle, ['click', '#nope'])
   assert.equal(r.code, 'doc_changed')
+  assert.equal(st.engineCalls.length, 0)
+})
+
+test('기다리는 사이 세대만 오르고 바뀐 것이 없으면 계속 기다려 not_found_quiet', async () => {
+  let gen = 1
+  const { handle, st } = fake({ over: { docGenOf: () => gen, passwordInfo: async () => ({ count: 0, values: [], frames: [], focused: false }), __opts: { quietMs: 1000 } } })
+  setTimeout(() => gen++, 300)
+  const r = await run(handle, ['click', '#nope'])
+  assert.equal(r.code, 'not_found_quiet', JSON.stringify(r))
   assert.equal(st.engineCalls.length, 0)
 })
