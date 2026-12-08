@@ -1,0 +1,68 @@
+{
+  "must": [
+    {
+      "what": "엔진 명령 `get cdp-url` 이 그대로 통과해, 토큰이 붙은 다리 주소(ws://127.0.0.1:포트/64자 토큰)가 mab 표준 출력에 찍힌다. '조종 주소는 환경 변수로만, mab 출력·로그에 남기지 않는다'는 안전 약속을 어긴다(에이전트 대화 기록·터미널 로그에 주소가 남는다). 고칠 방향: commands.mjs 의 run 에서 `get cdp-url`(그리고 주소를 돌려주는 다른 명령)을 거절하거나, 답에서 이 탭 endpoint 문자열을 가린다. 시험 하나를 더한다. 참고: 엔진이 실패할 때 data.lifecycle 안에도 주소가 들어 있지만 commands.mjs 가 실패 때 error 만 돌려주고 lifecycle 을 지워 mab 로는 나오지 않았다(가짜 주소로 직접 확인). 이 지우기가 빠지면 새는 길이 되니 같은 시험으로 묶어 지킨다.",
+      "where": "src/main/commands.mjs:26-37 (run 이 req.args 를 거르지 않고 35줄에서 engine.run 으로 넘김)",
+      "repro": "앱을 띄우고 `node bin/mab.mjs tab create --url https://quotes.toscrape.com/` 뒤 `node bin/mab.mjs --tab <id> get cdp-url` → {\"cdpUrl\":\"ws://127.0.0.1:49221/<64자 토큰>\"} 가 찍힌다(직접 확인).",
+      "outcome": "fixed: commands.mjs 가 get cdp-url 을 거절하고 답·오류의 토큰을 가린다(tests/run-guard.test.mjs, 앱에서 종료 코드 2 확인)"
+    },
+    {
+      "what": "명령 가운데에 낀 `--session <이름>` 이 엔진으로 넘어가 엔진의 세션 이름을 덮어쓴다. 그러면 `mab-` 로 시작하지 않는 이름의 데몬이 따로 뜨고, 이 데몬은 탭 닫기·앱 끄기·다음 시작 때 쓸기(sweep 은 mab- 만 본다) 어디서도 닫히지 않는다(10분 놀면 스스로 끝날 뿐). mab 는 자기 `--session` 을 맨 앞과 맨 끝에서만 읽으므로 `mab --tab t2 click x --session A --json` 처럼 뒤에 다른 옵션이 붙으면 그대로 생긴다. '탭 닫기·앱 끄기 뒤 이 앱 데몬 0' 완료 기준을 어긴다. run-tasks 의 '남은 데몬' 셈도 이름 끝이 탭 id 인 것만 세어 못 잡는다. 고칠 방향: run 인자에서 `--session`(과 `--session=`)을 거절하고, sweep·closeAll 은 이 앱 소켓 폴더의 세션을 이름과 상관없이 모두 닫는다.",
+      "where": "src/cli/mab.mjs:28-46 (자기 옵션을 앞·꼬리에서만 읽음), src/main/engine.mjs:33 (인자 맨 앞 --session 뒤에 온 --session 이 이김), src/main/engine.mjs:80 (sweep 이 mab- 만)",
+      "repro": "`node bin/mab.mjs --tab <id> get --session zz title` → 성공. `node bin/mab.mjs tab close <id>` 와 앱 종료(pkill -TERM) 뒤 `AGENT_BROWSER_SOCKET_DIR=/tmp/mab-ab-$(id -u) node_modules/@agent-browser/cli-darwin-arm64/bin/agent-browser session list --json` → {\"sessions\":[\"zz\"]}, ps 에 agent-browser 프로세스 1개가 남는다(직접 확인).",
+      "outcome": "fixed: run 인자의 --session·--cdp·--profile 등 엔진 옵션과 connect·stream 등 명령을 거절, sweep 이 이 앱 소켓 폴더 세션을 이름과 상관없이 닫고 앱 끌 때도 sweep(tests/run-guard.test.mjs, 앱에서 종료 코드 2·끈 뒤 데몬 0 확인)"
+    },
+    {
+      "what": "엔진 데몬이 탭(세션)마다 토큰 없는 '화면 송출(stream)' 웹소켓을 127.0.0.1 임의 포트에 연다(포트 번호는 /tmp/mab-ab-<uid>/<세션>.stream 파일). 토큰 없이 붙으면 그 탭의 제목·주소 목록이 오고 화면 송출이 켜진다(screencasting:true 까지 직접 확인). agent-browser 의 stream 규약에는 마우스·키 입력 넣기도 있어 조종까지 될 것으로 보인다(입력 넣기는 확인하지 않은 추정). Origin 머리가 붙은 요청은 403 이라 웹 페이지는 막히지만, 같은 맥의 다른 프로그램·다른 사용자는 포트만 훑으면 다리의 토큰 검사를 돌아서 탭을 본다. HOW-TO-BUILD 의 '같은 맥의 다른 프로그램이 탭을 조종하지 못하게 막는 문' 설명과 어긋난다. 0.43.0 실행 파일 안에는 끄는 환경 변수가 보이지 않고(AGENT_BROWSER_STREAM_PORT·QUALITY·MAX_* 만 있음) Orca 도 끄지 않는다. 고칠 방향: 끄는 설정(config 의 stream 항목 등)이 있는지 엔진 문서에서 찾아 끄고, 없으면 감수할 위험으로 기획서·HOW-TO-BUILD 안전 약속에 적고 미룬다(주인 결정).",
+      "where": "src/main/engine.mjs:17-25 (engineEnv 에 stream 을 막는 값 없음), docs/HOW-TO-BUILD.md 안전 약속 표",
+      "repro": "탭에 명령을 한 번 보낸 뒤 `cat /tmp/mab-ab-$(id -u)/mab-*-t*.stream` 의 포트로 `new WebSocket('ws://127.0.0.1:<포트>/')`(ws 패키지, 머리 없음) → 열리고 {\"type\":\"status\",...} 와 탭 목록, 이어서 \"screencasting\":true 가 온다(직접 확인). Origin 을 붙이면 403.",
+      "outcome": "fixed: Engine.run 이 명령 뒤 <세션>.stream 표지가 있으면 stream disable(앱에서 stream status enabled:false, 표지 0 확인, 시험 없음)"
+    }
+  ],
+  "nice": [
+    {
+      "what": "엔진 전역 옵션이 모두 통과한다: `--cdp 9222` 를 붙이면 엔진이 이 탭 대신 다른 조종 포트에 붙으려 한다(직접 확인: 127.0.0.1:9222 접속 시도 오류). `--auto-connect`·`--profile`·`--headed`·`connect` 도 같은 길일 것(주인의 Chrome 을 건드릴 수 있어 시험하지 않음). M1 에서 run 인자의 허용 목록 또는 금지 목록을 두는 것이 좋다.",
+      "where": "src/main/commands.mjs:26-37"
+    },
+    {
+      "what": "뺀 commands·input 때문에 깨지는 명령을 숨긴 앱에서 돌려 봤다. 되는 것: click, type, press, keyboard type, hover, check, scroll, screenshot --full, open, back, forward, reload, snapshot -i, dialog accept. 안 되는 것 둘: (1) `pdf` 는 `Page.printToPDF wasn`t found` 로 실패한다(Orca 는 cdp-print-to-pdf 로 따로 처리, HOW-TO-BUILD 의 뺀 것에 PDF 가 있으나 mab 도움말·PATH_ARG 에는 pdf 가 남아 있음). (2) 엔진의 `tab new` 는 `Target.createTarget: Not supported` 로 거절된다(뜻한 동작이지만 문구에 mab tab create 안내가 없다). pdf 는 webContents.printToPDF 로 잇거나 도움말에서 빼면 좋다.",
+      "where": "src/vendor/orca/cdp-ws-proxy.mjs (handleClientMessage), src/cli/mab.mjs:21 (PATH_ARG)"
+    },
+    {
+      "what": "쪽에 alert 같은 대화 상자가 떠 있으면 그 탭의 다음 명령(get title)이 60초 동안 멈춘 뒤 `Command failed: <엔진 경로> --session ... get title --json` 이라는 알아보기 어려운 한 줄로 실패한다(직접 확인, `dialog accept` 뒤에는 정상). 대화 상자 자동 닫기를 꺼 둔(AGENT_BROWSER_NO_AUTO_DIALOG=1) 결과다. 엔진 시간 제한을 줄이고, 시간 초과 때 `대화 상자가 떠 있을 수 있습니다: mab --tab <id> dialog accept` 같은 안내를 붙이면 좋다. 주소·토큰은 이 문구에 나오지 않는다.",
+      "where": "src/main/engine.mjs:36-47 (exec 의 timeout 60초와 오류 문구), src/main/engine.mjs:22"
+    },
+    {
+      "what": "다리의 입력 줄(inputQueue)에 시간 제한과 전체 잡기가 없다. 초점 흉내나 capturePage 가 끝나지 않으면 그 탭의 뒤따르는 입력이 모두 60초 엔진 제한까지 멈추고, 줄 안에서 동기 예외가 나면(예: 파괴된 webContents 의 debugger 접근, capturePage 가 없는 가짜) 줄이 거절 상태로 남아 그 뒤 Input.* 이 답 없이 사라진다. 실제 앱에서는 숨긴 창·최소화한 창 누르기 모두 정상이었다(최소화 창에서 click 0.1초, 쪽 넘어감 확인). 줄 단계를 try/catch 로 감싸고 2~3초 제한을 두고, 가짜 webContents 로 '순서 유지, mousePressed 앞에 capturePage, 실패해도 다음 입력이 간다' 시험을 더하면 좋다. 지금 M0-3 고침을 지키는 자동 시험이 없다.",
+      "where": "src/vendor/orca/cdp-ws-proxy.mjs:187-199, tests/bridge.test.mjs"
+    },
+    {
+      "what": "기획서의 지금 사실이 M0-3 고침과 어긋난다. D-04 의 '다시 볼 조건(S1 에서 입력이 깨질 때)'이 실제로 일어났고(숨긴 창 9/15) 초점 흉내·누르기 전 그리기·시작 스위치 셋을 더했는데, '깨진 가정: 아직 없음', '계획 밖 결정: 아직 없음', T-02 감수 '창이 가려졌을 때는 보지 않았다(다듬기 단계)'가 그대로다. D-04 에 바뀐 표시 한 줄과 살아 있는 세 줄을 고친다.",
+      "where": "docs/PLAN.md:32,34,44-45"
+    },
+    {
+      "what": "HOW-TO-BUILD 숫자·목록이 코드와 조금 다르다. 다리 '1,357줄'은 지금 1,412줄(출처 주석과 mab 고침 포함), '새로 쓴 약 900줄'은 시험을 빼면 약 730줄이다. '빠지면 안 되는 것'에 가져온 11파일 중 cdp-client-command, cdp-client-response-writer, cdp-describe-probe-budget 셋의 설명이 없다. 나머지 설명(토큰·Origin 검사, 가짜 세션, 디버거 빌리기, 비밀번호 가리기, 보내기 줄)은 코드와 맞는다.",
+      "where": "docs/HOW-TO-BUILD.md:47-64"
+    },
+    {
+      "what": "엔진 소켓 폴더에 닫힌 세션의 `.target` 파일(마지막 주소가 든 80바이트쯤, 0600)이 계속 쌓인다(지금 162개). 시작 때 쓸기에서 살아 있지 않은 세션의 파일을 지우면 좋다.",
+      "where": "src/main/engine.mjs:76-86 (sweep), /tmp/mab-ab-<uid>/"
+    },
+    {
+      "what": "git diff --stat 으로 가장 큰 새 파일은 password-ax-mask.mjs(253줄, Orca 그대로라 손댈 일 없음)이고, 이 앱이 손대며 자란 파일은 cdp-ws-proxy.mjs(217줄)다. 그 안 handleClientMessage 에 이 앱 고침(입력 줄)이 Orca 코드와 섞여 있어, 다음에 Orca 판을 올리거나 사람 클릭과 충돌 막기를 더할 때 비교가 어렵다. 입력 앞 준비를 src/main 의 작은 파일로 빼고 다리에는 끼울 자리 하나만 두는 편이 좋다. 잠긴 시험 때문에 남은 옛 길: commands.mjs 의 탭을 안 적으면 지금 탭(M1 에서 거절로 바뀜, mab.mjs 의 need_tab 종료 코드는 아직 쓰는 곳 없음), tests/stray-daemon.test.mjs·tests/tasks-leak.test.mjs 가 .rail/check 의 재현 시험과 겹친다.",
+      "where": "src/vendor/orca/cdp-ws-proxy.mjs:182-200, src/main/commands.mjs:29-30, src/cli/mab.mjs:106"
+    },
+    {
+      "what": "bridge 시험의 마지막 단언 `!b.debugger.sent.includes('Page.navigate')` 는 아무도 Page.navigate 를 보내지 않아 늘 참이다. A 에만 물은 직후 B 의 sent 에 Runtime.evaluate 가 없는지 보는 식으로 바꿔야 '섞이지 않음'을 잰다. 대 본 기대값: T2 의 'Travel 11권'은 books.toscrape.com 의 Travel 분류 실제 권수와 맞고 이번 실행에서도 3회 모두 맞았다.",
+      "where": "tests/bridge.test.mjs:100, scripts/tasks.mjs (T2)"
+    },
+    {
+      "what": "탭이 반쯤 죽은 채 남는 길: 다리 시작(proxy.start)이 실패하면 탭이 목록에 남아 늘 '아직 열리는 중'으로 답하고, 페이지가 스스로 닫히거나 렌더러가 죽어 디버거가 떨어지면 다리는 멈추지만 탭과 그 데몬은 사람이 닫을 때까지 남는다. 다리가 멈추면 탭도 닫는 연결이 있으면 좋다. 또 `mab tab create --url` 이 file:// 같은 주소도 그대로 연다.",
+      "where": "src/main/tabs.mjs:46-47, src/vendor/orca/cdp-ws-proxy.mjs (onDetached 가 stop 만 부름)"
+    },
+    {
+      "what": "CLAUDE.md 의 '코드 지도'가 아직 안내 글 자리 표시 그대로다. M0 을 닫을 때 실제 코드(영역, 자료 흐름, 약속과 시험 파일)로 채워야 한다. 출처 주석(11파일 모두)과 MIT 저작권 줄, Apache-2.0 전문(201줄)은 빠짐없이 있다.",
+      "where": "CLAUDE.md 코드 지도"
+    }
+  ]
+}

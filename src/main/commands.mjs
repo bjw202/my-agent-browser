@@ -3,6 +3,31 @@
 
 const NO_TAB_HINT = '열린 탭 보기: mab tab list'
 
+// 엔진에 넘기지 않는 옵션: 세션 이름·연결 대상·브라우저 띄우기를 바꾸면 이 탭이 아닌 곳에 붙거나,
+// 이 앱이 닫지 못하는 데몬이 생기거나, 주인의 Chrome 을 건드릴 수 있다(M0-4 리뷰).
+const BLOCKED_OPTIONS = new Set([
+  '--session', '--namespace', '--cdp', '--cdp-headers', '--auto-connect', '--no-auto-connect', '--profile', '--state',
+  '--headed', '--executable-path', '--extension', '--args', '--init-script', '--enable', '--allow-file-access',
+  '-p', '--provider', '--device', '--engine', '--config', '--capture', '--proxy', '--proxy-bypass',
+])
+// 엔진에 넘기지 않는 명령: 조종 주소를 돌려주거나(get cdp-url), 다른 브라우저에 붙거나(connect), 토큰 없는 포트를 연다(stream, dashboard).
+const BLOCKED_COMMANDS = new Set(['connect', 'stream', 'dashboard', 'session', 'install', 'upgrade', 'mcp'])
+
+export function blockedReason(args) {
+  if (BLOCKED_COMMANDS.has(args[0])) return `mab 에서는 쓰지 않는 명령입니다: ${args[0]}`
+  if (args[0] === 'get' && args[1] === 'cdp-url') return '조종 주소는 mab 밖으로 내보내지 않습니다'
+  const bad = args.find((a) => BLOCKED_OPTIONS.has(a.split('=')[0]))
+  if (bad) return `mab 에서는 쓰지 않는 엔진 옵션입니다: ${bad.split('=')[0]} (탭은 --tab 을 명령 앞에 적으세요)`
+  return null
+}
+
+// 답에 다리 주소의 토큰이 섞여 나오면 가린다(엔진이 오류 글에 주소를 넣는 경우까지).
+export function redact(value, endpoint) {
+  const token = endpoint && new URL(endpoint).pathname.replace(/^\//, '')
+  if (!token) return value
+  return JSON.parse(JSON.stringify(value ?? null).split(token).join('<가림>'))
+}
+
 export function createHandler({ tabs, engine }) {
   const tabOrError = (id) => {
     const tab = id && tabs.get(id)
@@ -26,15 +51,18 @@ export function createHandler({ tabs, engine }) {
     if (op === 'run') {
       if (!Array.isArray(req.args) || req.args.length === 0 || req.args.some((a) => typeof a !== 'string'))
         return { ok: false, code: 'usage', error: '명령이 비었습니다 (예: mab --tab t1 get title)' }
+      const blocked = blockedReason(req.args)
+      if (blocked) return { ok: false, code: 'usage', error: blocked }
       // M0: 탭을 적지 않으면 지금 탭. (M1 에서 거절로 바뀐다: D-03)
       const id = req.tab || tabs.activeId
       if (!id) return { ok: false, code: 'no_tab', error: `열린 탭이 없습니다 (mab tab create --url <주소>)` }
       const miss = tabOrError(id)
       if (miss) return miss
       if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
-      const r = await engine.run(id, tabs.endpointOf(id), req.args, { cwd: req.cwd })
-      if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정: 에이전트 문맥만 늘린다
-      return r.success ? { ok: true, data: r.data, tab: id } : { ok: false, error: r.error, tab: id }
+      const endpoint = tabs.endpointOf(id)
+      const r = await engine.run(id, endpoint, req.args, { cwd: req.cwd })
+      if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
+      return r.success ? { ok: true, data: redact(r.data, endpoint), tab: id } : { ok: false, error: redact(r.error, endpoint), tab: id }
     }
     return { ok: false, code: 'usage', error: `모르는 요청입니다: ${op}` }
   }

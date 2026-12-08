@@ -49,6 +49,7 @@ export async function startService(tabs, env = process.env) {
   const server = await startServer(createHandler({ tabs, engine }), { socketPath: socketPath(env) })
   const closeAll = async () => {
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
+    await engine.sweep() // 탭 밖에서 생긴 데몬까지(이 앱 소켓 폴더 것만)
     await server.close()
   }
   return { engine, server, closeAll }

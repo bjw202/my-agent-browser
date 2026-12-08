@@ -54,6 +54,7 @@ export class Engine {
     const configPath = path.join(home, 'agent-browser-config.json')
     fs.writeFileSync(configPath, '{}\n', { mode: 0o600 })
     this.env = engineEnv({ socketDir, configPath })
+    this.socketDir = socketDir
     this.runId = runId
   }
 
@@ -61,11 +62,22 @@ export class Engine {
     return `mab-${this.runId}-${tabId}`
   }
 
-  run(tabId, endpoint, args, { cwd } = {}) {
+  async run(tabId, endpoint, args, { cwd } = {}) {
     // 다리 없는 탭에 엔진을 부르면 그 탭 이름의 데몬만 생기고 아무 일도 못 한다. 부르지 않는다.
-    if (!endpoint) return Promise.resolve({ success: false, data: null, error: `탭 ${tabId} 의 다리가 아직 없습니다` })
-    const inv = buildInvocation({ session: this.sessionOf(tabId), endpoint, args, env: this.env })
-    return exec(inv.file, inv.args, { env: inv.env, ...(cwd && fs.existsSync(cwd) ? { cwd } : {}) })
+    if (!endpoint) return { success: false, data: null, error: `탭 ${tabId} 의 다리가 아직 없습니다` }
+    const session = this.sessionOf(tabId)
+    const inv = buildInvocation({ session, endpoint, args, env: this.env })
+    const r = await exec(inv.file, inv.args, { env: inv.env, ...(cwd && fs.existsSync(cwd) ? { cwd } : {}) })
+    await this.closeStream(session, endpoint)
+    return r
+  }
+
+  // 엔진 데몬은 뜰 때마다 토큰 없는 화면 송출 웹소켓(127.0.0.1)을 연다. 다리의 토큰 검사를 돌아가는 길이라 바로 끈다(M0-4 리뷰).
+  // 데몬이 놀다 끝나 다시 뜨면 또 열리므로, 표지 파일(<세션>.stream)이 보일 때마다 끈다.
+  async closeStream(session, endpoint) {
+    if (!fs.existsSync(path.join(this.socketDir, `${session}.stream`))) return
+    const inv = buildInvocation({ session, endpoint, args: ['stream', 'disable'], env: this.env })
+    await exec(inv.file, inv.args, { env: inv.env, timeout: 10_000 })
   }
 
   // 탭을 닫을 때 그 탭의 데몬도 닫는다. 주소가 있으면 넘겨 데몬이 크롬을 띄우지 않게 하고, 없으면 빼고 닫는다(없는 세션 close 는 데몬을 만들지 않음).
@@ -74,10 +86,10 @@ export class Engine {
     return exec(inv.file, inv.args, { env: inv.env, timeout: 10_000 })
   }
 
-  // 앱 시작 때: 지난번 앱이 남긴 이 앱 몫 데몬(mab- 로 시작)을 모두 닫는다. 이 앱 소켓 폴더만 보므로 남의 세션은 건드리지 않는다.
+  // 앱 시작·끝 때: 이 앱 소켓 폴더의 데몬을 이름과 상관없이 모두 닫는다. 이 폴더는 이 앱만 쓰므로 남의 세션은 건드리지 않는다.
   async sweep() {
     const list = await exec(engineBinary(), ['session', 'list', '--json'], { env: this.env, timeout: 10_000 })
-    const names = Array.isArray(list.data?.sessions) ? list.data.sessions.filter((n) => typeof n === 'string' && n.startsWith('mab-')) : []
+    const names = Array.isArray(list.data?.sessions) ? list.data.sessions.filter((n) => typeof n === 'string') : []
     const closed = []
     for (const name of names) {
       const r = await exec(engineBinary(), ['--session', name, 'close', '--json'], { env: this.env, timeout: 10_000 })

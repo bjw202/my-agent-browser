@@ -108,3 +108,8 @@ node scripts/run-tasks.mjs --runs 3         # 마지막 줄 "성공 15/15", "남
 | 앱 전체를 여는 원격 디버깅 포트 스위치를 소스에 쓰지 않음 | tests/bridge.test.mjs |
 | 다리 주소는 엔진 인자에 없고 환경 변수에만 | tests/cli.test.mjs |
 | 소켓 폴더 0700·소켓 0600, 앱이 꺼져 있으면 한 줄 안내(종료 코드 3) | tests/cli.test.mjs |
+| 조종 주소(토큰)는 mab 답·오류에 나가지 않음(`get cdp-url` 거절, 답의 토큰 가림) | tests/run-guard.test.mjs |
+| 세션 이름·연결 대상·브라우저 띄우기를 바꾸는 엔진 옵션(`--session`, `--cdp`, `--profile` 등)과 명령(`connect`, `stream` 등)은 엔진에 넘기지 않음 | tests/run-guard.test.mjs |
+| 엔진 데몬이 여는 토큰 없는 화면 송출 포트는 명령마다 확인해 끔(`stream disable`) | (시험 없음, 앱에서 `stream status` 로 enabled:false 확인) |
+
+**리뷰에서 배운 것**: 엔진(agent-browser)은 데몬이 뜰 때마다 화면 송출용 웹소켓을 127.0.0.1 에 토큰 없이 엽니다. 다리의 토큰 검사를 돌아가는 뒷문이라, 이 앱은 명령 뒤에 그 표지 파일이 보이면 바로 끕니다. 또 엔진의 옵션은 명령 어디에 붙어도 먹으므로, mab 가 위험한 옵션을 걸러야 합니다.
