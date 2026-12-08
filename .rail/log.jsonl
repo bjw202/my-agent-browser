@@ -734,3 +734,6 @@
 {"t":"2026-12-08T19:41:02.217Z","event":"hook_blocked","stage":"milestone","milestone":"M8","hook":"guard-tests","file":"tests/m8-3-quiet.test.mjs","tool":"Bash"}
 {"t":"2026-12-08T19:47:12.756Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-3","result":"ok","dispatch":"ctx_55ab9dfd1d7e","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T19:47:12.756Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-3","terminal":"structworker_97bb4e51-4758-4ada-82ea-088d1322a7ec","dispatch":"ctx_55ab9dfd1d7e"}
+{"t":"2026-12-08T19:47:16.004Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-3-check","agent":"claude","role":"check","terminal":"structworker_806dec35-9610-4c7b-82b8-11782b7fad57","dispatch":"ctx_808450720b0d","name":"M8-3-check 조용하면 일찍 끊기 확인","spec":".orchestration/M8-3-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T19:50:59.858Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-3-check","result":"ok","dispatch":"ctx_808450720b0d","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T19:50:59.858Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-3-check","terminal":"structworker_806dec35-9610-4c7b-82b8-11782b7fad57","dispatch":"ctx_808450720b0d"}
