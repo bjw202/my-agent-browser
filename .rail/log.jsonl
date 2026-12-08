@@ -104,3 +104,9 @@
 {"t":"2026-12-08T05:38:06.631Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-3"}
 {"t":"2026-12-08T05:38:06.632Z","event":"step_start","stage":"milestone","milestone":"M2","step":"M2-3","role":"기능","alongside":["M2-1","M2-2"]}
 {"t":"2026-12-08T05:38:06.633Z","event":"gate_warning","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-3","warnings":["docs/plan/M2.md M2-2: 뒤 step M2-3 이 시작됐는데 이 step 의 \"상태\" 칸이 ✅ 가 아닙니다"]}
+{"t":"2026-12-08T05:38:48.929Z","event":"worker_start_failed","stage":"milestone","milestone":"M2","step":"M2-1-check","agent":"claude","role":"check","terminal":"term_1ee4ab06-ea30-483e-8c72-1fc429928024","stage_failed":"trust","error":"agent-trust-workspace","pane_closed":false}
+{"t":"2026-12-08T05:39:29.832Z","event":"worker_start","stage":"milestone","milestone":"M2"}
+{"t":"2026-12-08T05:39:29.870Z","event":"worker_start","stage":"milestone","milestone":"M2"}
+{"t":"2026-12-08T05:39:29.909Z","event":"worker_start","stage":"milestone","milestone":"M2"}
+{"t":"2026-12-08T05:39:52.176Z","event":"gate_passed","stage":"milestone","milestone":"M2","target":"step-start","step":"M2-4"}
+{"t":"2026-12-08T05:39:52.176Z","event":"step_start","stage":"milestone","milestone":"M2","step":"M2-4","role":"마지막 리뷰","alongside":["M2-1","M2-2","M2-3"]}
