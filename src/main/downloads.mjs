@@ -31,8 +31,14 @@ export function attachDownloads(session, tabs, dir) {
     const claimed = tab.pendingDownload ?? null
     tab.pendingDownload = null
     const savePath = claimed?.path ?? chooseSavePath(null, item.getFilename(), dir, (p) => fs.existsSync(p) || taken.has(p))
+    try {
+      fs.mkdirSync(path.dirname(savePath), { recursive: true })
+    } catch (e) {
+      // 저장 폴더를 못 만들면(위 경로가 파일 등) 신호 처리기 밖으로 던지지 말고 곧바로 실패로 답한다(Codex 리뷰)
+      item.cancel()
+      return finishDownload(tab, { file: item.getFilename(), path: savePath, size: 0, state: 'failed', error: `저장 폴더를 만들 수 없습니다 (${e.code ?? e.message})` }, claimed)
+    }
     taken.add(savePath) // 같은 이름 두 개가 동시에 시작돼도 서로 덮지 않게
-    fs.mkdirSync(path.dirname(savePath), { recursive: true })
     item.setSavePath(savePath)
     item.once('done', (_ev, state) => {
       taken.delete(savePath)

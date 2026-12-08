@@ -105,3 +105,4 @@
 - 사람 탭에 엔진 close 를 보내면 {"closed":true} 인데 탭은 남음(데몬만 닫힘), 받아 쓰지 않은 사람 탭에도 click·eval 이 감, 페이지가 window.close() 로 사람 탭을 스스로 닫는 것은 막지 못함
 - 비교: compare.mjs 종료 코드가 ego 성공을 안 봄, 바이트 차이가 끝내기 답 고정 몫이라 끝내기 답을 빼고 재는 판 더하기, T8 판정 강화
 - skill 한 줄씩: download 저장 폴더가 없을 때, 스크립트 끝에서 바로 s.finish() 해도 됨. finish 도중 늦게 생긴 새 창이 사라진 작업 공간 id 를 단 채 남음, space-create 실패 때 빈 작업 공간
+- 2판 합치기 전 Codex 리뷰 nice(.rail/review/v2-merge-codex.json): wait --url 이 시간 초과·대화 상자로 빠져도 주소만 맞으면 성공, 닫힌 탭의 빈 주소가 ** 에 맞음 · compare 가 마지막 finish 실패를 성공 수에 안 셈 · 다리 붙이기 실패 때 다리 없는 탭이 목록에 남고 space-create 가 만든 작업 공간을 안 지움

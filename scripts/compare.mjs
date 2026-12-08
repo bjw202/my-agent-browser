@@ -46,11 +46,26 @@ function call(tool, code) {
   })
 }
 
-async function cleanup(tool, task) {
+// 과제 앞에 있던 같은 이름 작업 공간은 정리에서 빼야 한다(남의 일을 닫지 않게, Codex 리뷰): 앞뒤 id 를 견준다.
+async function spaceIds(tool, task) {
   const code =
     tool === 'mab'
-      ? `for (const s of (await spaces()).filter((s) => s.name === ${JSON.stringify(task)})) await (await space(s.id)).finish({ keep: [] })`
-      : `for (const s of (await listTaskSpaces()).filter((s) => s.name === ${JSON.stringify(task)})) await (await taskSpace(s.id)).finish({ keep: [] })`
+      ? `console.log(JSON.stringify((await spaces()).filter((s) => s.name === ${JSON.stringify(task)}).map((s) => s.id)))`
+      : `console.log(JSON.stringify((await listTaskSpaces()).filter((s) => s.name === ${JSON.stringify(task)}).map((s) => s.id)))`
+  const r = await call(tool, code)
+  const ids = lastJson(`${r.stderr}\n${r.stdout}`)
+  return Array.isArray(ids) ? ids : null
+}
+
+async function cleanup(tool, task, before) {
+  const after = await spaceIds(tool, task)
+  if (!before || !after) return // 앞뒤 목록을 못 읽으면 닫지 않는다(남는 편이 남의 것을 닫는 편보다 낫다)
+  const fresh = after.filter((id) => !before.includes(id))
+  if (!fresh.length) return
+  const code =
+    tool === 'mab'
+      ? `for (const id of ${JSON.stringify(fresh)}) await (await space(id)).finish({ keep: [] })`
+      : `for (const id of ${JSON.stringify(fresh)}) await (await taskSpace(id)).finish({ keep: [] })`
   await call(tool, code)
 }
 
@@ -66,6 +81,7 @@ const lastJson = (s) => {
 async function runTask(tool, task, work) {
   const fill = (s) => s.replaceAll('__DIR__', work)
   const steps = []
+  const before = await spaceIds(tool, task) // 세지 않음
   const main = await call(tool, fill(fs.readFileSync(path.join(DIR, tool, `${task}.js`), 'utf8')))
   steps.push(main)
   const out = lastJson(`${main.stderr}\n${main.stdout}`) // ego-browser 는 console.log 를 표준 오류로 낸다
@@ -74,7 +90,7 @@ async function runTask(tool, task, work) {
     ok = main.code === 0 && !!out && CHECK[task](out)
   } catch {}
   if (out?.space !== undefined) steps.push(await call(tool, fs.readFileSync(path.join(DIR, tool, 'finish.js'), 'utf8').replaceAll('__SPACE__', String(out.space))))
-  if (out?.space === undefined) await cleanup(tool, task) // 실패로 작업 공간 id 를 못 받으면 이름으로 찾아 닫는다(세지 않음)
+  if (out?.space === undefined) await cleanup(tool, task, before) // 실패로 작업 공간 id 를 못 받으면 이름으로 찾아 닫는다(세지 않음)
   if (!ok) console.error(`  ${tool} ${task} 실패: ${(main.stderr || main.stdout).trim().split('\n').slice(-2).join(' / ').slice(0, 300)}`)
   return { ok, calls: steps.length, bytes: steps.reduce((a, s) => a + s.bytes, 0), ms: steps.reduce((a, s) => a + s.ms, 0), slow: Math.max(...steps.map((s) => s.ms)) }
 }

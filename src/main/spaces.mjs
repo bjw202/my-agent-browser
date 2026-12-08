@@ -69,7 +69,12 @@ export class Spaces {
     const closed = []
     const kept = []
     const returned = []
-    for (const t of mine) {
+    // 닫기를 기다리는 동안 받아 쓰기·새 탭이 이 작업 공간에 들어오지 못하게 먼저 지우고, 탭마다 지금 상태를 다시 본다
+    // (예전 목록으로 돌면 그사이 release 된 탭도 닫고, 그사이 생긴 탭은 주인 없는 작업 공간 탭으로 남는다, Codex 리뷰).
+    this.#spaces.delete(spaceId)
+    const seen = new Set()
+    for (let t; (t = this.tabsOf(spaceId).find((x) => !seen.has(x.id))); ) {
+      seen.add(t.id)
       if (keep.includes(t.id)) {
         this.release(t.id)
         kept.push(t.id)
@@ -81,7 +86,6 @@ export class Spaces {
         closed.push(t.id)
       }
     }
-    this.#spaces.delete(spaceId)
     return { space: spaceId, closed, kept, ...(returned.length ? { returned } : {}) }
   }
 }

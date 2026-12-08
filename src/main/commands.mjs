@@ -180,12 +180,16 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         if (!path.isAbsolute(args[2]) && !req.cwd) return { ok: false, code: 'usage', error: `저장 경로는 절대 경로로 적으세요: ${args[2]}`, tab: id }
         const savePath = path.resolve(req.cwd ?? '/', args[2])
         if (isDir(savePath)) return { ok: false, code: 'usage', error: `저장 경로는 파일 이름까지 적으세요 (폴더임: ${savePath})`, tab: id }
+        // 같은 탭에 download 를 겹쳐 걸면 뒤 것이 앞 약속을 덮어 파일이 뒤바뀐다(Codex 리뷰): 앞 것이 끝날 때까지 거절한다
+        if (tabs.get(id)?.pendingDownload) return { ok: false, error: `탭 ${id} 에서 앞 download 가 아직 기다리는 중입니다. 끝난 뒤 다시 하세요`, tab: id }
         const waiting = tabs.armDownload(id, savePath, timeout)
-        r = await engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd })
+        r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd }))
+        // 누르자 대화 상자가 뜨면 내려받기는 시작되지 않는다: 걸어 둔 경로를 풀고 곧바로 알린다
+        if (r.success && r.data?.dialogOpened) r = { success: false, error: dialogMessage(id, tabs.dialogOf(id) ?? { type: 'alert', message: '' }) }
         if (!r.success) tabs.disarmDownload?.(id)
         if (r.success) {
           const rec = await waiting
-          r = rec && rec.state === 'completed' ? { success: true, data: rec } : { success: false, error: rec ? `내려받기가 끝나지 않았습니다 (${rec.state})` : `${timeout / 1000}초 안에 내려받기가 시작되지 않았습니다. 누를 곳이 파일 링크인지 snapshot 으로 보세요` }
+          r = rec && rec.state === 'completed' ? { success: true, data: rec } : { success: false, error: rec ? `내려받기가 끝나지 않았습니다 (${rec.state}${rec.error ? `: ${rec.error}` : ''})` : `${timeout / 1000}초 안에 내려받기가 시작되지 않았습니다. 누를 곳이 파일 링크인지 snapshot 으로 보세요` }
         }
       } else if (args[0] === 'wait' && args[1] === '--url' && (!args[2] || args[2].startsWith('--'))) {
         return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> wait --url <주소 무늬> [--timeout ms]', tab: id }
@@ -202,8 +206,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         r = await runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd }))
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
-          await engine.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd })
-          r = await engine.run(id, endpoint, args, { cwd: req.cwd })
+          await runUntilDialog(id, () => engine.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd }))
+          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => engine.run(id, endpoint, args, { cwd: req.cwd }))
         }
       }
       if (!r.success && r.timedOut) {
