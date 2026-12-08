@@ -1,7 +1,7 @@
 {
-  "commit": "1ac3814",
+  "commit": "871266c",
   "dirty": false,
-  "at": "2026-12-08T07:02:22.130Z",
+  "at": "2026-12-08T17:08:34.737Z",
   "files": [
     ".rail/bin/lib/advance.mjs",
     ".rail/bin/lib/ask.mjs",

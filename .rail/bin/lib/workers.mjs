@@ -4,8 +4,8 @@ import path from 'node:path'
 import { ROOT, WIN, fail, gitIn, lastLines, out, read, unquote } from './core.mjs'
 import { isTestPath } from '../../hooks/lib.mjs'
 import { readCheck } from './check.mjs'
-import { autonomyOn, workerModel, workerPermission } from './config.mjs'
-import { isSettled, orca } from './orca.mjs'
+import { autonomyOn, codexModel, codexOrcaArgs, workerModel, workerPermission } from './config.mjs'
+import { isOrcaWorker, isSettled, orca } from './orca.mjs'
 import { isActive, isDone, readPlan } from './plan.mjs'
 import { RULES_MARK, rulesText } from './rules.mjs'
 import { staleGrant } from './stale.mjs'
@@ -71,12 +71,12 @@ export function chooseSplit(layout, leader, workerTerms) {
 // Orca 창에 넣는 작업자 명령. 셸 문법이 다르므로 Windows 는 PowerShell(5.1·7), 그 밖은 sh 계열(bash·zsh)로 쓴다.
 // 작업자는 무인 진행을 위해 권한 확인을 끄고 뜬다(README "안전장치"). 정책이 끄기를 막은 PC 의 Claude 작업자는 auto 모드로 뜬다(config.mjs workerPermission).
 export const shq = (s, win = WIN) => (win ? `'${String(s).replace(/'/g, "''")}'` : `'${String(s).replace(/'/g, `'\\''`)}'`)
-// testEdit: 허락받은 시험 파일 목록(그 파일만 시험 잠금 훅을 지난다). true 는 모두(사람이 손으로 띄울 때와 같은 1).
-export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus', permission = 'skip' } = {}) {
+// testEdit: 허락받은 시험 파일 목록(그 파일만 시험 잠금 훅을 지난다). true 는 모두(사람이 손으로 띄울 때와 같은 1). codex: Codex 작업자의 { model, effort }(config.mjs codexModel), 빈 값은 넘기지 않는다.
+export function agentCommand(agent, name, testEdit = false, { win = WIN, cd = null, model = 'opus', permission = 'skip', codex = {} } = {}) {
   const v = testEdit === true ? '1' : Array.isArray(testEdit) && testEdit.length ? shq(testEdit.join(','), win) : null
-  const pre = `${cd ? `cd ${shq(cd, win)}${win ? '; ' : ' && '}` : ''}${v ? (win ? `$env:RAIL_ALLOW_TEST_EDIT=${v === '1' ? "'1'" : v}; ` : `RAIL_ALLOW_TEST_EDIT=${v} `) : ''}`
-  if (agent === 'codex') return `${pre}codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false`
-  return `${pre}claude --model ${/^[\w.-]+$/.test(model) ? model : shq(model, win)} ${permission === 'auto' ? '--permission-mode auto' : '--dangerously-skip-permissions'} --name ${shq(name, win)}`
+  const [pre, arg] = [`${cd ? `cd ${shq(cd, win)}${win ? '; ' : ' && '}` : ''}${v ? (win ? `$env:RAIL_ALLOW_TEST_EDIT=${v === '1' ? "'1'" : v}; ` : `RAIL_ALLOW_TEST_EDIT=${v} `) : ''}`, (s) => (/^[\w.=-]+$/.test(s) ? s : shq(s, win))]
+  if (agent === 'codex') return `${pre}codex --dangerously-bypass-approvals-and-sandbox -c check_for_update_on_startup=false${codex.model ? ` -m ${arg(codex.model)}` : ''}${codex.effort ? ` -c ${arg(`model_reasoning_effort=${codex.effort}`)}` : ''}`
+  return `${pre}claude --model ${arg(model)} ${permission === 'auto' ? '--permission-mode auto' : '--dangerously-skip-permissions'} --name ${shq(name, win)}`
 }
 const EXT = WIN ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : ['']
 export const onPath = (bin) => (process.env.PATH ?? '').split(path.delimiter).some((d) => d && EXT.some((x) => fs.existsSync(path.join(d, bin + x))))
@@ -118,9 +118,22 @@ export function workName(step, role, spec, given) {
   return name.length > 48 ? `${name.slice(0, 47)}…` : name
 }
 
+// Orca 방식(worker-start --agent): 창을 나누지 않고 Orca 가 작업자를 띄운다. 지시서 끝에 완료 보고 한 줄을 붙인다(Orca 방식 작업자가 보고 없이 멈춘 일이 있었다).
+// 창 핸들은 영수증(없으면 worker-show)에서 남긴다: 작업자 세션을 리더로 적지 않고(session.mjs), 시험 잠금 훅이 이 핸들로 기록의 허락을 찾는다. 권한 옵션은 넘어가지 않는다.
+function agentStart(agent, role, p, wt) {
+  if (!read(p.spec).includes('## 끝내기 (레일이 붙임)')) fs.appendFileSync(p.spec, '\n\n## 끝내기 (레일이 붙임)\n- 일을 마치면(실패여도) Orca 안내문에 적힌 `orca orchestration send --type worker_done ... --outcome succeeded|failed` 완료 보고를 한 번 보내고 차례를 끝낸다. 보내지 않으면 리더가 이 일을 닫지 못한다.\n')
+  const ws = orca(['orchestration', 'worker-start', '--agent', agent, ...(agent === 'claude' ? ['--model', workerModel(role)] : codexOrcaArgs()), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
+  const [d, re] = [findIn(ws.json, 'dispatchId', /^ctx_/), /^\w+_[\w-]+$/]
+  return { ws, term: findIn(ws.json, 'terminal', re) ?? (d ? findIn(orca(['orchestration', 'worker-show', '--dispatch', d, '--json'], 30_000).json, 'terminal', re) : null) }
+}
+// 마지막 리뷰·감사에 모델과 상관없이 붙이는 물음. "깨지면 안 되는 것" 은 기획서 "## 첫날 실패 장면" 절의 그 줄이다. 감사는 흐름·시험 다시 돌리기를, Claude 감사자는 반대편 역할 문장을 더한다.
+export const WIDE_MARK = '(레일이 붙임, 넓게 볼 것)'
+const wideText = (role, agent, step) => `\n\n## 넓게 볼 것 ${WIDE_MARK}\n${['이번 step 표 약속만이 아니라 기획서(docs/PLAN.md) "## 첫날 실패 장면" 의 "깨지면 안 되는 것"(없으면 기획서 전체의 안전·비밀·개인 정보·주인 화면 약속)이 어떤 길로든 깨지는가? 그 약속에 닿는 길은 정해 준 범위 밖이라도 따라간다.', '앞 확인·리뷰의 must 를 고친 방식이 정말 막았는가(예: 실행 전에 막지 않고 실행 뒤 되돌림)? (.rail/check/, .rail/review/)', '시험이 쉽게 통과하게 짜였는가(건너뜀을 성공으로 셈, 가짜 대상만 씀, 문자열만 봄, 정해 놓고 안 쓰는 기준값)? 새 시험의 기대값 하나를 골라 완료 기준이나 재현 입력과 대 본다.',
+  ...(role === 'audit' ? [`감사: 이 일에 관여하지 않은 눈으로 지난 감사 뒤 마일스톤들에 걸친 흐름에서 위 셋을 본다. 작업자 보고 대신 코드·시험·기획서·레일 기록(.rail/log.jsonl, .rail/check/, .rail/review/)을 읽고, 시험은 직접 다시 돌려 통과·실패·건너뜀 숫자를 센다. 코드·시험·기획서는 고치지 않고 .rail/review/${step}.json 에 {"must":[{"what","where","repro"}],"nice":[]} 만 쓴다.`, ...(agent === 'claude' ? ['통과 보고를 믿지 말고 깨지면 안 되는 것을 깨는 길을 찾아라.'] : [])] : []), '보고에 본 범위(읽은 파일·돌린 명령)를 적는다. 다 못 봤으면 못 본 곳을 적는다.'].map((l) => `- ${l}`).join('\n')}\n`
+
 export function cmdWorker({ pos, flags }) {
   const [verb, ...steps] = pos
-  const usage = '사용법: worker start <step> [<step> ...] --agent claude|codex --role <feature|check|fix|final-review|rehearsal|stale> [--spec-file <path>] [--name "<일 이름>"] [--leader <term_...>]\n       worker done <step> [<step> ...] [--note "<한 줄>"] [--result ok|fail] [--force]'
+  const usage = '사용법: worker start <step> [<step> ...] --agent claude|codex --role <feature|check|fix|final-review|rehearsal|stale|audit> [--spec-file <path>] [--name "<일 이름>"] [--leader <term_...>]\n       worker done <step> [<step> ...] [--note "<한 줄>"] [--result ok|fail] [--force]'
   if (!['start', 'done'].includes(verb) || !steps.length) fail(usage, 2)
   if (steps.some((s) => !/^M\d+-[\w-]+$/.test(s) && !(verb === 'done' && /^D-\d+:[\w-]+$/.test(s)))) fail(`step 이름은 M6-2a 꼴입니다(시제품 작업자 닫기는 D-09:p1 꼴): ${steps.join(' ')}`, 2)
   return verb === 'start' ? workerStart(steps, flags, usage) : workerDone(steps, flags)
@@ -155,6 +168,7 @@ export function workerStart(steps, flags, usage) {
     })
   })
   const leader = typeof flags.leader === 'string' ? flags.leader : /^term_/.test(process.env.ORCA_TERMINAL_HANDLE ?? '') ? process.env.ORCA_TERMINAL_HANDLE : null
+  const asWorker = isOrcaWorker()
   let failed = 0
   for (const p of plans) {
     // isolation=worktree 이고 만드는 역할이면 그 step 의 worktree 를 만들고, 창이 그 폴더에서 시작하게 한다.
@@ -167,11 +181,11 @@ export function workerStart(steps, flags, usage) {
     }
     if (wt && !read(p.spec).includes('## 작업 폴더와 커밋'))
       fs.appendFileSync(p.spec, `\n\n## 작업 폴더와 커밋 (레일이 붙임, 앞의 "커밋하지 마라"보다 우선)\n- 이 일은 git worktree ${wt.worktree} (브랜치 ${wt.branch}) 에서 한다. main 작업 폴더는 고치지 마라.\n- 끝나면 이 step 의 파일만 git add 해서 이 브랜치에 커밋하라(conventional commits). 푸시·합치기는 하지 마라. 커밋 안 된 변경이 남으면 리더가 합치지 못한다.\n`)
-    // 만드는 역할(feature·fix)에는 코드 지도 절과 시험 절을 붙인다. 두 절은 따로 본다: 리더가 같은 말을 이미 적었거나 전에 붙였으면 그 절만 건너뛴다.
+    // 만드는 역할(feature·fix)에는 코드 지도 절과 시험 절(주인 컴퓨터 상태·사진 범위 포함)을 붙인다. 두 절은 따로 본다: 리더가 같은 말을 이미 적었거나 전에 붙였으면 그 절만 건너뛴다.
     if (MAKER_ROLES.includes(role) && !read(p.spec).includes('코드 지도를 먼저 읽'))
       fs.appendFileSync(p.spec, `\n\n## 코드 지도 (레일이 붙임)\n- \`CLAUDE.md\` 의 코드 지도를 먼저 읽는다. 지도와 다른 구조(새 폴더·모듈, 다른 자료 길)를 만들었거나, 잠긴 시험 때문에 옛 함수·옛 길을 지우지 못하고 남겼으면 worker_done 보고에 적는다.\n- 같은 일을 하는 길이 둘 이상이면(규칙 파일 \`.claude/rules\` 에 적혀 있다) 둘 다 확인한다.\n`)
     if (MAKER_ROLES.includes(role) && !read(p.spec).includes('## 시험 (레일이 붙임)'))
-      fs.appendFileSync(p.spec, `\n\n## 시험 (레일이 붙임)\n- 시험을 쓰기 전에 묻는다. 약속(장면·완료 기준)을 그대로 지킨 변경인데도 이 시험이 깨질 수 있는가? 그렇다면 약속보다 많이 못박은 것이니 덜어 낸다.\n- 정확한 값이나 형식까지 약속했다면 그대로 적는다. 다만 정답은 고칠 코드에서 베끼지 않고 기획서·손계산·상대가 준 예제에서 가져온다.\n- 이번에 막으려는 잘못을 이미 있는 시험이 잡으면 더 쓰지 않고, 놓치는 경우만 새로 쓴다.\n`)
+      fs.appendFileSync(p.spec, `\n\n## 시험 (레일이 붙임)\n- 시험을 쓰기 전에 묻는다. 약속(장면·완료 기준)을 그대로 지킨 변경인데도 이 시험이 깨질 수 있는가? 그렇다면 약속보다 많이 못박은 것이니 덜어 낸다.\n- 정확한 값이나 형식까지 약속했다면 그대로 적는다. 다만 정답은 고칠 코드에서 베끼지 않고 기획서·손계산·상대가 준 예제에서 가져온다.\n- 이번에 막으려는 잘못을 이미 있는 시험이 잡으면 더 쓰지 않고, 놓치는 경우만 새로 쓴다.\n- 시험과 확인은 주인이 쓰는 컴퓨터 상태 — 키보드 포커스(창을 앞으로 올리기), 운영체제 대화창(키체인·권한·알림 허락), 주인 HOME 의 파일과 설정 — 를 바꾸지 않는다. 자료 자리는 임시 폴더(CLI·웹은 가짜 HOME 도 된다)로 넘기되, 데스크톱 앱은 HOME 을 바꿔 띄우지 않는다(키체인을 못 찾아 운영체제 창이 뜬 일이 있다). 사진을 찍으면 만드는 제품의 창이나 그 화면 영역만 찍는다.\n`)
     const undo = () => wt && withLock(() => removeWorktree({ step: p.step, branch: wt.branch, path: wt.worktree }))
     const g = p.grant?.at ? p.grant : null
     if (p.grant?.refused) out(`[시험 고치기] ${p.step}: ${p.grant.refused}`)
@@ -182,79 +196,70 @@ export function workerStart(steps, flags, usage) {
       fs.appendFileSync(p.spec, `\n\n## 고쳐도 되는 시험 (레일이 붙임, ${why})\n${g.files.map((f) => `- ${f}`).join('\n')}\n${g.by === 'new-test' ? '확인 기록의 must 가 가리킨 ' : '허락에 든 '}이 파일만 고친다(시험 잠금 훅이 다른 시험은 막는다). 다른 시험이 걸리면 코드를 고치거나 worker_done 에 까닭을 적는다.\n`)
     const rules = role === 'final-review' && agent === 'codex' && !read(p.spec).includes(RULES_MARK) ? rulesText(loadState().milestone) : ''
     if (rules) fs.appendFileSync(p.spec, `\n\n## 이 변경에 걸리는 규칙 ${RULES_MARK}\n${rules}\n`)
+    if (['final-review', 'audit'].includes(role) && !read(p.spec).includes(WIDE_MARK)) fs.appendFileSync(p.spec, wideText(role, agent, p.step))
     let permission = agent === 'codex' ? null : workerPermission()
-    const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role), permission })
-    // 창 고르기와 나누기는 잠금 안에서 한다(동시에 불린 두 명령이 같은 창을 나누지 않게).
-    const made = withLock(() => {
-      const st = loadState()
-      const terms = new Set(openWorkers(st).map((w) => w.terminal).filter(Boolean))
-      const layout = orca(['terminal', 'list', '--worktree', 'current', '--include-visual-layouts', '--json'], 30_000)
-      const pick = layout.ok ? chooseSplit(layout.json, leader, terms) : { create: true }
-      const tab = (how = '새 탭') => {
-        const r = orca(['terminal', 'create', '--worktree', 'current', '--title', p.name, '--command', cmd, '--json'])
-        return { r, handle: findIn(r.json, 'handle', /^term_/), how, tab: true }
+    // 리더가 Orca 작업자면 창을 나누지 않고 처음부터 Orca 방식으로 띄운다(Orca 는 작업자의 --terminal 을 거절한다).
+    let [term, via, ws, how, trust, newTab] = [null, 'worker start', null, '리더가 Orca 작업자라 처음부터 Orca 방식으로 띄움', null, false]
+    if (!asWorker) {
+      const cmd = agentCommand(agent, p.name, g ? g.files : false, { cd: wt?.worktree, model: workerModel(role), permission, codex: codexModel() })
+      // 창 고르기와 나누기는 잠금 안에서 한다(동시에 불린 두 명령이 같은 창을 나누지 않게).
+      const made = withLock(() => {
+        const st = loadState()
+        const terms = new Set(openWorkers(st).map((w) => w.terminal).filter(Boolean))
+        const layout = orca(['terminal', 'list', '--worktree', 'current', '--include-visual-layouts', '--json'], 30_000)
+        const pick = layout.ok ? chooseSplit(layout.json, leader, terms) : { create: true }
+        const tab = (how = '새 탭') => {
+          const r = orca(['terminal', 'create', '--worktree', 'current', '--title', p.name, '--command', cmd, '--json'])
+          return { r, handle: findIn(r.json, 'handle', /^term_/), how, tab: true }
+        }
+        if (pick.create) return tab()
+        const base = ['terminal', 'split', '--terminal', pick.handle, '--direction', pick.direction, '--command', cmd, '--json']
+        let r = orca(base)
+        // 시간 초과는 실패가 아니다. 오류의 --retry-split <leafId>(없으면 "pane <leafId> in tab")로 같은 창을 기다린다. 새로 나누지 않는다.
+        const leaf = r.text.match(/--retry-split\s+([\w-]+)/)?.[1] ?? r.text.match(/pane\s+([\w-]+)\s+in tab/)?.[1]
+        for (let i = 0; !r.ok && leaf && i < 2; i++) r = orca([...base, '--retry-split', leaf])
+        if (r.ok) return { r, handle: findIn(r.json, 'handle', /^term_/), how: `${pick.handle} 를 ${pick.direction === 'vertical' ? '좌우' : '위아래'}로 나눔` }
+        // 끝내 나누지 못하면 그 사이 생긴 창(그 leafId 의 창, leafId 를 모르면 목록에 새로 생긴 창이 하나일 때 그 창)을 닫고,
+        // 새 탭(--leader none 과 같은 길)으로 한 번 다시 띄운다. 창이 늦게 열릴 수 있어 leafId 를 알면 3초씩 두 번 더 찾는다.
+        const before = new Set((layout.json?.result?.terminals ?? []).map((x) => x.handle))
+        let orphans = []
+        for (let i = 0; i < (leaf ? 3 : 1) && !orphans.length; i++) {
+          if (i) sleepMs(3000)
+          const rows = (orca(['terminal', 'list', '--worktree', 'current', '--json'], 30_000).json?.result?.terminals ?? []).filter((x) => typeof x.handle === 'string' && !before.has(x.handle) && !terms.has(x.handle))
+          orphans = rows.some((x) => leaf && x.leafId === leaf) ? rows.filter((x) => x.leafId === leaf) : rows.length === 1 ? rows : []
+        }
+        const closed = orphans.filter((x) => orca(['terminal', 'close', '--terminal', x.handle, '--json'], 30_000).ok).map((x) => x.handle)
+        const note = `리더 탭 나누기 실패(${r.error}), 그 사이 생긴 창 ${closed.length ? `${closed.join(', ')} 닫음` : leaf ? `못 찾음(leafId ${leaf}: 늦게 열리면 orca terminal list 로 찾아 닫는다)` : '없음'}`
+        return { ...tab(`새 탭 — ${note}`), splitError: r.error }
+      })
+      if (!made.r.ok || !made.handle) {
+        failed++
+        undo()
+        appendLog('worker_start_failed', loadState(), { step: p.step, agent, role, stage_failed: 'split', error: made.r.error ?? '새 창 핸들이 없습니다', ...(made.splitError ? { split_error: made.splitError } : {}) })
+        out(`[작업자 실패] ${p.step}: 창을 열지 못했습니다 (${made.r.error ?? '새 창 핸들이 없습니다'}${made.splitError ? ` · ${made.how}` : ''}).`)
+        continue
       }
-      if (pick.create) return tab()
-      const base = ['terminal', 'split', '--terminal', pick.handle, '--direction', pick.direction, '--command', cmd, '--json']
-      let r = orca(base)
-      // 시간 초과는 실패가 아니다. 오류의 --retry-split <leafId>(없으면 "pane <leafId> in tab")로 같은 창을 기다린다. 새로 나누지 않는다.
-      const leaf = r.text.match(/--retry-split\s+([\w-]+)/)?.[1] ?? r.text.match(/pane\s+([\w-]+)\s+in tab/)?.[1]
-      for (let i = 0; !r.ok && leaf && i < 2; i++) r = orca([...base, '--retry-split', leaf])
-      if (r.ok) return { r, handle: findIn(r.json, 'handle', /^term_/), how: `${pick.handle} 를 ${pick.direction === 'vertical' ? '좌우' : '위아래'}로 나눔` }
-      // 끝내 나누지 못하면 그 사이 생긴 창(그 leafId 의 창, leafId 를 모르면 목록에 새로 생긴 창이 하나일 때 그 창)을 닫고,
-      // 새 탭(--leader none 과 같은 길)으로 한 번 다시 띄운다. 창이 늦게 열릴 수 있어 leafId 를 알면 3초씩 두 번 더 찾는다.
-      const before = new Set((layout.json?.result?.terminals ?? []).map((x) => x.handle))
-      let orphans = []
-      for (let i = 0; i < (leaf ? 3 : 1) && !orphans.length; i++) {
-        if (i) sleepMs(3000)
-        const rows = (orca(['terminal', 'list', '--worktree', 'current', '--json'], 30_000).json?.result?.terminals ?? []).filter((x) => typeof x.handle === 'string' && !before.has(x.handle) && !terms.has(x.handle))
-        orphans = rows.some((x) => leaf && x.leafId === leaf) ? rows.filter((x) => x.leafId === leaf) : rows.length === 1 ? rows : []
-      }
-      const closed = orphans.filter((x) => orca(['terminal', 'close', '--terminal', x.handle, '--json'], 30_000).ok).map((x) => x.handle)
-      const note = `리더 탭 나누기 실패(${r.error}), 그 사이 생긴 창 ${closed.length ? `${closed.join(', ')} 닫음` : leaf ? `못 찾음(leafId ${leaf}: 늦게 열리면 orca terminal list 로 찾아 닫는다)` : '없음'}`
-      return { ...tab(`새 탭 — ${note}`), splitError: r.error }
-    })
-    if (!made.r.ok || !made.handle) {
-      failed++
-      undo()
-      appendLog('worker_start_failed', loadState(), { step: p.step, agent, role, stage_failed: 'split', error: made.r.error ?? '새 창 핸들이 없습니다', ...(made.splitError ? { split_error: made.splitError } : {}) })
-      out(`[작업자 실패] ${p.step}: 창을 열지 못했습니다 (${made.r.error ?? '새 창 핸들이 없습니다'}${made.splitError ? ` · ${made.how}` : ''}).`)
-      continue
+      ;[term, how, newTab] = [made.handle, made.how, made.tab]
+      orca(['terminal', 'set-pane-title', '--terminal', term, '--title', p.name, '--json'], 30_000)
+      const wait = orca(['terminal', 'wait', '--terminal', term, '--for', 'tui-idle', '--timeout-ms', '60000', '--json'], 75_000)
+      // 업데이트를 묻는 화면에서 멈추면 Esc 로 건너뛴다. 업데이트는 사람이 따로 한다.
+      if (/agent-update-prompt/.test(wait.text)) orca(['terminal', 'send', '--terminal', term, '--text', '\x1b', '--json'], 30_000)
+      // "이 폴더를 믿습니까?" 화면(Orca tui-idle 결과의 blockedReason agent-trust-workspace·codex-trust-workspace)이면 그 창을 닫고 한 번만 Orca 방식으로 다시 띄운다. 믿음은 보안 결정이라 레일이 고르지 않는다.
+      trust = wait.text.match(/[\w-]*trust-workspace/)?.[0]
+      if (trust) orca(['terminal', 'close', '--terminal', term, '--json'], 30_000), (how = `"이 폴더를 믿습니까?" 화면(${trust})이라 창을 닫고 Orca 방식으로 다시 띄움`)
     }
-    let term = made.handle
-    orca(['terminal', 'set-pane-title', '--terminal', term, '--title', p.name, '--json'], 30_000)
-    const wait = orca(['terminal', 'wait', '--terminal', term, '--for', 'tui-idle', '--timeout-ms', '60000', '--json'], 75_000)
-    // 업데이트를 묻는 화면에서 멈추면 Esc 로 건너뛴다. 업데이트는 사람이 따로 한다.
-    if (/agent-update-prompt/.test(wait.text)) orca(['terminal', 'send', '--terminal', term, '--text', '\x1b', '--json'], 30_000)
-    // "이 폴더를 믿습니까?" 화면(Orca tui-idle 결과의 blockedReason agent-trust-workspace·codex-trust-workspace)이면 그 창을 닫고 한 번만 Orca 방식(worker-start --agent)으로 다시 띄운다.
-    // 믿음은 보안 결정이라 레일이 고르지 않는다. 시험 고치기 허락이 붙은 작업자는 그 환경 변수를 넘길 길이 없어 다시 띄우지 않고 실패로 적는다(사람이 있으면 창을 남겨 거기서 고르게 한다).
-    const trust = wait.text.match(/[\w-]*trust-workspace/)?.[0]
-    let [via, ws] = ['worker start', null]
-    if (trust && !g) {
-      orca(['terminal', 'close', '--terminal', term, '--json'], 30_000)
-      ws = orca(['orchestration', 'worker-start', '--agent', agent, ...(agent === 'claude' ? ['--model', workerModel(role)] : []), '--spec-file', p.spec, '--worktree', wt ? `path:${wt.worktree}` : 'current', '--task-title', p.name, '--json'], 120_000)
-      // 창 핸들은 작업자 세션을 리더로 적지 않게 남긴다(session.mjs). 영수증에 없으면 worker-show 에서. 권한 옵션은 넘어가지 않는다.
-      const [d, re] = [findIn(ws.json, 'dispatchId', /^ctx_/), /^\w+_[\w-]+$/]
-      ;[term, via, permission, made.how] = [findIn(ws.json, 'terminal', re) ?? (d ? findIn(orca(['orchestration', 'worker-show', '--dispatch', d, '--json'], 30_000).json, 'terminal', re) : null), 'orca-agent', null, `"이 폴더를 믿습니까?" 화면(${trust})이라 창을 닫고 Orca 방식으로 다시 띄움`]
-    }
-    if (trust && !(ws?.ok && findIn(ws.json, 'dispatchId', /^ctx_/))) {
-      const keep = !ws && !autonomyOn() && !wt
-      const c = keep || ws ? null : orca(['terminal', 'close', '--terminal', term, '--json'], 30_000)
-      failed++
-      undo()
-      appendLog('worker_start_failed', loadState(), { step: p.step, agent, role, terminal: made.handle, stage_failed: 'trust', error: trust, pane_closed: ws ? true : c?.ok ?? false, ...(ws ? { relaunch_error: ws.error ?? 'dispatchId 가 없습니다' } : { relaunch: '허락 붙은 작업자라 Orca 방식으로 못 띄움' }) })
-      out(`[작업자 실패] ${p.step}: 작업자 창 ${made.handle} 이 "이 폴더를 믿습니까?" 화면에 멈췄습니다 (Orca: ${trust}). ${ws ? `창을 닫고 Orca 방식으로 다시 띄웠으나 실패했습니다(${ws.error ?? 'dispatchId 가 없습니다'}). ` : '시험 고치기 허락이 붙은 작업자라 Orca 방식으로 못 띄웁니다. '}레일은 믿음을 대신 고르지 않습니다. ${keep ? `주인이 그 창에서 믿음을 고른 뒤 창을 닫고(orca terminal close --terminal ${term}) 다시 worker start 하거나, ` : ws ? '' : `창은 ${c.ok ? '닫았습니다' : `닫지 못했습니다(${c.error})`}. `}주인이 리더 Claude 를 그 폴더(${wt?.worktree ?? ROOT})에서 한 번 열어 믿게 한 뒤 다시 worker start 합니다. 주인에게 이 줄을 그대로 전한다.`)
-      continue
-    }
+    if (asWorker || trust) [{ ws, term }, via, permission] = [agentStart(agent, role, p, wt), 'orca-agent', null]
     ws ??= orca(['orchestration', 'worker-start', '--spec-file', p.spec, '--terminal', term, '--worktree', 'current', '--task-title', p.name, '--json'], 120_000)
+    // 작업자 판별을 놓쳤어도(목록이 다른 Run 으로 좁혀지는 등) Orca 가 작업자의 --terminal 을 거절하면 그 창을 닫고 Orca 방식으로 한 번 다시 띄운다.
+    if (via !== 'orca-agent' && /omit --on and --terminal/.test(ws.text)) orca(['terminal', 'close', '--terminal', term, '--json'], 30_000), ([{ ws, term }, via, permission, how] = [agentStart(agent, role, p, wt), 'orca-agent', null, '리더가 Orca 작업자라 --terminal 이 거절돼 창을 닫고 Orca 방식으로 다시 띄움'])
     const dispatch = findIn(ws.json, 'dispatchId', /^ctx_/)
     if (!ws.ok || !dispatch) {
-      // 일을 맡기지 못한 창은 그 창 하나만 닫는다.
-      const c = orca(['terminal', 'close', '--terminal', term, '--json'], 30_000)
+      // 일을 맡기지 못한 창은 그 창 하나만 닫는다(Orca 방식은 닫을 창이 없다).
+      const [why, c] = [ws.error ?? 'dispatchId 가 없습니다', via === 'orca-agent' ? null : orca(['terminal', 'close', '--terminal', term, '--json'], 30_000)]
       failed++
       undo()
-      appendLog('worker_start_failed', loadState(), { step: p.step, agent, role, terminal: term, stage_failed: 'worker-start', error: ws.error ?? 'dispatchId 가 없습니다', pane_closed: c.ok })
-      out(`[작업자 실패] ${p.step}: 일을 맡기지 못했습니다 (${ws.error ?? 'dispatchId 가 없습니다'}). 창 ${term} 은 ${c.ok ? '닫았습니다' : `닫지 못했습니다(${c.error})`}.${/omit --on and --terminal/.test(ws.text) ? ' 리더 자신이 작업자라서 --terminal 을 쓸 수 없습니다. 코디네이터에게 알리세요.' : ''}`)
+      appendLog('worker_start_failed', loadState(), { step: p.step, agent, role, terminal: term, ...(trust ? { stage_failed: 'trust', error: trust, relaunch_error: why } : { stage_failed: 'worker-start', error: why }), ...(c ? { pane_closed: c.ok } : {}) })
+      out(`[작업자 실패] ${p.step}: ${trust ? `작업자 창이 "이 폴더를 믿습니까?" 화면에 멈췄습니다 (Orca: ${trust}). 창을 닫고 Orca 방식으로 다시 띄웠으나 실패했습니다(${why}). 레일은 믿음을 대신 고르지 않습니다. 주인이 리더 Claude 를 그 폴더(${wt?.worktree ?? ROOT})에서 한 번 열어 믿게 한 뒤 다시 worker start 합니다. 주인에게 이 줄을 그대로 전한다.` : `일을 맡기지 못했습니다 (${why}).${c ? ` 창 ${term} 은 ${c.ok ? '닫았습니다' : `닫지 못했습니다(${c.error})`}.` : ''}`}`)
       continue
     }
     withLock(() => {
@@ -262,7 +267,7 @@ export function workerStart(steps, flags, usage) {
       const data = { step: p.step, agent, role, ...(permission ? { permission } : {}), terminal: term, dispatch, name: p.name, spec: path.relative(ROOT, p.spec).split(path.sep).join('/'), via, ...(wt ? { worktree: wt.worktree, branch: wt.branch } : {}), ...(g ? { test_edit: true, allowed_at: g.at, allowed_by: g.by, test_files: g.files, ...(g.by === 'stale' ? { stale_file: g.file, judged_by: g.judge, stale_lines: g.lines } : {}), ...(g.by === 'new-test' ? { new_tests: g.files } : {}) } : {}) }
       appendLog('worker_start', st, data)
     })
-    out(`[작업자] ${p.step} 시작 — ${agent}, ${role},${permission ? ` 권한 ${permission === 'auto' ? 'auto(--permission-mode auto)' : 'skip(권한 확인 끔)'},` : ''} 창 ${term ?? '(Orca 방식)'} (${made.how}), 일 ${dispatch}, 이름 "${p.name}"${made.tab ? `\n[새 탭] 리더 탭을 나누지 못해 새 탭 "${p.name}" 에 띄웠습니다. 주인에게 이 탭 이름을 한 줄로 알린다` : ''}${wt ? ` · worktree ${wt.worktree} (브랜치 ${wt.branch})${wt.untracked.length ? `\n[경고] main 의 커밋 안 된 새 파일은 worktree 에 없습니다: ${wt.untracked.join(', ')}` : ''}` : ''}${g ? ` · ${g.by === 'stale' ? `판정으로 허락한 시험 고치기(${g.file}, 줄 ${g.lines.length}개` : g.by === 'new-test' ? '이번 마일스톤에 생긴 시험이라 묻지 않고 허락한 시험 고치기(' : `사람이 허락한 시험 고치기(${g.at} 답, `}이 파일만: ${g.files.join(', ')})` : ''}`)
+    out(`[작업자] ${p.step} 시작 — ${agent}, ${role},${permission ? ` 권한 ${permission === 'auto' ? 'auto(--permission-mode auto)' : 'skip(권한 확인 끔)'},` : ''} 창 ${term ?? '(Orca 방식)'} (${how}), 일 ${dispatch}, 이름 "${p.name}"${newTab ? `\n[새 탭] 리더 탭을 나누지 못해 새 탭 "${p.name}" 에 띄웠습니다. 주인에게 이 탭 이름을 한 줄로 알린다` : ''}${wt ? ` · worktree ${wt.worktree} (브랜치 ${wt.branch})${wt.untracked.length ? `\n[경고] main 의 커밋 안 된 새 파일은 worktree 에 없습니다: ${wt.untracked.join(', ')}` : ''}` : ''}${g ? ` · ${g.by === 'stale' ? `판정으로 허락한 시험 고치기(${g.file}, 줄 ${g.lines.length}개` : g.by === 'new-test' ? '이번 마일스톤에 생긴 시험이라 묻지 않고 허락한 시험 고치기(' : `사람이 허락한 시험 고치기(${g.at} 답, `}이 파일만: ${g.files.join(', ')})${term ? '' : ' [경고] 창 핸들을 몰라 이 허락이 작업자에게 전해지지 않습니다'}` : ''}`)
   }
   if (failed) process.exitCode = 1
 }
