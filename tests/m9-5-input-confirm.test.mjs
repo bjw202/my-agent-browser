@@ -113,6 +113,7 @@ test('실제 앱: 비밀번호 칸이 있는(있었던) 탭의 일반 칸 fill·
   const server = http.createServer((q, s) => {
     const u = new URL(q.url, 'http://x')
     if (u.pathname === '/v') { vals.push(u.searchParams.get('x')); s.writeHead(204); return s.end() }
+    if (u.pathname === '/plain') { s.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return s.end('<!doctype html><title>plain</title><body><button id=b>b</button>') }
     s.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
     s.end(`<!doctype html><title>p</title><body><input type=password id=pw><input type=text id=t><input type=text id=u><script>
       for (const e of document.querySelectorAll('#t,#u')) e.addEventListener('input', () => fetch('/v?x=' + encodeURIComponent(e.id + ':' + e.value)))
@@ -140,6 +141,27 @@ test('실제 앱: 비밀번호 칸이 있는(있었던) 탭의 일반 칸 fill·
     await sleep(500)
     assert.ok(vals.some((v) => v === 't:plainwords'), `fill 값이 안 들어감: ${JSON.stringify(vals)}`)
     assert.ok(vals.some((v) => v.startsWith('u:') && v.endsWith('typedwords')), `keyboard type 값이 안 들어감: ${JSON.stringify(vals)}`)
+    // 조정자 조건(M9-5): 비밀번호 칸이 있었던 적(sawPassword)은 strict 처럼 탭이 닫힐 때까지 내려가지 않는다 — 이동·새로 고침 뒤에도 참.
+    //  재는 길: 일반 칸이 아닌 단추에 초점을 두고 keyboard type → 표지가 살아 있으면 확인 못 함(secret_unreadable)으로 거절, 엔진에 안 감.
+    const base = `http://127.0.0.1:${server.address().port}`
+    for (const step of [['open', `${base}/plain`], ['reload']]) {
+      const nav = await app.send({ op: 'run', tab, args: step })
+      assert.equal(nav.ok, true, `${step[0]}: ${JSON.stringify(nav).slice(0, 200)}`)
+      assert.ok((await app.send({ op: 'tab-list' })).data?.tabs?.find?.((t) => t.id === tab)?.strict, `${step[0]} 뒤 엄격이 풀림`)
+      assert.equal((await app.send({ op: 'run', tab, args: ['focus', '#b'] })).ok, true)
+      const kb = await app.send({ op: 'run', tab, args: ['keyboard', 'type', 'zz'] })
+      assert.equal(kb.ok, false, `${step[0]} 뒤 비밀번호 칸이 있었던 적이 내려감(단추 초점 keyboard type 이 지나감): ${JSON.stringify(kb).slice(0, 200)}`)
+      assert.equal(kb.code, 'secret_unreadable', JSON.stringify(kb).slice(0, 200))
+    }
+    // 대조: 비밀번호 칸을 본 적 없는 새 탭에서는 같은 입력이 지나간다(표지가 없으면 지금 동작 그대로)
+    const fresh = await app.send({ op: 'tab-create', url: `${base}/plain` })
+    assert.ok(fresh.ok, JSON.stringify(fresh))
+    try {
+      await sleep(500)
+      assert.equal((await app.send({ op: 'run', tab: fresh.data.id, args: ['focus', '#b'] })).ok, true)
+      const kf = await app.send({ op: 'run', tab: fresh.data.id, args: ['keyboard', 'type', 'zz'] })
+      assert.equal(kf.ok, true, `표지 없는 탭의 keyboard type 이 막힘: ${JSON.stringify(kf).slice(0, 200)}`)
+    } finally { await app.send({ op: 'tab-close', tab: fresh.data.id }).catch(() => {}) }
     const mid = frontApp()
     console.log(`  (앞 앱 이름: 시작 전 ${front0}, 도중 ${mid}, 끝난 뒤 ${frontApp()})`)
   } finally {
