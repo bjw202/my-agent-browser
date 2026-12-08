@@ -1,0 +1,36 @@
+회차 1 T1 성공 2.11초 — 제목 "Quotes to Scrape"
+회차 1 T2 성공 3.35초 — Travel 11권
+회차 1 T3 성공 2.44초 — 명언 30개
+회차 1 T4 성공 2.08초 — A "Quotes to Scrape", B 칸 "Kim Test"
+회차 1 T5 성공 0.81초 — PNG 207041바이트
+회차 1 T6 성공 2.76초 — 새 탭 t9 "New Window"
+회차 1 T7 성공 1.49초 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel
+회차 1 T8 성공 1.00초 — Images.txt 1145바이트
+회차 1 T9 성공 1.35초 — 고른 파일 T9-run1-upload.txt
+회차 1 T10 성공 2.56초 — Mystery 32권
+회차 1 T11 성공 3.43초 — LEFT,MIDDLE,RIGHT,BOTTOM + 편집기
+회차 2 T1 성공 0.87초 — 제목 "Quotes to Scrape"
+회차 2 T2 성공 0.62초 — Travel 11권
+회차 2 T3 성공 2.48초 — 명언 30개
+회차 2 T4 성공 1.65초 — A "Quotes to Scrape", B 칸 "Kim Test"
+회차 2 T5 성공 0.82초 — PNG 207041바이트
+회차 2 T6 성공 0.91초 — 새 탭 t22 "New Window"
+회차 2 T7 성공 1.25초 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel
+회차 2 T8 성공 1.01초 — Images.txt 1145바이트
+회차 2 T9 성공 0.78초 — 고른 파일 T9-run2-upload.txt
+회차 2 T10 성공 0.74초 — Mystery 32권
+회차 2 T11 성공 1.63초 — LEFT,MIDDLE,RIGHT,BOTTOM + 편집기
+회차 3 T1 성공 0.84초 — 제목 "Quotes to Scrape"
+회차 3 T2 성공 0.60초 — Travel 11권
+회차 3 T3 성공 2.56초 — 명언 30개
+회차 3 T4 성공 1.62초 — A "Quotes to Scrape", B 칸 "Kim Test"
+회차 3 T5 성공 0.79초 — PNG 207041바이트
+회차 3 T6 성공 0.93초 — 새 탭 t35 "New Window"
+회차 3 T7 성공 1.27초 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel
+회차 3 T8 성공 0.79초 — Images.txt 1145바이트
+회차 3 T9 성공 0.79초 — 고른 파일 T9-run3-upload.txt
+회차 3 T10 성공 0.75초 — Mystery 32권
+회차 3 T11 성공 1.63초 — LEFT,MIDDLE,RIGHT,BOTTOM + 편집기
+사진 폴더: /var/folders/y4/3w12s_ns7c32yh937159cj440000gn/T/mab-shots-1F3MVT
+남은 데몬 0
+성공 33/33

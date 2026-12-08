@@ -1,0 +1,20 @@
+--- 스크립트(/tmp/mab-reh-6.mjs)
+const s = await newSpace("Mystery 세기")
+const p = s.tab
+await p.goto("https://books.toscrape.com/")
+await p.click("a[href*='mystery_3']")
+await p.waitFor("article.product_pod")
+let n = 0, pages = 0
+while (true) {
+  n += await p.count("article.product_pod"); pages++
+  if (await p.count("li.next a") === 0) break
+  await p.click("li.next a")
+  await p.waitFor("article.product_pod")
+}
+const id = s.id
+await s.finish({ keep: [] })
+console.log(id, "pages", pages, "books", n)
+return n
+--- 출력 (23바이트, 호출 1회, 종료 코드 0)
+s1 pages 2 books 32
+32

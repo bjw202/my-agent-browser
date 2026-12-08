@@ -1,0 +1,24 @@
+mab: [t41] Element not found: text=Click for JS Confirm. Verify the selector, role, or name is correct and the element exists in the DOM.
+rc=1
+{"title":"The Internet"}
+rc=0 sec=0
+mab: [t41] 탭 t41 에 떠 있는 대화 상자가 없습니다
+rc=1
+{"origin":"https://the-internet.herokuapp.com/javascript_alerts","text":""}
+rc=0
+--- 첫 시도(위): tab create 직후 click 이 Element not found, 다음 줄은 재시도
+mab: [t41] Element not found: text=Click for JS Confirm. Verify the selector, role, or name is correct and the element exists in the DOM.
+rc=1
+{"title":"The Internet"}
+rc=0 sec=0
+mab: [t41] 탭 t41 에 떠 있는 대화 상자가 없습니다
+rc=1
+{"origin":"https://the-internet.herokuapp.com/javascript_alerts","text":""}
+rc=0
+--- 재시도들: text= 선택자는 click·get count 모두 0개/Element not found. 'find text "Click for JS Confirm"' 로 눌렀더니 답: {"dialogOpened":true,"receipt":{"dialog":{"type":"confirm","message":"I am a JS Confirm"}}}
+mab: [t41] 대화 상자가 떠 있습니다 (confirm "I am a JS Confirm"). 먼저 mab --tab t41 dialog accept 또는 dialog dismiss
+rc=1 sec=0
+{"dismissed":true}
+rc=0
+{"origin":"https://the-internet.herokuapp.com/javascript_alerts","text":"You clicked: Cancel"}
+rc=0

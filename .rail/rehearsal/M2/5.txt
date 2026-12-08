@@ -1,0 +1,7 @@
+{"id":"t43","title":"B","url":"data:text/html,<title>B</title><script>alert('onload')</script>","active":true,"owner":"R","openedBy":"agent","dialog":{"type":"alert","message":"onload"}}
+rc=0 sec=0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t41","title":"The Internet","url":"https://the-internet.herokuapp.com/download","active":false,"owner":"R","openedBy":"agent"},{"id":"t42","title":"New Window","url":"https://the-internet.herokuapp.com/windows/new","active":false,"owner":"R","openedBy":"agent","opener":"t41"},{"id":"t43","title":"B","url":"data:text/html,<title>B</title><script>alert('onload')</script>","active":true,"owner":"R","openedBy":"agent","dialog":{"type":"alert","message":"onload"}}]}
+{"accepted":true}
+rc=0
+{"title":"B"}
+rc=0

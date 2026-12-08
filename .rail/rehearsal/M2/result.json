@@ -1,0 +1,60 @@
+{
+ "items": [
+  {
+   "id": "0",
+   "check": "지금 화면이 오늘 빌드인가",
+   "result": "pass",
+   "saw": "로그 수정 15:01 = 현재 15:01, 탭 줄에 t1 about:blank 사람 하나, git log -1 = 84a73c3",
+   "shot": "0.png"
+  },
+  {
+   "id": "1",
+   "check": "자동 확인 run-tasks --runs 3",
+   "result": "pass",
+   "saw": "남은 데몬 0 / 성공 33/33, T7 걸린 초 1.49 · 1.25 · 1.27",
+   "shot": "1.txt"
+  },
+  {
+   "id": "2",
+   "check": "대화 상자 거절",
+   "result": "fail",
+   "saw": "점검표 그대로 click \"text=Click for JS Confirm\" 은 Element not found(get count 0, 재시도도 같음; text=Result:·text=Elemental Selenium 도 0개). find text \"Click for JS Confirm\" 로 누르면 receipt.dialog confirm \"I am a JS Confirm\" → get title 0초 만에 종료 코드 1, 한 줄 \"대화 상자가 떠 있습니다 (confirm \\\"I am a JS Confirm\\\"). 먼저 mab --tab t41 dialog accept 또는 dialog dismiss\" → dismiss 0 → #result \"You clicked: Cancel\"",
+   "shot": "2.txt"
+  },
+  {
+   "id": "3",
+   "check": "새 창 영수증",
+   "result": "fail",
+   "saw": "click \"text=Click Here\" 도 Element not found(count 0). find text \"Click Here\" 로 누르면 receipt.popups [\"t42\"], t42 get title \"New Window\", t41 get url …/windows 그대로, 탭 줄 t42 New Window 표지 R. 사진엔 sauce 페이지 위에 'I am a JS Alert' 상자가 겹쳐 보임(dialog status 는 hasDialog false)",
+   "shot": "3.png"
+  },
+  {
+   "id": "4",
+   "check": "내려받기 영수증",
+   "result": "pass",
+   "saw": "{\"file\":\"Images.txt\",\"path\":\"/tmp/mab-reh-dl/one.txt\",\"size\":1145,\"state\":\"completed\"}, ~/Downloads 345개 → 345개",
+   "shot": "4.txt"
+  },
+  {
+   "id": "5",
+   "check": "열리자마자 뜬 대화 상자",
+   "result": "pass",
+   "saw": "tab create 0초 만에 답, dialog {type:alert,message:onload}, dialog accept {accepted:true} 종료 0, get title \"B\"",
+   "shot": "5.png"
+  },
+  {
+   "id": "6",
+   "check": "한 번에 여러 동작 mab js",
+   "result": "pass",
+   "saw": "호출 1회, 출력 23바이트 \"s1 pages 2 books 32\" + 반환 32 (스크립트 6.txt)",
+   "shot": "6.txt"
+  },
+  {
+   "id": "7",
+   "check": "뒷정리",
+   "result": "fail",
+   "saw": "tab close t41·t42·t43 후 tab list 는 t1 사람 하나, 앱 끈 뒤 이 자리 프로세스 0. 그러나 7.png 의 빈 사람 탭 위에 'I am a JS Alert' 상자가 그대로 남아 있음(run-tasks T7 에서 남은 것으로 보이나 원인 확인은 못 함)",
+   "shot": "7.png"
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+{"targetId":"orca-proxy-target","title":"The Internet","url":"https://the-internet.herokuapp.com/download"}
+{"file":"Images.txt","path":"/tmp/mab-reh-dl/one.txt","size":1145,"state":"completed"}
+rc=0
+total 8
+-rw-r--r--@ 1 user  staff  1145 Dec  8 15:03 one.txt
+Downloads 앞 345 뒤      345

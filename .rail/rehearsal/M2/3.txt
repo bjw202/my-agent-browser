@@ -1,0 +1,10 @@
+{"targetId":"orca-proxy-target","title":"The Internet","url":"https://the-internet.herokuapp.com/windows"}
+{"count":0,"selector":"text=Click Here"}
+mab: [t41] Element not found: text=Click Here. Verify the selector, role, or name is correct and the element exists in the DOM.
+rc=1
+--- 우회: find text "Click Here"
+{"clicked":"[data-agent-browser-located='true']","receipt":{"popups":["t42"]}}
+rc=0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t41","title":"The Internet","url":"https://the-internet.herokuapp.com/windows","active":true,"owner":"R","openedBy":"agent"},{"id":"t42","title":"about:blank","url":"about:blank","active":false,"owner":"R","openedBy":"agent","opener":"t41"}]}
+{"title":"New Window"}
+{"url":"https://the-internet.herokuapp.com/windows"}

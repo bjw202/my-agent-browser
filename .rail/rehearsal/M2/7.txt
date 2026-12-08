@@ -1,0 +1,8 @@
+{"closed":"t41"}
+rc=0
+{"closed":"t42"}
+rc=0
+{"closed":"t43"}
+rc=0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":true,"owner":null,"openedBy":"human"}]}
+--- 앱 끈 뒤: ps aux | grep -E 'mab-reh|mab-ab-reh' 줄 수 0, 이 앱 Electron(59627) 없음, agent-browser 프로세스 없음. 사진 7.png: 탭 줄엔 t1 사람만, 그런데 'I am a JS Alert' 상자가 화면에 남음
