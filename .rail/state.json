@@ -174,11 +174,11 @@
     "M2",
     "M3"
   ],
-  "updated": "2026-12-08T07:20:14.128Z",
+  "updated": "2026-12-08T07:24:50.000Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T07:20:14.128Z",
-    "cmd": "worker done M4-3"
+    "at": "2026-12-08T07:24:50.000Z",
+    "cmd": "worker done M4-3-check"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
