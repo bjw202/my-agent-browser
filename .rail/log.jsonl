@@ -196,3 +196,5 @@
 {"t":"2026-12-08T06:31:32.735Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-done","step":"M3-3"}
 {"t":"2026-12-08T06:31:32.737Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"feature-check","step":"M3-3"}
 {"t":"2026-12-08T06:31:32.739Z","event":"step_done","stage":"milestone","milestone":"M3","step":"M3-3","role":"기능","note":"compare 3회: 33/33 대 33/33, 호출 22=22, 바이트 1797≤2587, 최장 호출 2.76초. 확인 must 0","commit":"cdad0e6"}
+{"t":"2026-12-08T06:31:35.886Z","event":"gate_passed","stage":"milestone","milestone":"M3","target":"step-start","step":"M3-5"}
+{"t":"2026-12-08T06:31:35.887Z","event":"step_start","stage":"milestone","milestone":"M3","step":"M3-5","role":"마지막 리뷰"}
