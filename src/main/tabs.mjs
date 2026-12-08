@@ -25,6 +25,18 @@ const PASSWORD_PROBE = `(() => {
   return { count, values, all, focused: isPw(a) }
 })()`
 
+// M9-5: 주 문서의 초점 요소가 비밀번호 칸이 아닌 일반 입력 칸(또는 초점 없음)이면 true. 열린 shadow 는 따라 들어가고, iframe·닫힌 shadow host 등 못 따라가는 곳은 false.
+const FOCUS_PROBE = `(() => {
+  let a = document.activeElement
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement
+  if (!a || a === document.body || a === document.documentElement) return true
+  if (a.shadowRoot) return false
+  const t = a.tagName
+  if (t === 'INPUT') return String(a.type).toLowerCase() !== 'password'
+  if (t === 'TEXTAREA' || t === 'SELECT') return true
+  return a.isContentEditable === true
+})()`
+
 // 풀림 알아채기(D-12 D): 한 프레임 안의 "보이는" 비밀번호 칸 수만 센다(값은 읽지 않는다). 프레임 창이 0×0 이면 그 프레임 칸은 안 센다.
 // 안 보임 = 크기 0·display:none·visibility:hidden·불투명도 0(조상 포함). 이 프레임의 iframe/frame 요소가 같은 잣대로 숨겨졌는지도 kids 에 돌려준다
 // (window[i] 번째 자식 프레임 ↔ 그 요소, 다른 출처여도 WindowProxy 비교는 된다). 부모가 자식 프레임 목록과 같은 차례로 짝지어 숨은 프레임 속 칸을 뺀다.
@@ -687,6 +699,7 @@ export class TabManager extends EventEmitter {
   }
   markStrict(id, why) {
     const tab = this.#tabs.get(id)
+    if (tab && why === 'password') tab.sawPassword = true // M9-5: 까닭이 먼저 다른 것이어도 비밀번호 칸이 있었던 적은 따로 남긴다(판정은 그대로)
     if (!tab || tab.strict) return false
     tab.strict = String(why)
     this.log?.(`로그인한 탭: ${id} (까닭 ${tab.strict})`) // 까닭 낱말만(주소·값 없음)
@@ -710,6 +723,24 @@ export class TabManager extends EventEmitter {
   }
   docGenOf(id) {
     return this.#tabs.get(id)?.docGen ?? 0
+  }
+  // M9-5(D-18 끝 절): 이 탭에 비밀번호 칸이 있었던 적이 있나(정의 1). 입력 대상 확인의 적용 범위를 가르는 데만 쓴다.
+  sawPasswordOf(id) {
+    return this.#tabs.get(id)?.sawPassword === true
+  }
+  // M9-5: 지금 키보드 초점이 "비밀번호 칸이 아닌 일반 입력 칸(또는 초점 없음)"임을 주 문서에서 끝까지 따라가 확인할 수 있나.
+  // iframe·닫힌 shadow 의 host 처럼 앱이 끝까지 못 따라가는 곳, 입력 칸이 아닌 요소, 못 읽음은 모두 false(확인 못 함).
+  async focusPlainOf(id, timeoutMs = 1500) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog) return false
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(false), timeoutMs)))
+    const run = Promise.resolve()
+      .then(() => wc.mainFrame.executeJavaScript(FOCUS_PROBE))
+      .then((v) => v === true)
+      .catch(() => false)
+    return Promise.race([run, limit]).finally(() => clearTimeout(timer))
   }
   strictOf(id) {
     const tab = this.#tabs.get(id)

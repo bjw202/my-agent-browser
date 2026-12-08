@@ -121,6 +121,7 @@ export function isLocalOrigin(url) {
 }
 export const HELPER_ORIGIN_MSG = '시험 도우미 입력은 127.0.0.1·localhost 쪽에서만 됩니다. 비밀번호는 사람이 직접 넣습니다'
 export const SECRET_INPUT_MSG = '비밀번호는 사람이 직접 넣습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 끝났다는 답을 받은 뒤 이어서 하세요'
+export const INPUT_UNCONFIRMED_MSG = '비밀번호 칸이 있었던 쪽에서는 글자를 넣을 칸이 비밀번호 칸이 아님을 확인한 때만 입력합니다. 지금은 확인하지 못했습니다. 칸을 click 이나 focus 로 고르고 snapshot 으로 확인한 뒤 다시 하거나, 사람에게 앱 창에서 직접 넣어 달라고 하세요'
 export const SECRET_SCRIPT_MSG = '비밀번호 칸이 있거나 사람 차례인 쪽에서는 쪽 안 스크립트(eval·wait --fn)를 돌리지 않습니다. 읽기는 snapshot·get 으로 하고, 로그인은 사람에게 앱 창에서 직접 해 달라고 한 뒤 mab --tab <id> wait-human 으로 기다리세요'
 // 쪽 안에서 임의 스크립트를 돌리는 엔진 명령(엔진 도움말 0.43.0): eval(-b·--stdin 포함), wait --fn, 옵션 --restore-check-fn, webmcp invoke(쪽이 내놓은 도구 실행).
 // 시작 때 끼는 init script 는 --init-script·--enable 로 이미 막혀 있다.
@@ -1179,6 +1180,24 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       }
       // 엔진 직전 마지막 사람 차례 확인(M8-8 must 1): 위 확인·기다림을 지나는 사이 사람에게 넘겼거나 풀림이 알려졌으면 보내지 않는다
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
+      // M9-5(D-18 끝 절): 비밀번호 칸이 있었던 탭은 글자를 넣는 그 순간(엔진 바로 앞) 대상이 비밀번호 칸이 아님을 확인할 때만 보낸다. 확인 못 하면 거절.
+      // 선택자 채우기는 엔진에 속성을 물어 지금 있는 칸을 확인한다(없으면 엔진이 기다리다 늦게 생긴 칸도 같은 물음이 본다). 키보드 직접 입력은 초점을 주 문서에서 끝까지 따라가 본다.
+      if (!helperAllowed(req) && tabs.sawPasswordOf?.(id) === true) {
+        const kind = inputKind(view)
+        const unconfirmed = { ok: false, code: 'secret_unreadable', error: INPUT_UNCONFIRMED_MSG, tab: id }
+        if (kind === 'target') {
+          let ty
+          try {
+            ty = await engine.run(id, endpoint, ['get', 'attr', view[1], 'type'])
+          } catch {
+            return unconfirmed
+          }
+          if (!ty?.success) return unconfirmed
+          if (/password/i.test(JSON.stringify(ty.data ?? ''))) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG, tab: id }
+        } else if (kind === 'focus' && typeof tabs.focusPlainOf === 'function') {
+          if (!(await tabs.focusPlainOf(id))) return unconfirmed
+        }
+      }
       if (view[0] === 'frame') {
         if (view[1] === 'main') framed.delete(id)
         else framed.add(id)
