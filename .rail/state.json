@@ -2,7 +2,7 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M9",
-  "step": null,
+  "step": "M9-5",
   "waiting_for": "none",
   "human_ask": null,
   "interview": {
@@ -398,11 +398,11 @@
     "M7",
     "M8"
   ],
-  "updated": "2026-12-08T22:58:21.456Z",
+  "updated": "2026-12-08T23:17:03.580Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T22:58:21.453Z",
-    "cmd": "answer 허락하고 시작해라. 표를 열어 봤고 두 곳만 고친다. (1) M9-1 과 M9-5 는 서로 기다리지 않는데, M9-1 완료 기준과 M9-4 무거운 확인에 \"m4-oopif-focus 7 통과·3 실패 그대로\"가 있다. M9-5 가 끝나면 그 실패 셋이 통과해야 하므로 맞지 않는다. M9-1 은 \"M9-5 전이면 7·3, 뒤면 10/10, 어느 쪽이든 다른 출처 칸 쪽 7은 그대로 통과\"로, M9-4 는 \"10/10\"으로 고쳐라. (2) M9-3 의 tests/skill.test.mjs 고치기는 칸 안내 낱말 기대를 더하는 것만 허락한다. 14줄의 기존 낱말 목록(mab js, frame(, receipt 등)은 하나도 빼지 않는다. 8KB 안에 넣다가 기존 낱말을 빼야 하면 그때 다시 물어라. 고칠 때는 RAIL_ALLOW_TEST_EDIT 로 그 파일만, 커밋 메시지에 까닭을 적는다. M9 는 위험 단계라 M9-4 뒤 레일 감사가 끝나야 M10 을 시작한다."
+    "at": "2026-12-08T23:16:51.804Z",
+    "cmd": "worker done M9-1-check"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
