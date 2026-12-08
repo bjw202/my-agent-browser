@@ -1,0 +1,97 @@
+{
+  "must": [
+    {
+      "what": "사람에게 넘긴 탭에서 대기하던 click 이 뒤늦게 실행된다. M8-3 요소 기다림 중 handoff 를 무시하고, 요소가 보이면 사람 차례를 다시 확인하지 않는다. 실제 앱에서 handoff 성공 뒤 click 성공과 LATE-clicked 를 확인했다.",
+      "where": "src/main/commands.mjs:702, 710, 720, 1119",
+      "repro": "시험 앱에서 /slow/late?ms=1750 탭에 click #late 를 보내고 350ms 뒤 같은 탭에 handoff 를 보내면, handoff 성공 뒤 click 이 성공하고 제목이 LATE-clicked 가 된다."
+    },
+    {
+      "what": "설계 결정 거리(주인 질문). 늦은 요소를 기다리는 중 새 문서의 비밀번호 탐침을 기다리다가 문서가 다시 바뀌고 엄격 표지가 서도, 완료된 탐침의 세대 대신 그 순간의 최신 세대를 기준으로 삼는다. 가짜 탭으로 검증했으며 허용 분류 동작이 처음 확인한 문서와 다른 탭 상태에 보내진다.",
+      "where": "src/main/commands.mjs:685–697, 715–718, 1122–1146",
+      "repro": "createHandler 에 늦은 요소 탐침을 주입해 세대 1→2, 이어진 passwordInfo 안에서 세대 2→3과 strict=true를 세운 뒤 세대 2의 빈 탐침 결과를 반환하면 doc_changed 대신 click 엔진 호출이 1회다."
+    },
+    {
+      "what": "동시 명령이 이동의 시작 커밋 수를 덮는다. 본문 늦음으로 새 문서가 이미 확정되어도 nav_timeout 에 committed:false 와 '앞 쪽 그대로'가 나온다. 실제 앱에서 지금 주소는 새 주소인데 committed:false 였다.",
+      "where": "src/main/commands.mjs:561, 570–577, 1054–1056",
+      "repro": "시험 앱에서 /slow/fast → open /slow/body?ms=8000 --timeout 2200 을 시작하고 900ms 뒤 같은 탭에 wait --url <새 주소> --timeout 3200 을 보내면 open 답이 새 주소와 함께 committed:false 를 돌려준다."
+    },
+    {
+      "what": "화면이 계속 바뀌는데 글자 길이와 요소 수가 같으면 조용하다고 오판한다. 실제 앱에서 글자와 색이 200ms마다 바뀌는 쪽의 click 이 2026ms에 not_found_quiet 로 끝났다.",
+      "where": "src/main/tabs.mjs:52–61, 280–305",
+      "repro": "로컬 쪽에서 같은 길이의 두 문구와 색을 200ms마다 교대하고 3.2초 뒤 단추를 붙인다. 적재 후 곧바로 단추 click 을 보내면 화면 변화 중인데도 2초에 조용하다고 답한다."
+    },
+    {
+      "what": "text= 선택자로 누르면 click 이 find 로 바뀌며 이동 한도 감시에서 빠진다. 머리가 8초 늦는 링크에서 CSS click 은 1232ms 뒤 stopped:true 였으나 text= click 은 8394ms 뒤 stopped:false 였다. mab js 의 text= 클릭도 같은 명령으로 간다.",
+      "where": "src/main/commands.mjs:36–42, 358–370, 983; src/cli/script.mjs:39–45",
+      "repro": "M8-1 늦은 링크 재현과 같은 쪽에서 click '#go' --timeout 1000 을 click 'text=Slow link' --timeout 1000 으로 바꾸면 1.5초 안에 이동을 끊지 못한다."
+    },
+    {
+      "what": "긴 eval의 엔진 내부 응답 한도는 timedOut 필드를 만들지 않는다. 실제 앱에서 무한 eval 이 39.275초 뒤 엔진의 Resource temporarily unavailable 로 끝나 eval_timeout·late 를 놓쳤고, 다음 eval 도 secret_unreadable 로 실패했다. 단위 재현이 주입한 timedOut 과 실제 엔진 실패 형태가 다르므로 기존 M8-4 고침으로 이 길을 덮지 못한다.",
+      "where": "src/main/engine.mjs:37–48, src/main/commands.mjs:581–595; .rail/check/M8-4/eval-engine-cap.test.mjs",
+      "repro": "시험 앱에서 비밀번호 칸 없는 로컬 쪽을 열고 eval 'while(true){}' --timeout 60000 뒤 eval '1+1' 을 보내 첫 응답의 eval_timeout·late 와 두 번째 명령 성공을 검사한다."
+    },
+    {
+      "what": "S10의 60초 한도에 별도 명령 길이 남아 있다. 옛 wait --url 앱 폴링은 timeout 을 제한하지 않아, 명시적으로 61000을 준 실제 앱 요청은 61007ms 뒤에 답했다. 사람 차례 대기와 별개다.",
+      "where": "src/main/commands.mjs:1184–1191",
+      "repro": "시험 앱에서 로컬 쪽을 연 뒤 wait --url <절대 맞지 않는 로컬 주소> --timeout 61000 을 보내 답까지 잰다."
+    }
+  ],
+  "nice": [
+    {
+      "what": "(가) 소켓 경로에 공백이 있으면 ps 환경을 공백으로 자른 비교가 실패한다. 기본 경로에는 공백이 없다. 식별 실패 뒤에도 소켓과 stream 표지를 지워 살아 있는 데몬을 다음 정리에서 찾기 어려워지며, ps 출력 확인과 kill 사이 PID 재사용 여지도 남는다. 환경 글 자체의 기록·출력 경로는 확인되지 않았다.",
+      "where": "src/main/engine.mjs:117–142"
+    },
+    {
+      "what": "(나) 아직 엄격/사람 차례 표지가 없는 이동 중 탭은 secret_input 보다 navigating 이 먼저 올 수 있다. 그 응답은 엔진 입력을 발생시키지 않는다.",
+      "where": "src/main/commands.mjs:1011–1024"
+    },
+    {
+      "what": "(다) DOMContentLoaded 에 닿지 않는 본문 스트림의 복구 안내는 wait --load 가 끝나지 않을 수 있다는 점과 reload/open 으로 복구하는 경우를 구분하면 더 정확하다.",
+      "where": "src/main/tabs.mjs:187–211, src/main/commands.mjs:675–682"
+    },
+    {
+      "what": "(라) 계속 열린 SSE 는 진행 중 요청으로 남아 없는 요소 판정이 25초까지 걸린다.",
+      "where": "src/main/tabs.mjs:260–305"
+    },
+    {
+      "what": "(마) 요청과 화면 변화가 전혀 없는 타이머 예약은 2초 조용함을 넘겨 생기는 요소를 기다려 준다는 보장이 없다. 이 한계를 skill 에 적을 수 있다.",
+      "where": "src/main/commands.mjs:376–383, 720–727, src/cli/skill.mjs"
+    },
+    {
+      "what": "(바) 같은 문서에서 나중에 생기는 비밀번호 칸에 이미 보내진 fill 이 닿는 옛 경쟁은 남는다. 일반 fill의 엔진 요소 대기가 이미 같은 조건을 허용하며, 이번 검토에서 그 기존 예의 입력 가능 범위가 넓어졌다는 증거는 찾지 못했다. 새 문서 세대 경쟁은 위 must 에 올렸다.",
+      "where": "src/main/commands.mjs:702–728, 761–782, 1120–1146"
+    },
+    {
+      "what": "(사) 정상 반환한 eval 의 나중 타이머는 직후 앞뒤 비교의 범위 밖이다. timeout 이후 비교도 새로 만든 비밀번호 칸을 앞 값 배열의 없는 항목에서 지우거나 제거할 수 없다. 임의 페이지 코드의 사후 검사 보장으로 설명하기에는 제약이 있다.",
+      "where": "src/main/commands.mjs:1223–1231, src/main/tabs.mjs:860–882"
+    },
+    {
+      "what": "(아) 이동할 기록이 없는 back·forward 가 기존처럼 성공한다. 실제 이동을 시도해 beforeunload 에 막힌 경우는 따로 판정되며, 재현 준비 변경은 실제 앞으로 갈 기록을 만든다.",
+      "where": ".rail/check/M8-5/reload-leave.test.mjs:29–44"
+    },
+    {
+      "what": "(자) mab skill 은 본문과 CLI 출력 모두 실측 8168바이트로 여유가 24바이트다. 압축 과정에서 dialog 반환형이 빠졌고, 새 eval 안내는 late 및 그 뜻을 생략한다. 한 줄 CLI 는 자연어 오류, 소켓 및 mab js 내부는 오류 코드를 전달한다.",
+      "where": "src/cli/skill.mjs, src/cli/mab.mjs:212–220, src/cli/script.mjs:9–16"
+    },
+    {
+      "what": "(차) 비밀번호 칸 하나를 둔 작은/표 5천 행 쪽에서 get title 중앙값은 6/1738ms, click 중앙값은 243/1996ms였다(각 5회). 시험 도우미로 초기 사람 차례를 풀고 측정했다. 명령 전체 시간이라 접근성 트리만의 몫은 분리하지 못했다.",
+      "where": "src/main/tabs.mjs:772–805, src/main/commands.mjs:1019, 1259"
+    },
+    {
+      "what": "운영체제별 프로세스 조회가 engine.mjs 의 엔진 패키지 경로 밖으로 늘었다. ps eww 와 POSIX 신호 선택을 어댑터에 묶고 조회 불가 상태를 구별할 필요가 있다.",
+      "where": "src/main/engine.mjs:117–142, CLAUDE.md:26"
+    },
+    {
+      "what": "명령 흐름 지도에 이동, 요소 확인, 코드 중단, unload 감시의 중첩과 책임이 없다. 같은 요청에 여러 타이머와 탭 공유 맵이 중첩되어 앞 요청과 뒤 요청의 상태 구분이 어렵다.",
+      "where": "CLAUDE.md 코드 지도, src/main/commands.mjs:557–731, 1192–1218"
+    },
+    {
+      "what": "T19/T20 장면 검증은 실제 앱을 타고 건너뜀을 별도 집계한다. 다만 새 오류의 구조화 코드·필드는 문자열 확인으로 대신하고, 다음 eval 값은 JSON 에 숫자 2가 들어 있는지만 확인한다. 바쁜 쪽 시험도 마지막 실패 상태까지 기다려 검사하지 않는다. 허가받은 M8-3 (a)/(b) 분리와 M8-5 기록 준비 수정은 해당 재현의 판정을 약하게 하지 않았다.",
+      "where": "scripts/tasks.mjs:420–483, tests/m8-3-app.test.mjs:74–80, tests/m8-3-quiet.test.mjs:162–178, .rail/check/M8-5/reload-leave.test.mjs"
+    },
+    {
+      "what": "eval --timeout 1500.5 는 실제 앱에서 구체적 쓰는 법 대신 예상 밖 오류가 된다. CLI 의 반올림 목록에 eval 이 없고, 소켓과 mab js 의 인자도 evalCap 계산 전에 정수화하지 않는다.",
+      "where": "src/cli/mab.mjs:27, 140–152; src/main/commands.mjs:326–352"
+    }
+  ]
+}
