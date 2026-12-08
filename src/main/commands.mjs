@@ -70,6 +70,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
+    if (args[0] === 'dialog' && args[1] === 'status') return null // 읽기: 답에 이미 대화 상자가 있다(M2-2 확인 nice)
     if (args[0] !== 'dialog') await sleep(settleMs) // 누른 직후 열리는 새 창 신호를 기다린다
     const { popups = [], downloads = [] } = tabs.takeReceipt(id)
     const r = {}
@@ -154,6 +155,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           const rec = await waiting
           r = rec && rec.state === 'completed' ? { success: true, data: rec } : { success: false, error: rec ? `내려받기가 끝나지 않았습니다 (${rec.state})` : `${timeout / 1000}초 안에 내려받기가 시작되지 않았습니다. 누를 곳이 파일 링크인지 snapshot 으로 보세요` }
         }
+      } else if (args[0] === 'wait' && args[1] === '--url' && (!args[2] || args[2].startsWith('--'))) {
+        return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> wait --url <주소 무늬> [--timeout ms]', tab: id }
       } else if (args[0] === 'wait' && args[1] === '--url' && args[2] && tabs.urlOf && tabs.isLoading) {
         // 엔진의 wait --url 은 쪽이 넘어가는 도중에 시작하면 주소가 맞아도 끝까지 기다린다(M2 에서 봄). 앱이 탭 주소를 직접 본다.
         const timeout = Number(args[args.indexOf('--timeout') + 1]) || 25_000
