@@ -652,6 +652,26 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     return r
   }
 
+  // 나가기 전 확인에 막힌 이동을 곧바로 알아챈다(M8-5-fix): 엔진 명령 도중 그 탭의 will-prevent-unload 셈이 늘면 엔진 답(reload 는 적재를 10초 기다리고, back·forward 는 성공 답)을 기다리지 않고 돌아온다.
+  // 남은 엔진 명령은 그 탭 데몬 줄을 붙들 수 있어 잠깐 기다려 끝나지 않으면 그 탭 데몬만 끝낸다(M8-1 길). 엔진이 먼저 성공으로 돌아와도 새 문서가 확정되지 않았고 셈이 늘었으면 막힘으로 본다.
+  const runWithLeaveWatch = async (id, args, leave0, commit0, run) => {
+    if (typeof tabs.leaveBlockCountOf !== 'function' || !NAVIGATIONS.has(args[0]) || args[0] === 'pushstate') return run()
+    const job = run()
+    job.catch(() => {})
+    let done = false
+    job.then(() => (done = true), () => (done = true))
+    const blocked = () => tabs.leaveBlockCountOf(id) > leave0 && (tabs.commitCountOf?.(id) ?? commit0) === commit0
+    while (!done && !blocked()) await Promise.race([job.then(() => true, () => true), sleep(50)])
+    if (done && !blocked()) return job
+    if (!done) {
+      const settled = await Promise.race([job.then(() => true, () => true), sleep(NAV_SETTLE_MS).then(() => false)])
+      if (!settled) await engine.killDaemon?.(id)
+      return { success: false, data: null, error: '' }
+    }
+    const r = await job.catch(() => null)
+    return r?.success ? { success: false, data: null, error: '' } : (r ?? { success: false, data: null, error: '' })
+  }
+
   // 이동이 끝나기를 한도(요청이 앱에 닿은 때부터)까지 기다린다. 못 끝나면 엔진에 보내지 않는 `navigating` 답을, 끝났거나 기다릴 까닭이 없으면 null.
   const waitNavigation = async (id, endpoint, args, t0) => {
     const limit = navWaitMs(args)
@@ -1131,6 +1151,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         else framed.add(id)
       }
       let r
+      let leaveWatch = null
       if (args[0] === 'dialog' && tabs.handleDialog) {
         // 대화 상자는 앱이 그 탭 디버거로 바로 푼다(엔진은 대화 상자가 뜬 쪽에 새로 붙지 못해 16초 뒤 실패, M2-4 리뷰).
         if (args[1] === 'status') r = { success: true, data: dialog ? { hasDialog: true, ...dialog } : { hasDialog: false } }
@@ -1171,6 +1192,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       } else {
         // 새 이동 명령이 왔는데 앞 이동 명령이 엔진 줄에 남아 있으면 앞 것을 끊는다(이동 멈춤 + 그 탭 데몬 끝내기, M8-1 길): 다시 불러오기가 앞 이동 뒤에 줄 서지 않게
         const leave0 = tabs.leaveBlockCountOf?.(id) ?? 0
+        const commit0 = tabs.commitCountOf?.(id) ?? 0
         const mine = NAVIGATIONS.has(args[0]) ? { t: Date.now(), starts: tabs.navStartCountOf?.(id) ?? 0, superseded: false } : null
         if (mine) {
           const prev = navJobs.get(id)
@@ -1182,10 +1204,12 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           navJobs.set(id, mine)
         }
         try {
-          r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => engine.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args) }))))
+          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => engine.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args) })))))
         } finally {
           if (mine && navJobs.get(id) === mine) navJobs.delete(id)
         }
+        // 링크 click 이 일으킨 이동이 나가기 전 확인에 막히면 성공 답은 그대로 두고 영수증에 한 줄만 붙인다(M8-5-fix nice 1): 아래 영수증 뒤에서 셈을 견준다
+        if (!mine && r.success && ACTIONS.has(args[0])) leaveWatch = { leave0, commit0 }
         // 나가기 전 확인에 막힌 이동(M8-5): 엔진 오류 글이 아니라 그 탭의 will-prevent-unload 신호로 가른다
         if (mine && !r.success && !r.timedOut && !r.nav && !mine.superseded && args[0] !== 'pushstate' && (tabs.leaveBlockCountOf?.(id) ?? 0) > leave0) {
           r = { success: false, data: null, leave: true, error: `이 쪽이 나가기 전 확인을 걸어 이동하지 않고 쪽에 남았습니다(지금 주소 ${tabs.urlOf?.(id) ?? ''}). 입력을 저장·취소 단추로 끝내거나 사람에게 물어보세요.` }
@@ -1227,7 +1251,9 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       }
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
       const [receipt0, loggedOut] = await Promise.all([receiptOf(id, args, urlBefore, !!r.nav), loginBegin ? tabs.loginCheck(id, loginBegin) : null])
-      const receipt = loggedOut ? { ...(receipt0 ?? {}), loggedOut } : receipt0
+      const leftOn = leaveWatch && (tabs.leaveBlockCountOf?.(id) ?? 0) > leaveWatch.leave0 && (tabs.commitCountOf?.(id) ?? 0) === leaveWatch.commit0
+      const receipt1 = loggedOut ? { ...(receipt0 ?? {}), loggedOut } : receipt0
+      const receipt = leftOn ? { ...(receipt1 ?? {}), leaveBlocked: true } : receipt1
       // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
       const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? []), ...(tabs.lastSecretsOf?.(id) ?? [])] : []
       // 출력 관문: 명령이 끝난 지금의 쿠키·저장소 값(이 명령이 새로 받은 것 포함)을 새로 읽어 가린다

@@ -61,7 +61,7 @@ alert·confirm 이 뜬 탭은 dialog 말고 다른 명령을 곧바로 거절한
 ## 사람 차례 (로그인이 풀렸을 때)
 - 동작 답에 \`receipt.loggedOut\`(까닭 한 낱말)이 오거나 명령이 \`사람 차례입니다\` 로 거절되면(code \`human_turn\`, 종료 코드 1) 서버가 로그인을 잊은 것이다. 그 탭은 사람 차례: 앱 창에 띠가 뜨고 사람이 로그인한다. **AI 는 로그인하지 않는다**(비밀번호 칸 입력은 거절된다).
 - 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증을 기다리는 탭은 get url·title·text·count, snapshot, screenshot). 동작(hover·scroll·focus 포함)·eval·open 은 거절. 답 뒤에 로그인 칸이 새로 생겨도 다음 동작은 \`human_turn\` 거절.
-- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`(\`before\` 를 열어 이어 한다). 사람 차례가 아니면 \`{waited:false}\`. 한도(기본 30분) 뒤 종료 코드 1.
+- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`(\`before\` 를 열어 이어 한다). 사람 차례가 아니면 \`{waited:false}\`. 한도(기본 30분) 뒤 종료 1.
 - 넘기기: \`mab --tab t3 handoff "메모"\`(\`await p.handoff("메모")\`)로 사람 차례를 열고 wait-human. \`takeover\`(\`await p.takeover()\`)는 스스로 넘긴 탭만 되찾고, 로그인 풀림 차례는 거절(종료 코드 1).
 
 ## 한 줄 명령 (가볍게 하나만 볼 때)
@@ -73,10 +73,10 @@ mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "
 \`\`\`
 --tab 없는 탭 명령은 거절(종료 코드 2). 답은 JSON 한 줄, 실패는 오류 한 줄(종료 코드 1).
 - 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 이동을 멈추고 실패 줄에 \`committed\`(true 면 새 쪽 일부, false 면 앞 쪽 그대로)·\`stopped\`·지금 주소.
-- 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 가 곧바로 \`leave_blocked\`(쪽에 남음). 입력을 끝내거나 사람에게 묻기.
-- 이동 중: 주 문서가 오는 탭에 명령을 보내면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\` 한 줄. \`wait --load\` 로 더 기다리거나 \`reload\`·\`open\` 으로 다시 연다.
-- eval 10초 넘으면 \`eval_timeout\`(늦게 일어날 수도).
-- 없는 요소: \`--timeout\` 없는 click·fill·get text 는 요소가 없고 2초 조용(요청·화면 변화 없음)하면 \`not_found_quiet\` 한 줄로 끊긴다(늦게 뜨거나 바쁘면 기다림). 오래 기다릴 땐 \`wait <선택자>\`.
+- 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 는 곧바로 \`leave_blocked\`, 링크 click 은 ok 에 \`receipt.leaveBlocked\`(쪽에 남음). 입력은 끝내거나 묻기.
+- 이동 중: 주 문서가 오는 탭에 명령하면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\` 한 줄. \`wait --load\` 로 더 기다리거나 \`reload\`·\`open\` 으로 다시 연다.
+- eval 10초 넘으면 \`eval_timeout\`.
+- 없는 요소: \`--timeout\` 없는 click·fill·get text 는 요소가 없고 2초 조용(요청·화면 변화 없음)하면 \`not_found_quiet\` 한 줄로 끊긴다(늦게 뜨거나 바쁘면 기다림). 오래는 \`wait <선택자>\`.
 
 ## 아끼기
 - 관찰은 필요한 만큼: \`snapshot({interactive:true, compact:true})\`, 사진은 꼭 필요할 때만. 안 함: 로그인·실제 제출.
