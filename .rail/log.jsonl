@@ -333,3 +333,6 @@
 {"t":"2026-12-08T08:11:27.919Z","event":"worker_start","stage":"milestone","milestone":"M5","step":"M5-2-check","agent":"claude","role":"check","terminal":"structworker_72b61a86-4303-4a91-8024-480de3172515","dispatch":"ctx_0bc960c6df99","name":"M5-2-check mab login forget 확인","spec":".orchestration/M5-2-check-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T08:12:17.857Z","event":"worker_done","stage":"milestone","milestone":"M5","step":"M5-2-check","result":"ok","dispatch":"ctx_0bc960c6df99","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T08:12:17.857Z","event":"worker_closed","stage":"milestone","milestone":"M5","step":"M5-2-check","terminal":"structworker_72b61a86-4303-4a91-8024-480de3172515","dispatch":"ctx_0bc960c6df99"}
+{"t":"2026-12-08T08:12:22.287Z","event":"gate_passed","stage":"milestone","milestone":"M5","target":"step-done","step":"M5-2"}
+{"t":"2026-12-08T08:12:22.288Z","event":"gate_passed","stage":"milestone","milestone":"M5","target":"feature-check","step":"M5-2"}
+{"t":"2026-12-08T08:12:22.289Z","event":"step_done","stage":"milestone","milestone":"M5","step":"M5-2","role":"기능","note":"확인 must 0·nice 2(지우기 실패해도 지웠다고 답함, 에이전트도 부를 수 있음), node --test 116, 실제 앱에서 forget 뒤 껐다 켜면 로그인 쪽·다시 로그인하면 다음 실행 유지·데몬 0 · 커밋 5660725","commit":null}
