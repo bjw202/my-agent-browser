@@ -1,10 +1,11 @@
 // 앱 시작점: 창 하나, 위에 탭 줄, 아래에 지금 탭. 조종 길은 탭마다 다리(tabs.mjs)뿐이고,
 // 앱 전체를 여는 원격 디버깅 포트 스위치는 쓰지 않는다(판정 보고 위험 2).
-import { app, BaseWindow, ipcMain, WebContentsView } from 'electron'
+import { app, BaseWindow, ipcMain, session, WebContentsView } from 'electron'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHandler } from './commands.mjs'
+import { attachDownloads } from './downloads.mjs'
 import { Engine } from './engine.mjs'
 import { APP_NAME, engineSocketDir, mabHome, socketPath } from './paths.mjs'
 import { startServer } from './server.mjs'
@@ -46,6 +47,7 @@ export async function startService(tabs, env = process.env) {
   const swept = await engine.sweep()
   if (swept.length) console.log(`[mab] 지난번 데몬 ${swept.length}개를 닫았습니다`)
   tabs.beforeClose = (id, endpoint) => engine.close(id, endpoint)
+  attachDownloads(session.defaultSession, tabs, path.join(mabHome(env), 'downloads'))
   const server = await startServer(createHandler({ tabs, engine }), { socketPath: socketPath(env) })
   const closeAll = async () => {
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
@@ -64,7 +66,7 @@ if (process.env.MAB_NO_AUTOSTART !== '1') {
     startApp()
       .then(async ({ tabs }) => {
         service = await startService(tabs)
-        await tabs.create({ url: 'about:blank' })
+        await tabs.create({ url: 'about:blank', openedBy: 'human' }) // 앱이 사람에게 여는 첫 탭
         console.log(`[mab] 준비됨. 소켓: ${socketPath()}`)
       })
       .catch((e) => {

@@ -1,0 +1,8 @@
+const task = await taskSpace("T8"), page = task.page("p1")
+await page.goto("https://the-internet.herokuapp.com/download")
+const href = await page.evaluate(() => (l => l.find(h => h.endsWith(".txt")) ?? l[0])([...document.querySelectorAll(".example a")].map(a => a.getAttribute("href"))))
+const dl = page.waitForEvent("download", { timeout: 30000 })
+await page.click(`a[href="${href}"]`)
+await (await dl).saveAs("__DIR__/T8.bin")
+const { statSync } = await import("node:fs")
+console.log(JSON.stringify({ space: task.spaceId, path: "__DIR__/T8.bin", size: statSync("__DIR__/T8.bin").size }))

@@ -53,12 +53,14 @@ export async function startServer(handler, { socketPath }) {
     })
   })
   fs.chmodSync(socketPath, 0o600)
+  const mine = fs.statSync(socketPath).ino
   return {
     close: () =>
       new Promise((resolve) => {
         server.close(() => resolve())
         try {
-          fs.unlinkSync(socketPath)
+          // 끄는 중에 새 앱이 같은 자리에 소켓을 만들었으면 그것은 지우지 않는다(다시 띄울 때 새 소켓이 사라지던 일)
+          if (fs.statSync(socketPath).ino === mine) fs.unlinkSync(socketPath)
         } catch {}
       })
   }

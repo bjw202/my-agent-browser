@@ -5,18 +5,18 @@ import path from 'node:path'
 import { NEED_TAB } from '../main/commands.mjs'
 import { socketPath } from '../main/paths.mjs'
 
-export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요)
+export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요). 자세한 안내: mab skill
 
-  mab tab list                         열린 탭 목록
-  mab tab create [--url <주소>]         새 탭을 열고 탭 id 를 돌려줌 (적재 끝까지 기다림)
-  mab tab close <id>                   탭 닫기 (그 탭 엔진 데몬도 닫힘)
-  mab tab show <id>                    창에서 그 탭을 앞으로
-  mab --tab <id> <명령...>              그 탭에 agent-browser 명령 실행 (--tab 없이는 거절)
-      예) mab --tab t2 get title | snapshot -i | click "li.next a" | fill "#q" "글자"
-          wait --load load | eval "document.title" | screenshot shot.png | open <주소>
+  mab tab list | create [--url <주소>] | close <id> | show <id>
+  mab --tab <id> <명령...>              그 탭에 명령 하나 (--tab 없이는 거절)
+      예) get title | snapshot -i | click "li.next a" | fill "#q" "글자" | open <주소>
+          wait --url "**/done" | wait --text "끝" | eval "document.title" | screenshot a.png
+          upload "#file" a.txt | download "a.pdf-link" 저장.pdf | dialog accept [글] | dialog dismiss
+  mab js [파일 | -e '<코드>' | 표준 입력]  스크립트 한 번에 여러 동작 (tab("t3"), newTab(주소), tabs())
 
+  동작 답에는 일이 있을 때만 receipt 가 붙음: popups(새 창이 된 탭 id), dialog(떠 있는 대화 상자), url(바뀐 주소), downloads
   --session <이름>   탭을 만든 에이전트 이름(탭 줄에 표시). 환경 변수 MAB_SESSION 도 됨
-  결과는 JSON 한 줄. 실패는 표준 오류에 한 줄과 종료 코드 1, 쓰는 법 잘못·거절(--tab 없음 등)은 2, 앱이 꺼져 있으면 3`
+  결과는 JSON 한 줄. 종료 코드: 0 성공, 1 실패(표준 오류에 한 줄), 2 쓰는 법 잘못·거절(--tab 없음 등), 3 앱 꺼짐`
 
 // 파일 경로를 받는 명령은 mab 를 부른 폴더 기준으로 바꾼다(앱은 다른 폴더에서 돈다).
 const PATH_ARG = { screenshot: 1, pdf: 1, download: 2, upload: 2 }
@@ -47,15 +47,44 @@ export function parseArgs(argv, env = process.env) {
   rest.push(...body.slice(0, end))
   if (rest.length === 0 && tab !== null) return { error: `탭 ${tab || ''} 에 보낼 명령을 적으세요 (예: mab --tab ${tab || 't1'} get title)` }
   if (rest.length === 0 || rest[0] === '--help' || rest[0] === '-h' || rest[0] === 'help') return { help: true }
-  if (rest[0] === 'tab' && ['list', 'create', 'close', 'show'].includes(rest[1])) {
+  // mab js: 스크립트 한 번에 여러 동작(D-05 B). 탭은 스크립트 안에서 tab("t3") 로 적는다.
+  if (rest[0] === 'js') return { script: rest.slice(1), session }
+  if (rest[0] === 'skill') return { skill: true }
+  // 작업 공간: space create [이름] [--url 주소] | list | finish <s> [--keep t3,t5] | handoff <s>(다음 판)
+  if (rest[0] === 'space') {
     const sub = rest[1]
     const more = rest.slice(2)
+    const opt = (name) => {
+      const out = []
+      for (let i = 0; i < more.length; i++) if (more[i] === name && more[i + 1] !== undefined) out.push(more[++i])
+      return out
+    }
+    const plain = more.filter((x, i) => !x.startsWith('--') && !(i > 0 && more[i - 1].startsWith('--')))
+    if (sub === 'create') return { req: { op: 'space-create', name: plain.join(' ') || session || undefined, url: opt('--url')[0] } }
+    if (sub === 'list') return { req: { op: 'space-list' } }
+    if (['finish', 'handoff', 'takeover'].includes(sub)) {
+      if (!plain[0]) return { error: `어느 작업 공간인지 적으세요: mab space ${sub} <s1> (목록: mab space list)` }
+      return { req: { op: `space-${sub}`, space: plain[0], keep: opt('--keep').flatMap((k) => k.split(',')).filter(Boolean) } }
+    }
+    return { error: '쓰는 법: mab space create [이름] | list | finish <id> [--keep t3,t5]' }
+  }
+  if (rest[0] === 'tab' && ['list', 'create', 'close', 'show', 'adopt', 'release'].includes(rest[1])) {
+    const sub = rest[1]
+    const more = rest.slice(2)
+    let space
+    for (let i = 0; i < more.length; i++) if (more[i] === '--space') space = more[i + 1]
     if (sub === 'create') {
       for (let i = 0; i < more.length; i++) if (more[i] === '--url') url = more[++i]
+      else if (more[i] === '--space') i++
       else if (!more[i].startsWith('--')) url = more[i]
-      return { req: { op: 'tab-create', url, session } }
+      return { req: { op: 'tab-create', url, session, ...(space ? { space } : {}) } }
     }
     if (sub === 'list') return { req: { op: 'tab-list' } }
+    if (sub === 'adopt') {
+      const id = more.find((x, i) => !x.startsWith('--') && more[i - 1] !== '--space') ?? tab
+      if (!id || !space) return { error: '쓰는 법: mab tab adopt <탭 id> --space <작업 공간 id>' }
+      return { req: { op: 'tab-adopt', tab: id, space } }
+    }
     const id = more.find((x) => !x.startsWith('--')) ?? tab
     if (!id) return { error: `어느 탭인지 적으세요: mab tab ${sub} <id> (열린 탭 보기: mab tab list)` }
     return { req: { op: `tab-${sub}`, tab: id } }
@@ -65,6 +94,7 @@ export function parseArgs(argv, env = process.env) {
   const args = [...rest]
   const at = PATH_ARG[args[0]]
   if (at && args[at] && !args[at].startsWith('-')) args[at] = path.resolve(args[at])
+  if (args[0] === 'upload') for (let i = 3; i < args.length && !args[i].startsWith('-'); i++) args[i] = path.resolve(args[i]) // 올릴 파일 여럿
   return { req: { op: 'run', tab, args, session, cwd: process.cwd() } }
 }
 
@@ -97,7 +127,28 @@ export function send(req, { sock = socketPath(), timeoutMs = 120_000 } = {}) {
 export async function main(argv = process.argv.slice(2), { out = process.stdout, err = process.stderr } = {}) {
   const p = parseArgs(argv)
   if (p.help) return out.write(HELP + '\n'), 0
+  if (p.skill) {
+    const { SKILL } = await import('./skill.mjs')
+    return out.write(SKILL), 0
+  }
   if (p.error) return err.write(`mab: ${p.error}\n`), 2
+  if (p.script) {
+    const { readScript, runScript } = await import('./script.mjs')
+    let code
+    try {
+      code = readScript(p.script)
+    } catch (e) {
+      return err.write(`mab js: 스크립트를 읽지 못했습니다 (${e.message})\n`), 2
+    }
+    try {
+      await runScript(code, { send, session: p.session, out })
+      return 0
+    } catch (e) {
+      err.write(`mab js: ${String(e?.message ?? e).split('\n')[0]}\n`)
+      if (e?.receipt) err.write(`receipt ${JSON.stringify(e.receipt)}\n`)
+      return e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1
+    }
+  }
   const res = await send(p.req)
   if (res.down) {
     err.write('mab: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요.\n')

@@ -1,0 +1,5 @@
+const task = await taskSpace("T2"), page = task.page("p1")
+await page.goto("https://books.toscrape.com/")
+await page.click('a[href="catalogue/category/books/travel_2/index.html"]')
+await page.waitForSelector("ol.row article.product_pod")
+console.log(JSON.stringify({ space: task.spaceId, ...await page.evaluate(() => ({ h1: document.querySelector("h1").textContent.trim(), titles: [...document.querySelectorAll("article.product_pod h3 a")].map(a => a.title) })) }))

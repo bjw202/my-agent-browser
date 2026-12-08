@@ -13,6 +13,14 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MAB = path.join(ROOT, 'bin', 'mab.mjs')
 const runs = Number(process.argv[process.argv.indexOf('--runs') + 1]) || (process.argv.includes('--runs') ? 3 : 1)
 const SESSION = `run-tasks-${process.pid}`
+// --only T1-T5 또는 --only T6,T8 : 고른 과제만
+const onlyArg = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null
+const only = onlyArg
+  ? onlyArg.split(',').flatMap((x) => {
+      const m = x.match(/^T(\d+)-T(\d+)$/)
+      return m ? Array.from({ length: +m[2] - +m[1] + 1 }, (_, i) => `T${+m[1] + i}`) : [x]
+    })
+  : null
 
 function mab(args) {
   return new Promise((resolve, reject) => {
@@ -35,6 +43,7 @@ const driver = {
     return t.id
   },
   run: (tab, args) => mab(['--tab', tab, ...args]),
+  adopt: (tab) => made.push(tab),
   closePage: (tab) => mab(['tab', 'close', tab])
 }
 
@@ -57,7 +66,7 @@ try {
   process.exit(3)
 }
 const shotDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mab-shots-'))
-const { ok, total } = await runAll(driver, { runs, shotDir, log: (l) => console.log(l) })
+const { ok, total } = await runAll(driver, { runs, shotDir, only, log: (l) => console.log(l) })
 await new Promise((r) => setTimeout(r, 500)) // 데몬은 close 답 뒤 ~100ms 안에 끝난다
 const left = (await liveSessions()).filter((s) => made.some((id) => s.endsWith(`-${id}`)))
 console.log(`사진 폴더: ${shotDir}`)

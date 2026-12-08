@@ -1,0 +1,8 @@
+const task = await taskSpace("T4"), a = task.page("p1")
+await a.goto("https://quotes.toscrape.com/")
+const b = await task.newPage()
+await b.goto("https://httpbin.org/forms/post")
+await b.fill("input[name=custname]", "Kim Test")
+await b.fill("input[name=custtel]", "010-0000-0000")
+const v = await b.evaluate(() => [document.querySelector("input[name=custname]").value, document.querySelector("input[name=custtel]").value])
+console.log(JSON.stringify({ space: task.spaceId, a: await a.title(), name: v[0], tel: v[1] }))

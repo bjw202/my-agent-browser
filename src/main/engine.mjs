@@ -35,7 +35,10 @@ export function buildInvocation({ session, endpoint, args, env }) {
 
 function exec(file, args, opts) {
   return new Promise((resolve) => {
-    execFile(file, args, { maxBuffer: 64 * 1024 * 1024, timeout: 60_000, ...opts }, (err, stdout, stderr) => {
+    const o = { maxBuffer: 64 * 1024 * 1024, timeout: 60_000, ...opts }
+    execFile(file, args, o, (err, stdout, stderr) => {
+      // 시간 초과로 끊긴 것은 따로 알린다(앱이 "지금 어느 문서인지" 안내를 붙인다)
+      if (err?.killed) return resolve({ success: false, data: null, error: `${o.timeout / 1000}초 안에 끝나지 않았습니다`, timedOut: o.timeout })
       let j = null
       try {
         j = JSON.parse(stdout)
@@ -44,6 +47,13 @@ function exec(file, args, opts) {
       resolve({ success: false, data: null, error: (String(stderr || stdout).trim() || err?.message || '엔진이 답하지 않았습니다').slice(0, 2000) })
     })
   })
+}
+
+// 명령 하나의 시간 상한: 기본 30초, 명령에 --timeout <ms> 가 있으면 그보다 5초 길게(최대 5분).
+export function commandTimeout(args) {
+  const i = args.indexOf('--timeout')
+  const asked = i >= 0 ? Number(args[i + 1]) : NaN
+  return Number.isFinite(asked) && asked > 0 ? Math.min(asked + 5_000, 300_000) : 30_000
 }
 
 export class Engine {
@@ -67,7 +77,7 @@ export class Engine {
     if (!endpoint) return { success: false, data: null, error: `탭 ${tabId} 의 다리가 아직 없습니다` }
     const session = this.sessionOf(tabId)
     const inv = buildInvocation({ session, endpoint, args, env: this.env })
-    const r = await exec(inv.file, inv.args, { env: inv.env, ...(cwd && fs.existsSync(cwd) ? { cwd } : {}) })
+    const r = await exec(inv.file, inv.args, { env: inv.env, timeout: commandTimeout(args), ...(cwd && fs.existsSync(cwd) ? { cwd } : {}) })
     await this.closeStream(session, endpoint)
     return r
   }

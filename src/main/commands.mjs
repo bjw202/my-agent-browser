@@ -1,6 +1,8 @@
 // mab 요청을 탭 관리(tabs)와 엔진(engine)으로 나눠 보낸다. 요청 꼴: { op, tab, args, url, session, cwd }.
 // 결과 꼴: { ok: true, data } | { ok: false, error, code? }
 
+import { HUMAN_TAB, Spaces } from './spaces.mjs'
+
 const NO_TAB_HINT = '열린 탭 보기: mab tab list'
 // D-03(A): 탭을 적지 않은 명령은 거절한다. "지금 탭"으로 보내면 여러 에이전트가 서로의 탭을 읽는다(판정 보고에서 관찰).
 export const NEED_TAB = `어느 탭인지 --tab <id>로 적으세요 (${NO_TAB_HINT})`
@@ -16,7 +18,10 @@ const BLOCKED_OPTIONS = new Set([
 const BLOCKED_COMMANDS = new Set(['connect', 'stream', 'dashboard', 'session', 'install', 'upgrade', 'mcp'])
 // 엔진의 tab 명령은 엔진 안의 번호(늘 t1 처럼 보임)를 돌려줘, 에이전트가 mab 탭 id 로 착각하면 남의 탭으로 간다(M1-3 리뷰).
 
+// 여러 동작 몰아 하기는 mab js 로만 한다(D-05 B). 엔진 batch 는 안쪽 명령이 위 검사를 돌아가는 구멍이라 막는다.
 export function blockedReason(args) {
+  if (args[0] === 'batch') return '여러 동작은 mab js 로 몰아 하세요 (엔진의 batch 는 쓰지 않습니다). 쓰는 법: mab skill'
+  if (args[0] === 'wait' && args.includes('--download')) return '내려받기는 mab --tab <id> download <누를 곳> <저장 경로> 로 하세요'
   if (args[0] === 'tab') return '탭은 mab tab list / create / close / show 로 다루세요 (엔진의 tab 명령은 쓰지 않습니다)'
   if (BLOCKED_COMMANDS.has(args[0])) return `mab 에서는 쓰지 않는 명령입니다: ${args[0]}`
   if (args[0] === 'get' && args[1] === 'cdp-url') return '조종 주소는 mab 밖으로 내보내지 않습니다'
@@ -32,7 +37,42 @@ export function redact(value, endpoint) {
   return JSON.parse(JSON.stringify(value ?? null).split(token).join('<가림>'))
 }
 
-export function createHandler({ tabs, engine }) {
+// 대화 상자가 뜬 탭에 다른 명령을 보내면 엔진이 60초 멈추므로 곧바로 이 한 줄로 거절한다(D-07 A).
+export function dialogMessage(id, d) {
+  const what = `${d.type}${d.message ? ` "${d.message.slice(0, 80)}"` : ''}`
+  return `대화 상자가 떠 있습니다 (${what}). 먼저 mab --tab ${id} dialog accept${d.type === 'prompt' ? ' [글]' : ''} 또는 dialog dismiss`
+}
+
+// 영수증(receipt)을 붙일 동작: 누르기·입력·이동처럼 새 창·대화 상자·내려받기를 부를 수 있는 것
+const ACTIONS = new Set(['click', 'dblclick', 'fill', 'type', 'press', 'keyboard', 'check', 'uncheck', 'select', 'hover', 'drag', 'open', 'back', 'forward', 'reload', 'eval', 'mouse', 'find', 'upload', 'download', 'dialog', 'scroll', 'focus', 'pushstate'])
+const SCROLL_RETRY = new Set(['click', 'dblclick', 'hover', 'check', 'uncheck', 'fill', 'type', 'focus', 'select'])
+const NAVIGATIONS = new Set(['open', 'back', 'forward', 'reload', 'pushstate'])
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// 주소 무늬: ** 는 아무 글자, * 는 / 를 뺀 글자. 무늬가 없으면 주소 전체가 같아야 한다.
+export function urlMatcher(pattern) {
+  const p = String(pattern)
+  if (!p.includes('*')) return (u) => u === p
+  const re = new RegExp('^' + p.split('**').map((part) => part.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('.*') + '$')
+  return (u) => re.test(u)
+}
+
+export function createHandler({ tabs, engine, settleMs = 120, spaces = new Spaces(tabs) }) {
+  // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
+  const receiptOf = async (id, args, urlBefore) => {
+    if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
+    if (args[0] !== 'dialog') await sleep(settleMs) // 누른 직후 열리는 새 창 신호를 기다린다
+    const { popups = [], downloads = [] } = tabs.takeReceipt(id)
+    const r = {}
+    if (popups.length) r.popups = popups
+    const d = tabs.dialogOf?.(id)
+    if (d) r.dialog = d
+    const url = tabs.urlOf?.(id)
+    if (url && urlBefore !== undefined && url !== urlBefore && !NAVIGATIONS.has(args[0])) r.url = url
+    if (downloads.length) r.downloads = downloads
+    return Object.keys(r).length ? r : null
+  }
+
   const tabOrError = (id) => {
     const tab = id && tabs.get(id)
     return tab ? null : { ok: false, code: 'no_tab', error: `탭 ${id} 가 없습니다 (${NO_TAB_HINT})` }
@@ -42,14 +82,34 @@ export function createHandler({ tabs, engine }) {
     if (op === 'tab-list') return { ok: true, data: { tabs: tabs.list() } }
     if (op === 'tab-create') {
       const url = typeof req.url === 'string' && req.url ? req.url : 'about:blank'
+      if (req.space) {
+        const sp = spaces.get(req.space)
+        if (!sp) return { ok: false, code: 'usage', error: `작업 공간 ${req.space} 가 없습니다 (mab space list)` }
+        return { ok: true, data: await tabs.create({ url, owner: sp.name, space: sp.id, openedBy: 'agent', activate: true }) }
+      }
       const info = await tabs.create({ url, owner: typeof req.session === 'string' && req.session ? req.session : null, activate: true })
       return { ok: true, data: info }
     }
+    // 작업 공간(D-09 A): 만들기·목록·끝내기, 사람 탭 받아 쓰기·돌려주기
+    if (op === 'space-create') return { ok: true, data: await spaces.create({ name: req.name ?? req.session, url: typeof req.url === 'string' && req.url ? req.url : undefined }) }
+    if (op === 'space-list') return { ok: true, data: { spaces: spaces.list() } }
+    if (op === 'space-finish' || op === 'tab-adopt' || op === 'tab-release') {
+      const r =
+        op === 'space-finish'
+          ? await spaces.finish(req.space, Array.isArray(req.keep) ? req.keep.filter((k) => typeof k === 'string') : [])
+          : op === 'tab-adopt'
+            ? spaces.adopt(req.tab, req.space)
+            : spaces.release(req.tab)
+      return r.error ? { ok: false, code: 'usage', error: r.error } : { ok: true, data: r }
+    }
+    if (op === 'space-handoff' || op === 'space-takeover')
+      return { ok: false, code: 'usage', error: '사람에게 넘기기·이어받기는 다음 판(로그인 유지와 함께)입니다. 지금은 사람에게 할 일을 말로 알리고 멈추세요' }
     if (op === 'tab-close' || op === 'tab-show') {
       if (typeof req.tab !== 'string' || !req.tab.trim()) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(req.tab)
       if (miss) return miss
       if (op === 'tab-show') return { ok: true, data: { shown: tabs.activate(req.tab), tab: req.tab } }
+      if (!spaces.closable(tabs.get(req.tab))) return { ok: false, code: 'usage', error: HUMAN_TAB(req.tab) }
       await tabs.close(req.tab) // 데몬 close 는 tabs.beforeClose 에서 기다려 끝낸다(사람이 × 로 닫을 때도 같은 길)
       return { ok: true, data: { closed: req.tab } }
     }
@@ -62,11 +122,53 @@ export function createHandler({ tabs, engine }) {
       if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(id)
       if (miss) return miss
+      if (!tabs.endpointOf(id) && tabs.whenReady) await tabs.whenReady(id) // 새 창으로 막 생긴 탭
       if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
       const endpoint = tabs.endpointOf(id)
-      const r = await engine.run(id, endpoint, req.args, { cwd: req.cwd })
+      const args = req.args
+      const dialog = tabs.dialogOf?.(id)
+      if (dialog && args[0] !== 'dialog') return { ok: false, code: 'dialog_open', error: dialogMessage(id, dialog), tab: id }
+      if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
+      const urlBefore = tabs.urlOf?.(id)
+      let r
+      if (args[0] === 'download') {
+        // 엔진은 다리 연결에서 내려받기를 거절하므로 앱이 받는다(D-08 A): 경로를 걸어 두고 누른 뒤 끝날 때까지 기다린다.
+        if (args.length < 3 || !tabs.armDownload) return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> download <누를 곳> <저장 경로>', tab: id }
+        const timeout = Number(args[args.indexOf('--timeout') + 1]) || 30_000
+        const waiting = tabs.armDownload(id, args[2], timeout)
+        r = await engine.run(id, endpoint, ['click', args[1]], { cwd: req.cwd })
+        if (r.success) {
+          const rec = await waiting
+          r = rec && rec.state === 'completed' ? { success: true, data: rec } : { success: false, error: rec ? `내려받기가 끝나지 않았습니다 (${rec.state})` : `${timeout / 1000}초 안에 내려받기가 시작되지 않았습니다. 누를 곳이 파일 링크인지 snapshot 으로 보세요` }
+        }
+      } else if (args[0] === 'wait' && args[1] === '--url' && args[2] && tabs.urlOf && tabs.isLoading) {
+        // 엔진의 wait --url 은 쪽이 넘어가는 도중에 시작하면 주소가 맞아도 끝까지 기다린다(M2 에서 봄). 앱이 탭 주소를 직접 본다.
+        const timeout = Number(args[args.indexOf('--timeout') + 1]) || 25_000
+        const match = urlMatcher(args[2])
+        const end = Date.now() + timeout
+        while (Date.now() < end && !(match(tabs.urlOf(id)) && !tabs.isLoading(id)) && !tabs.dialogOf?.(id)) await sleep(50)
+        const url = tabs.urlOf(id)
+        r = match(url) ? { success: true, data: { url } } : { success: false, error: `${timeout / 1000}초 동안 주소가 ${args[2]} 이 되지 않았습니다. 지금 탭 ${id}: ${url}` }
+      } else {
+        r = await engine.run(id, endpoint, args, { cwd: req.cwd })
+        // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
+        if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
+          await engine.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd })
+          r = await engine.run(id, endpoint, args, { cwd: req.cwd })
+        }
+      }
+      if (!r.success && r.timedOut) {
+        // 멈춘 이동 끊기: 지금 어느 문서인지와 다음에 할 일을 알려 준다.
+        const stopped = tabs.stopLoading?.(id)
+        const d = tabs.dialogOf?.(id)
+        r.error = d ? dialogMessage(id, d) : `${r.timedOut / 1000}초 안에 끝나지 않았습니다${stopped ? '(멈춘 이동을 끊음)' : ''}. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''} — 다시 하기 전에 mab --tab ${id} get url 이나 snapshot -i 로 보세요`
+      }
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
-      return r.success ? { ok: true, data: redact(r.data, endpoint), tab: id } : { ok: false, error: redact(r.error, endpoint), tab: id }
+      const receipt = await receiptOf(id, args, urlBefore)
+      if (!r.success) return { ok: false, error: redact(r.error, endpoint), tab: id, ...(receipt ? { receipt: redact(receipt, endpoint) } : {}) }
+      const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
+      if (receipt) data.receipt = receipt
+      return { ok: true, data: redact(data, endpoint), tab: id }
     }
     return { ok: false, code: 'usage', error: `모르는 요청입니다: ${op}` }
   }

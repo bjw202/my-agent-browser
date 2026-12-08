@@ -9,7 +9,8 @@ window.mabTabs.onTabs((tabs) => {
       const id = Object.assign(document.createElement('span'), { className: 'id', textContent: t.id })
       const title = Object.assign(document.createElement('span'), { className: 'title', textContent: t.title || t.url || '새 탭' })
       el.append(id, title)
-      if (t.owner) el.append(Object.assign(document.createElement('span'), { className: 'owner', textContent: t.owner }))
+      const who = t.owner || (t.openedBy === 'human' ? '사람' : '')
+      if (who) el.append(Object.assign(document.createElement('span'), { className: 'owner', textContent: who }))
       const x = Object.assign(document.createElement('button'), { className: 'x', textContent: '×', title: '탭 닫기' })
       x.addEventListener('click', (e) => {
         e.stopPropagation()

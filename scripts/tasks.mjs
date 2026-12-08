@@ -1,10 +1,12 @@
-// T1~T5 과제 (판정 보고 browser-verdict.md 2절). driver 만 바꿔 엔진 단독·mab 양쪽에서 같은 순서로 돈다.
+// T1~T5 과제 (판정 보고 browser-verdict.md 2절), T6~T11 은 2판 새 과제(기획서 S3, 공개 연습 사이트만, 제출 없음). driver 만 바꿔 엔진 단독·mab 양쪽에서 같은 순서로 돈다.
 // driver: { newPage(url) -> 탭 id, run(탭 id, args) -> data(실패면 throw), closePage(탭 id) }
 import fs from 'node:fs'
 
 const QUOTES = 'https://quotes.toscrape.com/'
 const BOOKS = 'https://books.toscrape.com/'
 const FORM = 'https://httpbin.org/forms/post'
+const NET = 'https://the-internet.herokuapp.com'
+const MYSTERY = 'https://books.toscrape.com/catalogue/category/books/mystery_3/index.html'
 
 function must(cond, msg) {
   if (!cond) throw new Error(msg)
@@ -67,20 +69,98 @@ export const TASKS = {
     const head = fs.readFileSync(shotPath).subarray(0, 4).toString('hex')
     must(head === '89504e47' && st.size > 5000, `사진 ${st.size}바이트 ${head}`)
     return { pages: [p], calls: 1, note: `PNG ${st.size}바이트`, uncounted: 1 }
+  },
+  // 새 창: 누르면 새 mab 탭이 생기고 영수증 popups 에 그 id 가 온다. 원래 탭은 그대로.
+  async T6(d) {
+    const p = await d.newPage(`${NET}/windows`)
+    const r = await d.run(p, ['click', "a[href='/windows/new']"])
+    const w = r.receipt?.popups?.[0]
+    must(w, `영수증에 새 탭 없음 ${JSON.stringify(r)}`)
+    d.adopt?.(w)
+    const t = await d.run(w, ['get', 'text', 'h3'])
+    const u = await d.run(p, ['get', 'url'])
+    must(t.text === 'New Window', `새 탭 글 ${t.text}`)
+    must(u.url === `${NET}/windows`, `원래 탭 주소 ${u.url}`)
+    return { pages: [p, w], note: `새 탭 ${w} "${t.text}"` }
+  },
+  // 대화 상자: alert 수락, confirm 수락·거절. 뜬 채 다른 명령은 곧바로 거절(60초 멈춤 없음).
+  // Electron 에는 prompt() 창이 없어(null 을 돌려줌) prompt 는 넣지 않는다.
+  async T7(d) {
+    const p = await d.newPage(`${NET}/javascript_alerts`)
+    const seen = []
+    const a = await d.run(p, ['click', "button[onclick='jsAlert()']"])
+    must(a.receipt?.dialog?.message === 'I am a JS Alert', `영수증 대화 상자 ${JSON.stringify(a.receipt)}`)
+    const t0 = performance.now()
+    const blocked = await d.run(p, ['get', 'title']).then(() => null, (e) => e.message)
+    must(blocked?.includes('대화 상자가 떠 있습니다') && performance.now() - t0 < 5000, `뜬 채 명령: ${blocked}`)
+    await d.run(p, ['dialog', 'accept'])
+    seen.push((await d.run(p, ['get', 'text', '#result'])).text)
+    await d.run(p, ['click', "button[onclick='jsConfirm()']"])
+    await d.run(p, ['dialog', 'accept'])
+    seen.push((await d.run(p, ['get', 'text', '#result'])).text)
+    await d.run(p, ['click', "button[onclick='jsConfirm()']"])
+    await d.run(p, ['dialog', 'dismiss'])
+    seen.push((await d.run(p, ['get', 'text', '#result'])).text)
+    must(JSON.stringify(seen) === JSON.stringify(['You successfully clicked an alert', 'You clicked: Ok', 'You clicked: Cancel']), `결과 ${seen}`)
+    return { pages: [p], note: seen.join(' / ') }
+  },
+  // 내려받기: 첫 .txt 파일 링크(없으면 첫 링크)를 정한 경로에 저장.
+  async T8(d, { shotPath }) {
+    const p = await d.newPage(`${NET}/download`)
+    const href = await evalJson(d, p, `JSON.stringify((l => l.find(h => h.endsWith('.txt')) ?? l[0])([...document.querySelectorAll('.example a')].map(a => a.getAttribute('href'))))`)
+    const dest = shotPath.replace(/\.png$/, '-download.bin')
+    const r = await d.run(p, ['download', `a[href="${href}"]`, dest])
+    must(r.state === 'completed' && fs.statSync(dest).size === r.size && r.size > 0, `내려받기 ${JSON.stringify(r)}`)
+    return { pages: [p], note: `${r.file} ${r.size}바이트` }
+  },
+  // 올리기: 파일 칸에 파일을 고르기만 하고 제출하지 않는다.
+  async T9(d, { shotPath }) {
+    const file = shotPath.replace(/\.png$/, '-upload.txt')
+    fs.writeFileSync(file, 'mab upload test\n')
+    const p = await d.newPage(`${NET}/upload`)
+    await d.run(p, ['upload', '#file-upload', file])
+    const name = await evalJson(d, p, `JSON.stringify(document.querySelector('#file-upload').files[0]?.name ?? null)`)
+    must(name === file.split('/').pop(), `고른 파일 ${name}`)
+    return { pages: [p], note: `고른 파일 ${name}` }
+  },
+  // 여러 쪽 목록: "next" 가 없을 때까지 넘기며 모은다.
+  async T10(d) {
+    const p = await d.newPage(MYSTERY)
+    const all = []
+    for (let i = 0; i < 10; i++) {
+      const r = await evalJson(d, p, `JSON.stringify({t: [...document.querySelectorAll('article.product_pod h3 a')].map(a => a.title), next: !!document.querySelector('li.next a')})`)
+      all.push(...r.t)
+      if (!r.next) break
+      await d.run(p, ['click', 'li.next a'])
+      await d.run(p, ['wait', '--fn', `location.pathname.endsWith('page-${i + 2}.html') && document.readyState === 'complete'`])
+    }
+    must(new Set(all).size === 32, `책 ${new Set(all).size}권`)
+    return { pages: [p], note: `Mystery ${all.length}권` }
+  },
+  // 프레임: frameset 안 네 칸 글 읽기 + iframe 편집기 안 글 쓰고 다시 읽기.
+  async T11(d) {
+    const p = await d.newPage(`${NET}/nested_frames`)
+    const cells = await evalJson(d, p, `JSON.stringify((() => { const f = (doc, n) => doc.querySelector('frame[name=' + n + ']').contentDocument; const top = f(document, 'frame-top'); return ['frame-left', 'frame-middle', 'frame-right'].map(n => f(top, n).body.innerText.trim()).concat(f(document, 'frame-bottom').body.innerText.trim()) })())`)
+    must(JSON.stringify(cells) === JSON.stringify(['LEFT', 'MIDDLE', 'RIGHT', 'BOTTOM']), `프레임 글 ${cells}`)
+    await d.run(p, ['open', `${NET}/iframe`])
+    const text = await evalJson(d, p, `JSON.stringify((() => { const b = document.querySelector('#mce_0_ifr').contentDocument.body; b.innerText = 'mab 프레임 글'; return b.innerText.trim() })())`)
+    must(text === 'mab 프레임 글', `편집기 글 ${text}`)
+    return { pages: [p], note: `${cells.join(',')} + 편집기` }
   }
 }
 
 // 과제를 runs 번 돌린다. 각 과제 시간은 newPage 포함 명령 시간 합(과제 끝 탭 닫기는 뺌).
-export async function runAll(d, { runs = 3, shotDir, log = console.log } = {}) {
+export async function runAll(d, { runs = 3, shotDir, log = console.log, only = null } = {}) {
   let ok = 0
   let total = 0
   for (let r = 1; r <= runs; r++) {
     for (const [name, fn] of Object.entries(TASKS)) {
+      if (only && !only.includes(name)) continue
       total++
       const t0 = performance.now()
       // 과제가 연 탭을 모두 적어 두고, 과제가 실패해도 끝에 닫는다(남은 데몬 0, M0-3 확인)
       const opened = []
-      const tracked = { ...d, newPage: async (url) => { const id = await d.newPage(url); opened.push(id); return id } }
+      const tracked = { ...d, newPage: async (url) => { const id = await d.newPage(url); opened.push(id); return id }, adopt: (id) => { opened.push(id); d.adopt?.(id) } }
       let res
       try {
         res = await fn(tracked, { shotPath: `${shotDir}/${name}-run${r}.png` })

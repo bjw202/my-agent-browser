@@ -21,15 +21,20 @@ export class TabManager extends EventEmitter {
   }
 
   // 새 탭을 만들고 주소를 연 뒤(적재 끝까지 기다림) 다리를 붙인다. owner 는 탭을 만든 세션 이름(사람이면 null).
-  async create({ url = 'about:blank', owner = null, activate = true } = {}) {
+  // opener 가 있으면(페이지가 연 새 창, D-06 B) 그 탭의 주인을 물려받고, 여는 탭의 영수증 popups 에 이 탭 id 를 곧바로 남긴다.
+  // space 는 작업 공간 id, openedBy 는 'agent' | 'human'(사람이 열었거나 돌려받은 탭, spaces.mjs).
+  async create({ url = 'about:blank', owner = null, activate = true, opener = null, space = null, openedBy = 'agent' } = {}) {
     const id = `t${this.#next++}`
     const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } })
-    const tab = { id, view, owner, proxy: null, endpoint: null }
+    const tab = { id, view, owner, space, openedBy, proxy: null, endpoint: null, dialog: null, popups: [], downloads: [], opener: opener?.id ?? null }
+    let markReady
+    tab.ready = new Promise((r) => (markReady = r))
     this.#tabs.set(id, tab)
+    opener?.popups.push(id)
     const wc = view.webContents
-    // 새 창 열기는 막고 같은 탭에서 연다(에이전트가 모르는 탭이 생기지 않게).
+    // 페이지가 새 창을 열면 막고, 같은 주인의 새 mab 탭으로 연다(원래 탭은 그대로 남는다).
     wc.setWindowOpenHandler(({ url: next }) => {
-      void wc.loadURL(next).catch(() => {})
+      if (/^https?:|^about:blank$/.test(next)) void this.create({ url: next, owner: tab.owner, space: tab.space, activate: false, opener: tab }).catch(() => {})
       return { action: 'deny' }
     })
     for (const ev of ['page-title-updated', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, () => this.#changed())
@@ -43,16 +48,94 @@ export class TabManager extends EventEmitter {
       tab.loadError = String(e?.message ?? e)
     }
     if (!this.#tabs.has(id)) throw new Error(`탭 ${id} 가 여는 도중 닫혔습니다`)
-    tab.proxy = new CdpWsProxy(wc)
-    tab.endpoint = await tab.proxy.start()
+    try {
+      tab.proxy = new CdpWsProxy(wc)
+      tab.endpoint = await tab.proxy.start()
+      this.#watchDialogs(tab)
+    } finally {
+      markReady()
+    }
     this.#changed()
     return this.info(tab)
+  }
+
+  // 다리가 디버거를 붙일 때 Page.enable 을 해 두므로, 같은 디버거의 신호로 대화 상자가 떴는지 안다(D-07 A).
+  #watchDialogs(tab) {
+    const dbg = tab.view.webContents.debugger
+    dbg.on('message', (_e, method, params) => {
+      if (method === 'Page.javascriptDialogOpening')
+        tab.dialog = { type: params?.type ?? 'alert', message: String(params?.message ?? '').slice(0, 300), ...(params?.type === 'prompt' ? { defaultPrompt: params?.defaultPrompt ?? '' } : {}) }
+      else if (method === 'Page.javascriptDialogClosed' || method === 'Page.frameNavigated' && !params?.frame?.parentId) tab.dialog = null
+    })
+  }
+
+  // 다리가 붙을 때까지 기다린다(새 창으로 막 생긴 탭에 곧바로 명령이 와도 되게). 없는 탭이면 false.
+  async whenReady(id, timeoutMs = 15_000) {
+    const tab = this.#tabs.get(id)
+    if (!tab) return false
+    await Promise.race([tab.ready, new Promise((r) => setTimeout(r, timeoutMs))])
+    return !!tab.endpoint
+  }
+
+  dialogOf(id) {
+    return this.#tabs.get(id)?.dialog ?? null
+  }
+
+  urlOf(id) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    return wc && !wc.isDestroyed() ? wc.getURL() : ''
+  }
+
+  isLoading(id) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    return !!wc && !wc.isDestroyed() && wc.isLoading()
+  }
+
+  // 영수증에 담을 것을 꺼낸다: 이 탭이 연 새 탭, 이 탭에서 끝난 내려받기. 꺼내면 비운다.
+  takeReceipt(id) {
+    const tab = this.#tabs.get(id)
+    if (!tab) return {}
+    const out = { popups: tab.popups.splice(0), downloads: tab.downloads.splice(0) }
+    return out
+  }
+
+  // 내려받기(D-08 A): webContents 로 어느 탭 것인지 찾는다. 탭들이 기본 세션을 같이 써서 신호는 한곳으로 모인다.
+  tabOfContents(wc) {
+    for (const t of this.#tabs.values()) if (t.view.webContents === wc) return t
+    return null
+  }
+
+  // `download <누를 곳> <경로>`: 다음 내려받기를 이 경로로 받게 걸어 두고, 끝나면 풀리는 약속을 돌려준다.
+  armDownload(id, savePath, timeoutMs = 30_000) {
+    const tab = this.#tabs.get(id)
+    if (!tab) return Promise.resolve(null)
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (tab.pendingDownload?.resolve === done) tab.pendingDownload = null
+        resolve(null)
+      }, timeoutMs)
+      const done = (rec) => {
+        clearTimeout(timer)
+        resolve(rec)
+      }
+      tab.pendingDownload = { path: savePath, resolve: done }
+    })
+  }
+
+  // 멈춘 이동 끊기: 적재 중이면 멈춘다.
+  stopLoading(id) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (wc && !wc.isDestroyed() && wc.isLoading()) {
+      wc.stop()
+      return true
+    }
+    return false
   }
 
   info(tab) {
     const wc = tab.view.webContents
     const dead = wc.isDestroyed()
-    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner }
+    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}) }
   }
 
   list() {
@@ -61,6 +144,15 @@ export class TabManager extends EventEmitter {
 
   get(id) {
     return this.#tabs.get(id) ?? null
+  }
+
+  // 작업 공간·주인 바꾸기(spaces.mjs 만 부른다)
+  assign(id, fields) {
+    const tab = this.#tabs.get(id)
+    if (!tab) return false
+    for (const k of ['space', 'owner', 'openedBy']) if (k in fields) tab[k] = fields[k]
+    this.#changed()
+    return true
   }
 
   // engine 만 부른다: 그 탭의 다리 주소. 탭이 없거나 다리가 아직 없으면 null.

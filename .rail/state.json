@@ -3,8 +3,12 @@
   "stage": "done",
   "milestone": null,
   "step": null,
-  "waiting_for": "none",
-  "human_ask": null,
+  "waiting_for": "human",
+  "human_ask": {
+    "q": "이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)",
+    "kind": "approve",
+    "at": "2026-12-08T04:24:00.210Z"
+  },
   "interview": {
     "asked": 4
   },
@@ -70,11 +74,11 @@
     "M0",
     "M1"
   ],
-  "updated": "2026-12-08T03:41:16.269Z",
+  "updated": "2026-12-08T04:24:00.210Z",
   "busy": {
-    "who": "claude:135e526e-da0c-4023-a1c2-0a3431af4363",
-    "at": "2026-12-08T03:40:51.532Z",
-    "cmd": "answer 됨 (조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: M1 섞임 막기 장면 S2 됨)"
+    "who": "claude:903722d5-6c14-4fef-85c4-438287798294",
+    "at": "2026-12-08T04:23:57.179Z",
+    "cmd": "status"
   },
-  "leader_session": "135e526e-da0c-4023-a1c2-0a3431af4363"
+  "leader_session": "903722d5-6c14-4fef-85c4-438287798294"
 }

@@ -89,3 +89,4 @@
 {"t":"2026-12-08T03:41:16.239Z","event":"gate_passed","stage":"check","milestone":"M1","target":"close","via":"advance"}
 {"t":"2026-12-08T03:41:16.269Z","event":"milestone_closed","stage":"check","milestone":"M1","scene":{"result":"pass","note":"(조정자가 전한 주인 답, 2026-12-08 채팅에서 직접 판정: M1 섞임 막기 장면 S2 됨)","at":"2026-12-08T03:40:51.536Z","rehearsal":{"pass":8,"total":8}},"sheet_marked":true,"grade":"누적 0번","unplanned":{"now":0,"total":0}}
 {"t":"2026-12-08T03:41:16.270Z","event":"stage_advance","stage":"done","milestone":null,"from":"check","to":"done"}
+{"t":"2026-12-08T04:24:00.210Z","event":"human_ask","stage":"done","milestone":null,"q":"이렇게 고친 기획서대로 갈까요? (맞음 / 고칠 문장)","kind":"approve"}

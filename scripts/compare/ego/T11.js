@@ -1,0 +1,6 @@
+const task = await taskSpace("T11"), page = task.page("p1")
+await page.goto("https://the-internet.herokuapp.com/nested_frames")
+const cells = await page.evaluate(() => { const f = (doc, n) => doc.querySelector(`frame[name=${n}]`).contentDocument; const top = f(document, "frame-top"); return ["frame-left", "frame-middle", "frame-right"].map(n => f(top, n).body.innerText.trim()).concat(f(document, "frame-bottom").body.innerText.trim()) })
+await page.goto("https://the-internet.herokuapp.com/iframe")
+const editor = await page.evaluate(() => { const b = document.querySelector("#mce_0_ifr").contentDocument.body; b.innerText = "mab 프레임 글"; return b.innerText.trim() })
+console.log(JSON.stringify({ space: task.spaceId, cells, editor }))
