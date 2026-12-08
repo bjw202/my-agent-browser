@@ -538,3 +538,9 @@
 {"t":"2026-12-08T12:11:37.027Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-4-fix","agent":"claude","role":"fix","terminal":"structworker_95a2511d-bf32-49ba-8c05-86ca3c6fa1f9","dispatch":"ctx_0a29c8b4d87a","name":"M7-4-fix 시험 수치 셈 구멍 둘","spec":".orchestration/M7-4-fix-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T12:14:52.376Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-4-fix","result":"ok","dispatch":"ctx_0a29c8b4d87a","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T12:14:52.376Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-4-fix","terminal":"structworker_95a2511d-bf32-49ba-8c05-86ca3c6fa1f9","dispatch":"ctx_0a29c8b4d87a"}
+{"t":"2026-12-08T12:14:52.566Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-4"}
+{"t":"2026-12-08T12:14:52.567Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"feature-check","step":"M7-4"}
+{"t":"2026-12-08T12:14:52.568Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-4","role":"기능","note":"확인 must 2(과제 0개 성공, 우회 셈 늘 0) 고침(192af24), 재현 2/2, node --test 208(직접), run-tasks 3/3 건너뜀 0, T-05 종료 0, long-run 11/11 우회 0, 앱·데몬 0 · 기능 커밋 47a6f35","commit":"192af24"}
+{"t":"2026-12-08T12:15:17.161Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-5"}
+{"t":"2026-12-08T12:15:17.162Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-5","role":"기능"}
+{"t":"2026-12-08T12:15:24.580Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-5","agent":"claude","role":"feature","terminal":"structworker_422b20ad-5f1c-4cd3-9c58-5ce3491b1b1a","dispatch":"ctx_bd5273756ef1","name":"M7-5 손으로 넘기기·되찾기 (handoff / takeover)","spec":".orchestration/M7-5-spec.md","via":"orca-agent"}
