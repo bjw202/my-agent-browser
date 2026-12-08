@@ -1,0 +1,5 @@
+{"must":[],"nice":[
+{"what":"scripts/compare.mjs 마지막 판정(process.exitCode)은 mab 성공 수만 보고 ego 성공 수는 보지 않는다. 완료 기준은 두 도구 33/33 이므로 ego 가 실패해도 종료 코드가 0 이 될 수 있다(줄에는 ego 성공이 찍힘)."},
+{"what":"T8 판정은 r.size 와 파일 크기를 견주지만 두 도구 스크립트 모두 size 를 같은 파일에서 읽거나(ego statSync) 도구가 준 값이라, ego 쪽은 size>0 만 실질 검사다. 내려받은 내용(예: 쪽에 적힌 크기나 첫 글자)을 견주면 더 단단하다."},
+{"what":"T11 ego 는 evaluate 로 iframe 본문 innerText 를 직접 바꾸고, mab 는 p.frame().fill() 로 입력한다. 입력 이벤트 유무가 달라 '같은 일'이 아니다(ego 에게 쉬운 쪽이라 mab 에 불리한 방향이라 기준 위반은 아님). 3판 T17 에서 맞출 것."}
+]}
