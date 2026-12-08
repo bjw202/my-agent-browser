@@ -1,0 +1,4 @@
+항목 3 (사진 없음: 창 사진으로 보일 것이 없어 글 출력으로 대신)
+open /slow/head?ms=12000 (셸 뒤) 중 같은 탭 get title: 5016ms code=navigating "이 탭은 아직 이동 중입니다(지금 주소 .../slow/fast). mab --tab t2 wait --load 로 더 기다리거나 reload·open 으로 다시 불러오세요."
+click '#b' --timeout 1000: 1040ms code=navigating (같은 한 줄)
+이동 끝난 뒤(open 12246ms) get title: 8ms SLOWHEAD

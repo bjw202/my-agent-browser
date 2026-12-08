@@ -1,0 +1,1 @@
+뒷정리: 내 앱 pid·흉내 사이트 pid 닫음(SIGTERM), 이 레포 Electron/agent-browser/intranet-sim 프로세스 0, 소켓 폴더 비어 있음, 앞 앱 이름 시작 전·항목 5 뒤·끝 모두 Orca, 임시 자리 두 곳 지움, 운영체제 창 안 뜸

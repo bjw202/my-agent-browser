@@ -1,0 +1,4 @@
+항목 5 (사진 없음: 글 출력으로 대신)
+eval 'while(true){}': 10221ms code=eval_timeout late=true "쪽 코드가 10초 안에 끝나지 않아 끊었습니다. 이미 건 타이머·요청은 늦게 일어날 수 있습니다." 곧바로 eval '1+1': 222ms result 2
+eval 'new Promise(()=>{})': 10336ms 같은 code·late·글, 곧바로 eval '1+1': 354ms result 2
+앞 앱 이름(항목 5 뒤): Orca

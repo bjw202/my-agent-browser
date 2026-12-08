@@ -1,0 +1,5 @@
+항목 4 (사진 없음: 글 출력으로 대신)
+/slow/fast click '#nope': 2034ms code=not_found_quiet "요소 #nope 가 없고 쪽이 2초 동안 조용했습니다"
+/slow/late?ms=2000 연 곧바로 click '#late': 성공 2110ms, 이어 get title 8ms LATE-clicked
+/slow/busy click '#nope': 25158ms code=not_found "25초 안에 생기지 않았습니다(쪽은 계속 바쁨)" (3초에 안 끊김, 60000 안)
+the-internet /dynamic_loading/1 click 'button' 241ms, get text '#finish' 11ms "Hello World!"

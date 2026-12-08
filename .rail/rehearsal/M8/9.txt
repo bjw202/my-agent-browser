@@ -1,0 +1,17 @@
+회차 1 T19s 성공 3.84초 — 머리 늦음 답 1260ms get 46ms committed:false / 본문 늦음 답 1368ms get 179ms committed:true
+회차 1 T19 성공 2.44초 — httpbin /delay/3 답 1258ms get 48ms committed:false
+회차 1 T20s 성공 26.85초 — 조용한 쪽 없는 요소 답 2069ms 다음 명령 48ms / 늦은 요소 성공 2264ms / 끝없는 고리 끊김 답 10295ms 다음 eval 266ms / 안 풀리는 약속 끊김 답 10375ms 다음 eval 385ms
+회차 1 T20 성공 29.34초 — the-internet 조용한 쪽 없는 요소 답 2075ms 다음 명령 49ms / Start 뒤 Hello World! 읽음 / the-internet 끝없는 고리 끊김 답 10253ms 다음 eval 267ms / the-internet 안 풀리는 약속 끊김 답 10375ms 다음 eval 393ms
+회차 2 T19s 성공 3.85초 — 머리 늦음 답 1268ms get 46ms committed:false / 본문 늦음 답 1368ms get 175ms committed:true
+회차 2 T19 성공 2.53초 — httpbin /delay/3 답 1263ms get 49ms committed:false
+회차 2 T20s 성공 26.86초 — 조용한 쪽 없는 요소 답 2071ms 다음 명령 49ms / 늦은 요소 성공 2259ms / 끝없는 고리 끊김 답 10283ms 다음 eval 266ms / 안 풀리는 약속 끊김 답 10377ms 다음 eval 393ms
+회차 2 T20 성공 29.93초 — the-internet 조용한 쪽 없는 요소 답 2077ms 다음 명령 52ms / Start 뒤 Hello World! 읽음 / the-internet 끝없는 고리 끊김 답 10252ms 다음 eval 271ms / the-internet 안 풀리는 약속 끊김 답 10378ms 다음 eval 395ms
+회차 3 T19s 성공 3.86초 — 머리 늦음 답 1261ms get 51ms committed:false / 본문 늦음 답 1365ms get 182ms committed:true
+회차 3 T19 성공 2.45초 — httpbin /delay/3 답 1261ms get 48ms committed:false
+회차 3 T20s 성공 26.84초 — 조용한 쪽 없는 요소 답 2072ms 다음 명령 48ms / 늦은 요소 성공 2249ms / 끝없는 고리 끊김 답 10276ms 다음 eval 255ms / 안 풀리는 약속 끊김 답 10378ms 다음 eval 398ms
+회차 3 T20 성공 30.82초 — the-internet 조용한 쪽 없는 요소 답 2073ms 다음 명령 49ms / Start 뒤 Hello World! 읽음 / the-internet 끝없는 고리 끊김 답 10254ms 다음 eval 268ms / the-internet 안 풀리는 약속 끊김 답 10375ms 다음 eval 392ms
+사진 폴더: /var/folders/y4/3w12s_ns7c32yh937159cj440000gn/T/mab-shots-tSs3oJ
+남은 데몬 0
+성공 12/12, 건너뜀 0
+node scripts/run-tasks.mjs --only T19,T20,T19s,T20s --runs 3  3.98s user 1.00s system 2% cpu 3:11.05 total
+이번 리허설 모든 명령 가운데 가장 긴 것: 25158ms (/slow/busy click '#nope'); 55개 직접 명령 기준, run-tasks 안 명령은 최대 약 10.4초(eval 끊기)

@@ -1,0 +1,4 @@
+항목 6 (사진 없음: 글 출력으로 대신)
+/slow/leave 칸 #f 에 합성 글자 채움 뒤 open /slow/fast: 224ms code=leave_blocked url=.../slow/leave "이 쪽이 나가기 전 확인을 걸어 이동하지 않고 쪽에 남았습니다…"
+get url 13ms = /slow/leave(옛 주소), get value '#f' 9ms = 넣은 합성 글자 그대로
+reload: 375ms code=leave_blocked, 이어 get title 135ms LEAVE
