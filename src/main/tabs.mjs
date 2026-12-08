@@ -184,6 +184,9 @@ export class TabManager extends EventEmitter {
     // 새 문서 확정 수(M8-1): 주 프레임 이동이 확정(커밋)되면 올라간다. 멈춘 이동 답의 committed 가 이것으로 정해진다.
     tab.commitCount = 0
     wc.on('did-navigate', () => tab.commitCount++)
+    // 나가기 전 확인(M8-5): 쪽이 beforeunload 를 걸어 이동이 막히면 Electron 이 이 신호를 준다. 적어 두기만 한다 — preventDefault 를 부르지 않아 막힘 그대로(입력을 버리지 않는다).
+    tab.leaveBlocks = 0
+    wc.on('will-prevent-unload', () => tab.leaveBlocks++)
     // 주 문서 이동 중 표지(M8-2): 주 프레임이 문서를 바꾸는 이동이 시작되면 서고, 주 문서가 DOMContentLoaded(dom-ready)에 닿거나 실패·적재 멈춤이면 선다.
     // 이미지 같은 부속 적재는 표지에 안 든다(isLoading 은 부속까지 센다). 읽을 때 wc.isLoading() 도 같이 본다(표지가 못 내려와도 갇히지 않게).
     tab.mainNav = false
@@ -689,6 +692,9 @@ export class TabManager extends EventEmitter {
   }
   navStartCountOf(id) {
     return this.#tabs.get(id)?.navStartCount ?? 0
+  }
+  leaveBlockCountOf(id) {
+    return this.#tabs.get(id)?.leaveBlocks ?? 0
   }
   commitCountOf(id) {
     return this.#tabs.get(id)?.commitCount ?? 0

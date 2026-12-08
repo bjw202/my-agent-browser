@@ -1,10 +1,10 @@
 // mab skill: 에이전트가 처음 읽는 안내문(판에 맞게 이 파일 하나로 출력). 8KB 를 넘기지 않는다(tests/skill.test.mjs).
 export const SKILL = `# mab — 에이전트용 브라우저 안내 (my-agent-browser 2판)
 
-앱이 떠 있어야 한다(꺼져 있으면 종료 코드 3: 그 폴더에서 \`npm start\`). 탭은 t3 같은 id 로 가리키고 호출이 바뀌어도 남는다.
+앱이 떠 있어야 한다(꺼져 있으면 종료 코드 3: \`npm start\`). 탭은 t3 같은 id 로 가리키고 호출이 바뀌어도 남는다.
 
 ## 기본: 스크립트 한 번에 여러 동작 (mab js)
-한 호출에 열기·누르기·기다리기·읽기를 몰아 하고 필요한 것만 console.log 한다.
+한 호출에 열기·누르기·기다리기·읽기를 몰아 하고 필요한 것만 찍는다(console.log).
 \`\`\`bash
 mab js <<'EOF'
 const s = await newSpace("책 목록 모으기")      // 작업 공간 + 첫 탭(s.tab)
@@ -16,9 +16,9 @@ console.log(s.id, p.id, await p.eval(() => [...document.querySelectorAll("h3 a")
 EOF
 \`\`\`
 - 스크립트는 Node(ESM, 꼭대기 await)에서 돈다. 페이지 안 코드는 \`p.eval(fn, arg)\` 안에만(바깥 변수 못 읽음, arg 는 JSON 하나). 파일은 \`await import("node:fs")\`.
-- 매 호출은 새 프로세스: 변수는 사라지고 탭·작업 공간 id 는 남는다(\`tab("t5")\`, \`await space("s2")\`).
+- 매 호출은 새 프로세스: 변수는 사라지고 탭·공간 id 는 남는다(\`tab("t5")\`, \`await space("s2")\`).
 - 마지막 줄 \`return 값\` 은 JSON 한 줄로 찍힌다.
-- \`mab js -e '<코드>'\`, \`mab js 파일.mjs\` 도 된다. 전체 시간 한도 \`mab js --timeout-ms 60000 …\`(넘기면 종료 코드 1, 연 탭은 남음).
+- \`mab js -e '<코드>'\`, \`mab js 파일.mjs\` 도 된다. 시간 한도 \`mab js --timeout-ms 60000 …\`(넘기면 종료 코드 1, 연 탭은 남음).
 - 막힌 것: 쿠키·저장소 전체 지우기, 없는 파일 \`upload\`, \`state save|load\`·\`--restore\`·\`auth\`·\`--headers\` 같은 상태·자격 증명 기능(모든 탭). 하나만 지우려면 \`cookies set <이름> "" --expires 1\`.
 - 쿠키·저장소 값은 \`<쿠키 값 가림>\`·\`<저장소 값 가림>\`, 주소의 ticket·token 값은 \`<표 가림>\` 으로 가려진다. 로그인은 사람이 앱 창에서 한다. \`eval\` 로 값을 뒤집거나 인코딩하는 것은 못 막아서 아래 로그인한 탭은 eval 을 거절한다.
 
@@ -72,11 +72,12 @@ mab --tab t3 get title | snapshot -i -c | click "<sel>" | fill "<sel>" "글" | o
 mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "<sel>" a.txt | eval "document.title"
 \`\`\`
 --tab 없는 탭 명령은 거절(종료 코드 2). 답은 JSON 한 줄, 실패는 오류 한 줄(종료 코드 1).
-- 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 앱이 이동을 멈추고 실패 한 줄에 \`committed\`(true 면 새 쪽이 받은 만큼 열림, false 면 앞 쪽 그대로)·\`stopped\`·지금 주소.
-- 이동 중: 주 문서가 아직 오는 탭에 명령을 보내면 5초(동작은 \`--timeout <ms>\` 로 30초까지, get 류는 5초 고정) 기다린 뒤 \`navigating\` 한 줄. \`wait --load\` 로 더 기다리거나 \`reload\`·\`open\` 으로 다시 불러온다.
+- 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 이동을 멈추고 실패 줄에 \`committed\`(true 면 새 쪽 일부, false 면 앞 쪽 그대로)·\`stopped\`·지금 주소.
+- 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 가 곧바로 \`leave_blocked\`(쪽에 남음). 입력을 끝내거나 사람에게 묻기.
+- 이동 중: 주 문서가 오는 탭에 명령을 보내면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\` 한 줄. \`wait --load\` 로 더 기다리거나 \`reload\`·\`open\` 으로 다시 연다.
 - eval 10초 넘으면 \`eval_timeout\`(늦게 일어날 수도).
-- 없는 요소: \`--timeout\` 없는 click·fill·get text 등은 요소가 없고 쪽이 2초 조용(요청·화면 변화 없음)하면 \`not_found_quiet\` 한 줄로 끊긴다(늦게 뜨거나 쪽이 바쁘면 기다림). 오래 기다릴 땐 \`wait <선택자>\`.
+- 없는 요소: \`--timeout\` 없는 click·fill·get text 는 요소가 없고 2초 조용(요청·화면 변화 없음)하면 \`not_found_quiet\` 한 줄로 끊긴다(늦게 뜨거나 바쁘면 기다림). 오래 기다릴 땐 \`wait <선택자>\`.
 
 ## 아끼기
-- 관찰은 필요한 만큼만: \`snapshot({interactive:true, compact:true})\`, 사진은 꼭 필요할 때만. 안 하는 것: 로그인·실제 제출.
+- 관찰은 필요한 만큼: \`snapshot({interactive:true, compact:true})\`, 사진은 꼭 필요할 때만. 안 함: 로그인·실제 제출.
 `

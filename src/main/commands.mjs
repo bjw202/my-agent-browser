@@ -1170,6 +1170,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
         r = match(url) ? { success: true, data: { url } } : d ? { success: false, error: dialogMessage(id, d) } : { success: false, error: `${timeout / 1000}초 동안 주소가 ${args[2]} 이 되지 않았습니다. 지금 탭 ${id}: ${url}` }
       } else {
         // 새 이동 명령이 왔는데 앞 이동 명령이 엔진 줄에 남아 있으면 앞 것을 끊는다(이동 멈춤 + 그 탭 데몬 끝내기, M8-1 길): 다시 불러오기가 앞 이동 뒤에 줄 서지 않게
+        const leave0 = tabs.leaveBlockCountOf?.(id) ?? 0
         const mine = NAVIGATIONS.has(args[0]) ? { t: Date.now(), starts: tabs.navStartCountOf?.(id) ?? 0, superseded: false } : null
         if (mine) {
           const prev = navJobs.get(id)
@@ -1184,6 +1185,10 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
           r = await runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => engine.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args) }))))
         } finally {
           if (mine && navJobs.get(id) === mine) navJobs.delete(id)
+        }
+        // 나가기 전 확인에 막힌 이동(M8-5): 엔진 오류 글이 아니라 그 탭의 will-prevent-unload 신호로 가른다
+        if (mine && !r.success && !r.timedOut && !r.nav && !mine.superseded && args[0] !== 'pushstate' && (tabs.leaveBlockCountOf?.(id) ?? 0) > leave0) {
+          r = { success: false, data: null, leave: true, error: `이 쪽이 나가기 전 확인을 걸어 이동하지 않고 쪽에 남았습니다(지금 주소 ${tabs.urlOf?.(id) ?? ''}). 입력을 저장·취소 단추로 끝내거나 사람에게 물어보세요.` }
         }
         if (mine?.superseded && !r.success) r = { success: false, data: null, error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
@@ -1230,8 +1235,9 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (!r.success) {
         // 멈춘 이동 답: 지금 주소도 다른 출력과 같은 관문을 거친다(표·토큰 가림)
         const nav = r.nav ? { code: 'nav_timeout', committed: r.nav.committed, stopped: r.nav.stopped, url: await out(r.nav.url) } : {}
+        const leave = r.leave ? { code: 'leave_blocked', url: await out(tabs.urlOf?.(id) ?? '') } : {}
         const cut = r.evalCut ? { code: 'eval_timeout', late: true } : {}
-        return { ok: false, ...nav, ...cut, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+        return { ok: false, ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
       }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
       if (receipt) data.receipt = receipt

@@ -116,6 +116,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
   //  /slow/head?ms=n : 머리 응답이 n 밀리초 늦게 온다(새 문서가 아직 안 섬). 제목 SLOWHEAD
   //  /slow/body?ms=n : 머리·앞 조각은 곧 오고 나머지 본문이 n 밀리초 동안 천천히 온다(새 문서가 이미 섬). 제목 SLOWBODY, 단추 #b
   //  /slow/fast      : 빠른 앞 쪽(제목 FAST, 단추 #b)
+  //  /slow/leave     : (M8-5) 나가기 전 확인(beforeunload)을 거는 입력 쪽. 칸 #f 에 글이 들어가거나 단추 #arm 을 누르면 건다(제목 LEAVE, 쪽이 사람 몸짓을 요구하므로 단추 누르기로도 맞춘다)
   const routeSlowPages = (url, res, path) => {
     if (!path.startsWith('/slow/')) return false
     const ms = Math.min(60_000, Math.max(0, Number(url.searchParams.get('ms') ?? 3000) || 0))
@@ -126,6 +127,11 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     if (path === '/slow/late') {
       res.writeHead(200, html)
       res.end(page('LATE', `<h1>늦게 생기는 쪽</h1><div id="host"></div><script>setTimeout(() => { const b = document.createElement('button'); b.id = 'late'; b.textContent = '늦은 단추'; b.onclick = () => { document.title = 'LATE-clicked' }; document.getElementById('host').appendChild(b) }, ${ms})</script>`))
+      return true
+    }
+    if (path === '/slow/leave') {
+      res.writeHead(200, html)
+      res.end(page('LEAVE', '<h1>입력 중인 쪽</h1><input id="f" type="text" aria-label="메모"><button id="arm">입력 시작</button><script>const arm = () => { window.onbeforeunload = (e) => { e.preventDefault(); e.returnValue = "" } }; document.getElementById("f").addEventListener("input", arm); document.getElementById("arm").onclick = arm</script>'))
       return true
     }
     if (path === '/slow/ping') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); res.end('ok'); return true }
