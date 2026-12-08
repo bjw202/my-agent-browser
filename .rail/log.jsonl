@@ -508,3 +508,9 @@
 {"t":"2026-12-08T11:42:41.404Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-2-check","agent":"claude","role":"check","terminal":"structworker_bcbdd332-37a1-4e1d-a6c8-45fa27653e01","dispatch":"ctx_46509e8ecc6a","name":"M7-2-check 비밀번호 칸 쪽 스크립트 실행 전 거절 확인","spec":".orchestration/M7-2-check-spec.md","via":"orca-agent"}
 {"t":"2026-12-08T11:46:08.925Z","event":"worker_done","stage":"milestone","milestone":"M7","step":"M7-2-check","result":"ok","dispatch":"ctx_46509e8ecc6a","state":"succeeded","via":"worker done"}
 {"t":"2026-12-08T11:46:08.926Z","event":"worker_closed","stage":"milestone","milestone":"M7","step":"M7-2-check","terminal":"structworker_bcbdd332-37a1-4e1d-a6c8-45fa27653e01","dispatch":"ctx_46509e8ecc6a"}
+{"t":"2026-12-08T11:46:12.493Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-done","step":"M7-2"}
+{"t":"2026-12-08T11:46:12.494Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"feature-check","step":"M7-2"}
+{"t":"2026-12-08T11:46:12.495Z","event":"step_done","stage":"milestone","milestone":"M7","step":"M7-2","role":"기능","note":"확인 must 0 nice 4(닫힌 shadow 칸 못 셈 등), 실제 앱에서 숨은 칸·iframe 칸 거절·칸 없는 쪽 eval 됨, node --test 191(직접)","commit":"c428d80"}
+{"t":"2026-12-08T11:46:16.698Z","event":"gate_passed","stage":"milestone","milestone":"M7","target":"step-start","step":"M7-3"}
+{"t":"2026-12-08T11:46:16.699Z","event":"step_start","stage":"milestone","milestone":"M7","step":"M7-3","role":"기능"}
+{"t":"2026-12-08T11:46:24.354Z","event":"worker_start","stage":"milestone","milestone":"M7","step":"M7-3","agent":"claude","role":"feature","terminal":"structworker_0248bb90-a438-4322-8649-0219ea1b2c9e","dispatch":"ctx_b7aa755c4d41","name":"M7-3 시험 모드 격리","spec":".orchestration/M7-3-spec.md","via":"orca-agent"}
