@@ -40,13 +40,15 @@
    "what": "시험 계정 사용자 이름이 accounts.json 밖의 커밋 패치에 1회 들어갔다. 비밀번호는 0회였다.",
    "where": "77064c45의 .rail/log.jsonl 패치",
    "repro": "accounts.json에서 시험 사용자 이름을 메모리로 읽고 git log -p 12a2fc2..HEAD의 accounts.json 외 패치에서 일치 횟수만 센다.",
-   "deferred": "test-user 는 시험용 가짜 아이디이고(비밀번호 0회), 조정자 지시 \"계정 글자는 흉내 사이트 시험 값으로만\"에 맞아 고치지 않음"
+   "deferred": "test-user 는 시험용 가짜 아이디이고(비밀번호 0회), 조정자 지시 \"계정 글자는 흉내 사이트 시험 값으로만\"에 맞아 고치지 않음",
+   "판단": "문제 아님 (codercoder 동의, 2026-12-08)"
   },
   {
    "what": "공개 전 검토 구간의 Author 메타데이터 17곳에 숫자 계정 ID와 사용자 핸들이 들어 있는 개인 GitHub noreply 주소가 남아 있다.",
    "where": "git log 12a2fc2..HEAD의 Author 메타데이터",
    "repro": "git log --format=%ae 12a2fc2..HEAD 출력에서 숫자 ID와 핸들이 붙은 GitHub noreply 주소 수를 값 출력 없이 센다.",
-   "deferred": "작성자 주소는 주인이 레포 설정에 정한 GitHub noreply(공개용) 그대로라 바꾸지 않음"
+   "deferred": "작성자 주소는 주인이 레포 설정에 정한 GitHub noreply(공개용) 그대로라 바꾸지 않음",
+   "판단": "문제 아님 (codercoder 동의, 2026-12-08)"
   }
  ],
  "nice": [

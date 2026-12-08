@@ -1,7 +1,7 @@
 {
   "project": "timingila",
-  "stage": "check",
-  "milestone": "M4",
+  "stage": "decide",
+  "milestone": "M5",
   "step": null,
   "waiting_for": "none",
   "human_ask": null,
@@ -44,6 +44,15 @@
         "rehearsal": {
           "pass": 8,
           "total": 8
+        }
+      },
+      "M4": {
+        "result": "pass",
+        "note": "1.png 앱 창만, 아이디 칸 test-user·비밀번호 칸 점 표시, 로그인 단추 누르지 않음. 입력 6가지 모두 \"비밀번호는 사람이 직접 넣습니다\" 거절, 읽기 8가지에 비밀번호 0회, 시험 모드 아닐 때 도우미 거절, 쿠키 전체 지우기 종료 2, 끝난 뒤 프로세스 0. — codercoder(주인 위임, 주인의 말 2026-12-08: \"그래 자율 진행해. 진짜 필요한 부분만 나에게 물어라.\")",
+        "at": "2026-12-08T07:39:49.402Z",
+        "rehearsal": {
+          "pass": 9,
+          "total": 9
         }
       }
     },
@@ -171,20 +180,22 @@
       "M0": 0,
       "M1": 0,
       "M2": 0,
-      "M3": 0
+      "M3": 0,
+      "M4": 0
     }
   },
   "closed": [
     "M0",
     "M1",
     "M2",
-    "M3"
+    "M3",
+    "M4"
   ],
-  "updated": "2026-12-08T07:39:19.538Z",
+  "updated": "2026-12-08T07:40:33.727Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-08T07:39:19.538Z",
-    "cmd": "worker done M4-rehearsal"
+    "at": "2026-12-08T07:40:33.659Z",
+    "cmd": "advance close"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
