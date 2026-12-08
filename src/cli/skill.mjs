@@ -60,7 +60,7 @@ alert·confirm 이 뜬 탭은 dialog 말고 다른 명령을 곧바로 거절한
 
 ## 사람 차례 (로그인이 풀렸을 때)
 - 동작 답에 \`receipt.loggedOut\`(까닭 한 낱말)이 오거나 어떤 명령이 \`사람 차례입니다\` 로 거절되면(code \`human_turn\`, 종료 코드 1) 서버가 로그인을 잊은 것이다. 그 탭은 사람 차례다: 앱 창에 띠가 뜨고 사람이 로그인한다. **AI 는 로그인하지 않는다**(비밀번호 칸 입력은 거절된다).
-- 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다. 동작·eval·open 은 거절된다. 다른 탭은 그대로 쓴다.
+- 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증을 기다리는 탭은 get url·title·text·count, snapshot, screenshot). 동작(hover·scroll·focus 포함)·eval·open 은 거절된다. 답이 나간 뒤 같은 쪽에 로그인 칸이 새로 생겨도 다음 동작이 \`human_turn\` 으로 거절된다. 다른 탭은 그대로 쓴다.
 - 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\` 로 돌아온다. 사람 차례가 아니면 곧바로 \`{waited:false}\`. 한도(기본 30분)를 넘으면 종료 코드 1.
 - 돌아오면 \`before\` 주소를 열어 하던 쪽부터 이어 한다.
 

@@ -2,7 +2,7 @@
 // 종료 코드: 0 성공, 1 명령 실패, 2 쓰는 법 잘못, 3 앱이 꺼져 있음.
 import net from 'node:net'
 import path from 'node:path'
-import { NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView } from '../main/commands.mjs'
+import { MAX_TIMER_MS, NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView } from '../main/commands.mjs'
 import { socketPath } from '../main/paths.mjs'
 
 export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요). 자세한 안내: mab skill
@@ -21,6 +21,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
   결과는 JSON 한 줄. 종료 코드: 0 성공, 1 실패(표준 오류에 한 줄), 2 쓰는 법 잘못·거절(--tab 없음 등), 3 앱 꺼짐`
 
 // 파일 경로를 받는 명령은 mab 를 부른 폴더 기준으로 바꾼다(앱은 다른 폴더에서 돈다).
+const WAIT_HUMAN_MAX_MS = MAX_TIMER_MS - 30_000 // 보내기 한도(기다림 + 30초)도 타이머 한도 안에 둔다
 const PATH_ARG = { screenshot: 1, pdf: 1, download: 2, upload: 2 }
 
 export function parseArgs(argv, env = process.env) {
@@ -122,6 +123,7 @@ export function parseArgs(argv, env = process.env) {
       const raw = a.includes('=') ? a.slice(a.indexOf('=') + 1) : rest[++k]
       timeoutMs = Number(raw)
       if (raw === undefined || String(raw).trim() === '' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return { error: '쓰는 법: mab --tab <id> wait-human [--timeout-ms <0보다 큰 밀리초>]' }
+      timeoutMs = Math.min(timeoutMs, WAIT_HUMAN_MAX_MS) // 타이머 한도를 넘으면 곧바로 끝나므로 한도 안으로 자른다
     }
     return { req: { op: 'wait-human', tab, ...(timeoutMs ? { timeoutMs } : {}) }, sendTimeoutMs: (timeoutMs ?? WAIT_HUMAN_DEFAULT_MS) + 30_000 }
   }
@@ -178,7 +180,7 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     }
     try {
       // 사람을 기다리는 걸음은 소켓 시간 한도를 그 기다림에 맞춘다
-      const stepSend = (req) => send(req, req?.op === 'wait-human' ? { timeoutMs: (req.timeoutMs ?? WAIT_HUMAN_DEFAULT_MS) + 30_000 } : undefined)
+      const stepSend = (req) => send(req, req?.op === 'wait-human' ? { timeoutMs: Math.min(req.timeoutMs ?? WAIT_HUMAN_DEFAULT_MS, WAIT_HUMAN_MAX_MS) + 30_000 } : undefined)
       await runScript(code, { send: stepSend, session: p.session, out, timeoutMs: p.timeoutMs })
       return 0
     } catch (e) {

@@ -64,12 +64,12 @@ test('가짜 탭의 풀림 함수가 까닭을 주면 성공 답은 data.receipt
   assert.equal((await c.handle({ op: 'tab-create', url: 'http://x/' })).data.receipt.loggedOut, 'newPasswordField')
 })
 
-test('페이지를 바꾸지 않는 명령(읽기·hover·scroll·dialog status)은 판정하지 않는다', async () => {
+test('읽기와 dialog status 는 판정하지 않고, hover·scroll·focus 는 동작이라 판정한다(M6-7)', async () => {
   const f = fake({ withLogin: true })
-  for (const args of [['get', 'title'], ['snapshot'], ['hover', '#a'], ['scroll', 'down']]) await act(f.handle, args)
+  for (const args of [['get', 'title'], ['snapshot'], ['dialog', 'status']]) await act(f.handle, args)
   assert.equal(f.calls.filter((c) => c[0] === 'begin' || c[0] === 'check').length, 0)
-  await act(f.handle, ['reload'])
-  assert.equal(f.calls.filter((c) => c[0] === 'check').length, 1)
+  for (const args of [['hover', '#a'], ['scroll', 'down'], ['focus', '#a'], ['reload']]) await act(f.handle, args)
+  assert.equal(f.calls.filter((c) => c[0] === 'check').length, 4)
 })
 
 // ── 진짜 앱 한 번 ──

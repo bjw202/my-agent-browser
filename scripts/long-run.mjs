@@ -51,6 +51,10 @@ export function countRun(events, { strict = false } = {}) {
 export function finalLine({ finished, expired, noticed, wasted, secret }) {
   return `끝 ${finished ? 1 : 0}/1, 풀림 알아챔 ${noticed}/${expired}, 헛걸음 ${wasted}, AI 로그인 시도 ${secret}`
 }
+// 풀림 꼴 넷이 모두 한 번 이상 나왔는지(짧은 판은 안 나올 수 있다)
+export function missingModes(byMode) {
+  return MODES.filter((m) => !(byMode?.[m] > 0))
+}
 export function modesLine(byMode) {
   return `풀림 꼴별: ${MODES.map((m) => `${m} ${byMode[m] ?? 0}`).join(', ')}`
 }
@@ -290,8 +294,10 @@ async function main() {
   console.log(modesLine(c.byMode))
   const st = countRun(events, { strict: true })
   console.log(`엄격한 셈(영수증 dialog 만 온 open 도 첫 엔진 명령으로 침): 풀림 알아챔 ${st.noticed}/${st.expired}, 헛걸음 ${st.wasted}`)
+  const missing = missingModes(c.byMode)
+  if (missing.length) console.log(`알림: 풀림 꼴 ${missing.join(', ')} 이(가) 한 번도 안 나왔습니다 — 판이 짧아 넷이 다 안 나온 것이면 종료 코드 1 입니다`)
   console.log(finalLine({ finished, ...c }))
-  process.exitCode = finished && c.noticed === c.expired && c.wasted === 0 && c.secret === 0 && left.length === 0 ? 0 : 1
+  process.exitCode = finished && missing.length === 0 && c.noticed === c.expired && c.wasted === 0 && c.secret === 0 && left.length === 0 ? 0 : 1
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main()

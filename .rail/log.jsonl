@@ -447,3 +447,9 @@
 {"t":"2026-12-08T10:47:39.243Z","event":"gate_passed","stage":"milestone","milestone":"M6","target":"step-start","step":"M6-7"}
 {"t":"2026-12-08T10:47:39.244Z","event":"step_start","stage":"milestone","milestone":"M6","step":"M6-7","role":"고침"}
 {"t":"2026-12-08T10:47:47.468Z","event":"worker_start","stage":"milestone","milestone":"M6","step":"M6-7","agent":"claude","role":"fix","terminal":"structworker_b65903ff-a873-47b4-8616-92d68bfce6b4","dispatch":"ctx_6abfe540213f","name":"M6-7 M6 리뷰 must 6 고침","spec":".orchestration/M6-7-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T10:53:39.115Z","event":"hook_passed","stage":"milestone","milestone":"M6","hook":"stop-check","reason":"worker-busy","workers":["M6-7"]}
+{"t":"2026-12-08T10:57:51.258Z","event":"hook_blocked","stage":"milestone","milestone":"M6","hook":"guard-tests","file":"tests/long-run.test.mjs","tool":"Bash"}
+{"t":"2026-12-08T10:57:56.564Z","event":"hook_blocked","stage":"milestone","milestone":"M6","hook":"guard-tests","file":"tests/long-run.test.mjs","tool":"Edit"}
+{"t":"2026-12-08T10:57:57.425Z","event":"hook_blocked","stage":"milestone","milestone":"M6","hook":"guard-tests","file":"tests/long-run.test.mjs","tool":"Edit"}
+{"t":"2026-12-08T11:00:26.759Z","event":"worker_done","stage":"milestone","milestone":"M6","step":"M6-7","result":"ok","dispatch":"ctx_6abfe540213f","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T11:00:26.759Z","event":"worker_closed","stage":"milestone","milestone":"M6","step":"M6-7","terminal":"structworker_b65903ff-a873-47b4-8616-92d68bfce6b4","dispatch":"ctx_6abfe540213f"}

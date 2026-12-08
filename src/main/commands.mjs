@@ -2,6 +2,7 @@
 // 결과 꼴: { ok: true, data } | { ok: false, error, code? }
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { HUMAN_TAB, Spaces } from './spaces.mjs'
 
@@ -131,8 +132,8 @@ export function dialogMessage(id, d) {
 
 // 영수증(receipt)을 붙일 동작: 누르기·입력·이동처럼 새 창·대화 상자·내려받기를 부를 수 있는 것
 const ACTIONS = new Set(['click', 'dblclick', 'fill', 'type', 'press', 'keyboard', 'check', 'uncheck', 'select', 'hover', 'drag', 'open', 'back', 'forward', 'reload', 'eval', 'mouse', 'find', 'upload', 'download', 'dialog', 'scroll', 'focus', 'pushstate'])
-// 풀림 알아채기(M6-2): 페이지를 바꿀 수 있는 동작만 앞뒤로 비밀번호 칸 수를 견준다(hover·scroll·focus 는 바꾸지 않는다)
-const LOGIN_WATCH = new Set(['click', 'dblclick', 'fill', 'type', 'press', 'keyboard', 'check', 'uncheck', 'select', 'drag', 'open', 'back', 'forward', 'reload', 'eval', 'mouse', 'find', 'upload', 'download', 'dialog', 'pushstate'])
+// 풀림 알아채기(M6-2, M6-7): ACTIONS 전부를 앞뒤로 비밀번호 칸 수를 견준다(hover·scroll·focus 로도 칸이 뜰 수 있다). 읽기와 dialog status 는 따로 뺀다.
+const LOGIN_WATCH = ACTIONS
 // 까닭이 여럿이면 basicAuth > 401 > newPasswordField 하나
 export const pickReason = (reasons) => ['basicAuth', '401', 'newPasswordField'].find((r) => reasons.includes(r)) ?? null
 // 앞 셈과 뒤 셈 견주기: 늘 때만 풀림(앞 셈 0 → 1 이상 포함). 못 읽은 쪽(null)은 판정하지 않는다.
@@ -152,6 +153,7 @@ export function urlMatcher(pattern) {
 // 사람 차례(M6-3, D-13 B): 풀림을 알아챈 탭을 "사람이 로그인할 차례"로 두고, 기다리는 명령(wait-human)과 "다 했음"을 이어 준다.
 // 이 클래스는 Electron 을 모른다(탭 관리가 셈·주소 읽기 함수를 넣어 준다). 시험은 가짜 함수로 돈다.
 export const WAIT_HUMAN_DEFAULT_MS = 30 * 60 * 1000
+export const MAX_TIMER_MS = 2 ** 31 - 1 // setTimeout 한도: 넘으면 곧바로 끝난다
 export const BAND_NOTE_STILL = '아직 로그인 화면이 보입니다 — 로그인한 뒤 다시 누르세요'
 export class HumanTurns {
   #turns = new Map()
@@ -178,6 +180,7 @@ export class HumanTurns {
   wait(id, timeoutMs = WAIT_HUMAN_DEFAULT_MS) {
     const turn = this.#turns.get(id)
     if (!turn) return Promise.resolve({ status: 'none' })
+    timeoutMs = Math.min(timeoutMs, MAX_TIMER_MS)
     return new Promise((resolve) => {
       const w = { resolve, timer: null }
       w.timer = setTimeout(() => {
@@ -242,13 +245,18 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
   }
 
   // 엔진 명령 도중 대화 상자가 뜨면(eval 안의 alert 등) 엔진은 시간 제한까지 답하지 못한다. 그때는 기다리지 않고 돌아온다(영수증에 dialog).
+  // 같은 모양으로 기본 인증 요구가 도중에 오면(open 이 기본 인증 쪽으로 가는 경우) 엔진은 사람이 넣을 때까지 못 끝나므로 곧바로 돌아온다(M6-7).
+  // 남은 엔진 명령은 뒤에서 끝나게 둔다(답은 버림).
   const runUntilDialog = async (id, run) => {
-    if (!tabs.dialogOf) return run()
+    if (!tabs.dialogOf && !tabs.basicAuthOf) return run()
     let stop = false
     const job = run().finally(() => (stop = true))
+    job.catch(() => {})
     const seen = (async () => {
-      while (!stop && !tabs.dialogOf(id)) await sleep(50)
-      return stop ? null : { success: true, data: { dialogOpened: true } }
+      while (!stop && !tabs.dialogOf?.(id) && !tabs.basicAuthOf?.(id)) await sleep(50)
+      if (stop) return null
+      if (tabs.dialogOf?.(id)) return { success: true, data: { dialogOpened: true } }
+      return { success: false, error: '기본 인증을 기다리는 중 — 사람 차례입니다. 사람이 앱 창에서 넣을 때까지 이 탭은 열리지 않습니다. mab --tab ' + id + ' wait-human 으로 기다리세요' }
     })()
     return (await Promise.race([job, seen])) ?? job
   }
@@ -314,7 +322,7 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       const miss = tabOrError(id)
       if (miss) return miss
       if (!tabs.humanTurnOf?.(id)) return { ok: true, data: { waited: false } }
-      const ms = Number(req.timeoutMs) > 0 ? Number(req.timeoutMs) : WAIT_HUMAN_DEFAULT_MS
+      const ms = Math.min(Number(req.timeoutMs) > 0 ? Number(req.timeoutMs) : WAIT_HUMAN_DEFAULT_MS, MAX_TIMER_MS)
       const r = await tabs.waitHuman(id, ms)
       if (r.status === 'timeout') return { ok: false, code: 'wait_timeout', error: `${Math.round(ms / 1000)}초 안에 사람이 "다 했음"을 누르지 않았습니다. 다시 기다리려면 mab --tab ${id} wait-human`, tab: id }
       if (r.status === 'gone') return { ok: false, error: `탭 ${id} 가 닫혔습니다`, tab: id }
@@ -355,7 +363,12 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       return { ok: true, data: { forgot: !!had, message: had ? `남긴 로그인을 지웠습니다. ${tail}` : `남긴 로그인이 없습니다. ${tail.replace('다시 남기지', '남기지')}` } }
     }
     // 작업 공간(D-09 A): 만들기·목록·끝내기, 사람 탭 받아 쓰기·돌려주기
-    if (op === 'space-create') return { ok: true, data: await spaces.create({ name: req.name ?? req.session, url: typeof req.url === 'string' && req.url ? req.url : undefined }) }
+    if (op === 'space-create') {
+      const made = await spaces.create({ name: req.name ?? req.session, url: typeof req.url === 'string' && req.url ? req.url : undefined })
+      // 첫 탭이 곧바로 로그인 쪽이어도 tab-create 와 같게 판정한다(M6-7)
+      const lo = made?.tab && req.url && typeof tabs.loginCheck === 'function' ? await tabs.loginCheck(made.tab, { count: 0, t0: 0 }) : null
+      return { ok: true, data: await maskAll(lo ? { ...made, receipt: { loggedOut: lo } } : made) }
+    }
     if (op === 'space-list') return { ok: true, data: { spaces: spaces.list() } }
     if (op === 'space-finish' || op === 'tab-adopt' || op === 'tab-release') {
       const r =
@@ -424,13 +437,33 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       if (authWait && args[0] !== 'dialog') {
         const note = '기본 인증을 기다리는 중 — 사람 차례'
         const sub = view[0] === 'get' ? view[1] : view[0]
+        // get count 는 지금 열려 있는 쪽 기준(요구한 쪽은 아직 안 열림), screenshot 은 앱이 그 탭 웹 화면을 찍는다(탭 줄은 안 찍힘)
+        if (sub === 'count' && view[0] === 'get' && view[2] && tabs.countOf) {
+          const n = await tabs.countOf(id, view[2])
+          if (typeof n === 'number') return { ok: true, data: { count: n }, tab: id }
+        }
+        if (view[0] === 'screenshot' && tabs.captureOf) {
+          const given = view.slice(1).find((x) => !x.startsWith('-'))
+          const file = path.resolve(req.cwd ?? '/', given ?? path.join(os.tmpdir(), `mab-shot-${id}-${Date.now()}.png`))
+          const png = await tabs.captureOf(id)
+          if (png) {
+            try {
+              fs.writeFileSync(file, png)
+              return { ok: true, data: { path: file }, tab: id }
+            } catch (e) {
+              return { ok: false, error: `사진을 저장하지 못했습니다: ${file}`, tab: id }
+            }
+          }
+        }
         const data = sub === 'url' ? { url: authWait.url } : sub === 'title' ? { title: note } : sub === 'text' ? { text: note, origin: authWait.url } : sub === 'snapshot' ? { snapshot: note, origin: authWait.url, refs: {} } : null
         if (data) return { ok: true, data: await maskAll(data), tab: id }
-        return { ok: false, code: 'human_turn', error: `${note}입니다. 이 탭은 기본 인증 입력을 기다리는 동안 쪽이 열리지 않아 ${view[0]} 는 할 수 없습니다. get url·get title·get text·snapshot 만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
+        return { ok: false, code: 'human_turn', error: `${note}입니다. 이 탭은 기본 인증 입력을 기다리는 동안 쪽이 열리지 않아 ${view[0]} 는 할 수 없습니다. get url·title·text·count, snapshot, screenshot 만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
       }
       const urlBefore = tabs.urlOf?.(id)
       const watch = LOGIN_WATCH.has(args[0]) && !(args[0] === 'dialog' && args[1] === 'status') && typeof tabs.loginBegin === 'function' && typeof tabs.loginCheck === 'function'
       const loginBegin = watch ? await tabs.loginBegin(id) : null
+      // 답이 나간 뒤 같은 문서에 로그인 칸이 새로 생긴 것(늦은 풀림): 이 동작은 엔진에 보내지 않고 사람 차례로 거절한다(M6-7)
+      if (loginBegin?.late && !(testMode && req.helper === true)) return { ok: false, code: 'human_turn', error: humanTurnMessage(id), tab: id }
       let r
       if (args[0] === 'dialog' && tabs.handleDialog) {
         // 대화 상자는 앱이 그 탭 디버거로 바로 푼다(엔진은 대화 상자가 뜬 쪽에 새로 붙지 못해 16초 뒤 실패, M2-4 리뷰).

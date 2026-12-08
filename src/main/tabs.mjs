@@ -26,17 +26,25 @@ const PASSWORD_PROBE = `(() => {
 })()`
 
 // 풀림 알아채기(D-12 D): 한 프레임 안의 "보이는" 비밀번호 칸 수만 센다(값은 읽지 않는다). 프레임 창이 0×0 이면 그 프레임 칸은 안 센다.
+// 안 보임 = 크기 0·display:none·visibility:hidden·불투명도 0(조상 포함). 이 프레임의 iframe/frame 요소가 같은 잣대로 숨겨졌는지도 kids 에 돌려준다
+// (window[i] 번째 자식 프레임 ↔ 그 요소, 다른 출처여도 WindowProxy 비교는 된다). 부모가 자식 프레임 목록과 같은 차례로 짝지어 숨은 프레임 속 칸을 뺀다.
 const VISIBLE_PROBE = `(() => {
-  if (!(window.innerWidth > 0 && window.innerHeight > 0)) return 0
-  let n = 0
+  if (!(window.innerWidth > 0 && window.innerHeight > 0)) return { n: 0, kids: [], zero: true }
+  const parentOf = (e) => e.parentElement || (e.getRootNode && e.getRootNode().host) || null
   const shown = (e) => {
     if (e.getClientRects().length === 0 || e.offsetWidth <= 0 || e.offsetHeight <= 0) return false
     const s = getComputedStyle(e)
-    return s.visibility !== 'hidden' && s.display !== 'none'
+    if (s.visibility === 'hidden' || s.display === 'none') return false
+    for (let x = e; x; x = parentOf(x)) if (parseFloat(getComputedStyle(x).opacity) === 0) return false
+    return true
   }
-  const walk = (root) => { for (const e of root.querySelectorAll('*')) { if (e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'password' && shown(e)) n++; if (e.shadowRoot) walk(e.shadowRoot) } }
+  let n = 0
+  const frames = []
+  const walk = (root) => { for (const e of root.querySelectorAll('*')) { if (e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'password' && shown(e)) n++; if (e.tagName === 'IFRAME' || e.tagName === 'FRAME') frames.push(e); if (e.shadowRoot) walk(e.shadowRoot) } }
   walk(document)
-  return n
+  const kids = []
+  for (let i = 0; i < window.length; i++) { const el = frames.find((f) => f.contentWindow === window[i]); kids.push(el ? shown(el) : true) }
+  return { n, kids, zero: false }
 })()`
 const CHECK_MS = 500
 const POLL_MS = 50
@@ -72,7 +80,7 @@ export class TabManager extends EventEmitter {
       onRelease: (id, n) => {
         const tab = this.#tabs.get(id)
         if (!tab) return
-        if (typeof n === 'number') tab.lastVisible = n
+        if (typeof n === 'number') tab.lastVisible = tab.judged = n
         tab.lastLoginCheckAt = Date.now()
         if (n === 0) tab.workUrl = this.urlOf(id)
         this.log(`사람 차례 끝 (탭 ${id})`)
@@ -153,6 +161,7 @@ export class TabManager extends EventEmitter {
     for (const ev of ['did-frame-finish-load', 'did-navigate', 'did-navigate-in-page']) {
       wc.on(ev, () => {
         tab.lastSignalAt = Date.now()
+        tab.judged = null // 이동·적재가 있었으니 기준은 늦은 훑기(또는 동작 뒤 훑기)가 새로 잡는다
         tab.wake?.()
         this.#scheduleLate(tab)
       })
@@ -179,7 +188,7 @@ export class TabManager extends EventEmitter {
     if (this.#tabs.get(id) !== tab || tab.checking || this.human.turnOf(id)) return
     if (typeof n === 'number') {
       if (countGrew(tab.lastVisible, n)) found.push('newPasswordField')
-      tab.lastVisible = n
+      tab.lastVisible = tab.judged = n
       if (n === 0) tab.workUrl = this.urlOf(id)
     }
     tab.lastLoginCheckAt = Date.now()
@@ -206,8 +215,25 @@ export class TabManager extends EventEmitter {
       return Promise.race([f.executeJavaScript(VISIBLE_PROBE).catch(() => null), limit]).finally(() => clearTimeout(timer))
     }
     const all = await Promise.all(frames.map(one))
-    if (all.some((n) => typeof n !== 'number')) return null
-    return all.reduce((a, b) => a + b, 0)
+    if (all.some((r) => !r || typeof r.n !== 'number')) return null
+    const key = (f) => `${f.processId}:${f.routingId}`
+    const res = new Map(frames.map((f, i) => [key(f), all[i]]))
+    // 위에서 아래로: 숨은 프레임·0×0 프레임 속 칸은 세지 않는다(그 안의 프레임도 같이)
+    const total = (f, shownSoFar) => {
+      const r = res.get(key(f))
+      if (!r) return 0
+      let sum = shownSoFar ? r.n : 0
+      let kids = []
+      try {
+        kids = f.frames
+      } catch {}
+      kids.forEach((c, i) => {
+        const vis = !r.zero && (r.kids.length === kids.length ? r.kids[i] : true)
+        sum += total(c, shownSoFar && vis)
+      })
+      return sum
+    }
+    return total(wc.mainFrame, true)
   }
 
   // 동작 앞: 앞 셈과 시작 때를 잡는다. 대화 상자가 떠 있으면 못 세므로 마지막 셈을 쓴다.
@@ -215,10 +241,21 @@ export class TabManager extends EventEmitter {
     const tab = this.#tabs.get(id)
     if (!tab) return null
     const count = tab.dialog ? tab.lastVisible : await this.visiblePasswordCount(id)
+    const prior = tab.judged // 마지막으로 판정한 뒤 셈
     if (typeof count === 'number') tab.lastVisible = count
     const url = this.urlOf(id)
     if (count === 0 && url) tab.workUrl = url // 로그인 칸이 없는 쪽 = 업무 쪽 주소(풀리기 전 주소)
-    return { count: typeof count === 'number' ? count : null, t0: Date.now(), url }
+    // 늦은 풀림(M6-7): 답이 나간 뒤 같은 문서에 칸이 새로 생겼으면, 이 동작은 엔진에 보내지 않고 사람 차례로 연다
+    let late = false
+    if (!tab.dialog && typeof count === 'number') {
+      if (typeof prior === 'number' && countGrew(prior, count) && !this.human.turnOf(id)) {
+        late = true
+        this.log?.(`로그인 풀림: newPasswordField (탭 ${id})`)
+        this.human.open(id, 'newPasswordField', tab.workUrl || url)
+      }
+      tab.judged = count
+    }
+    return { count: typeof count === 'number' ? count : null, t0: Date.now(), url, late }
   }
 
   // 동작 뒤: 0.5초 동안 50ms 마다 셈을 본다(적재·이동 신호가 오면 바로 한 번 더, 적재가 끝나 조용하면 일찍 멈춤).
@@ -251,7 +288,7 @@ export class TabManager extends EventEmitter {
       found.push(...sig)
       const n = tab.dialog ? null : await this.visiblePasswordCount(id)
       if (typeof n === 'number') {
-        tab.lastVisible = n
+        tab.lastVisible = tab.judged = n
         if (countGrew(begin.count, n)) found.push('newPasswordField')
       }
       reason = pickReason(found)
@@ -354,6 +391,40 @@ export class TabManager extends EventEmitter {
     if (this.bar && !this.bar.isDestroyed()) await this.bar.executeJavaScript(`for (const i of ['#mab-basic-user', '#mab-basic-pass']) { const e = document.querySelector(i); if (e) e.value = '' }`).catch(() => {})
   }
 
+  // 기본 인증을 기다리는 탭의 읽기를 앱이 직접 답한다(M6-7): 지금 열려 있는 쪽(요구한 쪽은 아직 안 열림) 기준.
+  async countOf(id, selector, timeoutMs = 2000) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed()) return null
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = wc.mainFrame.executeJavaScript(`(() => { try { return document.querySelectorAll(${JSON.stringify(String(selector))}).length } catch { return null } })()`).catch(() => null)
+    return Promise.race([run, limit]).finally(() => clearTimeout(timer))
+  }
+
+  // 그 탭 웹 화면만 PNG 로 찍어 준다(탭 줄은 안 찍힘). 못 찍으면 null.
+  // 창이 숨겨져 있으면 capturePage 가 실패하므로, 그때는 엔진이 쓰는 것과 같은 길(탭 디버거의 Page.captureScreenshot)로 찍는다.
+  async captureOf(id, timeoutMs = 4000) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed()) return null
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const viaDebugger = async () => {
+      const dbg = wc.debugger
+      const mine = !dbg.isAttached()
+      try {
+        if (mine) dbg.attach('1.3')
+        const r = await dbg.sendCommand('Page.captureScreenshot', { format: 'png' })
+        return r?.data ? Buffer.from(r.data, 'base64') : null
+      } catch {
+        return null
+      } finally {
+        if (mine) try { dbg.detach() } catch {}
+      }
+    }
+    const shot = wc.capturePage().then((img) => (img.isEmpty() ? null : img.toPNG())).catch(() => null).then((png) => png ?? viaDebugger())
+    return Promise.race([shot, limit]).finally(() => clearTimeout(timer))
+  }
+
   // 기본 인증 요구가 걸려 있는 탭의 요구한 주소·출처(없으면 null). 이 동안 엔진은 그 탭에 붙지 못하므로 읽기는 앱이 직접 답한다(M6-4).
   basicAuthOf(id) {
     const a = this.#tabs.get(id)?.basicAuth
@@ -382,6 +453,10 @@ export class TabManager extends EventEmitter {
         return { released: false, remaining: null, basicAuth: true }
       }
       this.#cancelAuth(tab)
+      // 요구를 취소하면 그 쪽은 401 로 끝난다: 그 응답이 "풀림 신호"로 남아 사람 차례를 다시 열지 않게 적재가 끝나기를 잠깐 기다린 뒤 푼다(M6-7).
+      const wc = tab.view.webContents
+      for (let i = 0; i < 30 && !wc.isDestroyed() && wc.isLoading(); i++) await wait(100)
+      await wait(150)
     }
     if (tab?.authSubmitted) {
       tab.authSubmitted = false
