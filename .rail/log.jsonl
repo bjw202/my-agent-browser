@@ -698,3 +698,10 @@
 {"t":"2026-12-08T18:12:06.282Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-7","terminal":"structworker_65de5a96-5c8a-4711-9a41-c34923f7ef59","dispatch":"ctx_d4fa5ee4c46e"}
 {"t":"2026-12-08T18:12:06.375Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-done","step":"M8-7"}
 {"t":"2026-12-08T18:12:06.376Z","event":"step_done","stage":"milestone","milestone":"M8","step":"M8-7","role":"고침","note":"새 시험 m8-7-probe-timeout 옛 코드 실패·새 코드 통과(리더 직접), node --test 378/378(리더), 작업자: 곁 앱 T-05 20/20·곁 앱 없이 10/10·부하 8개 프레임 꼴 60/60(고치기 전 37/40)","commit":"3e48407"}
+{"t":"2026-12-08T18:12:43.883Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-start","step":"M8-1"}
+{"t":"2026-12-08T18:12:43.884Z","event":"step_start","stage":"milestone","milestone":"M8","step":"M8-1","role":"기능"}
+{"t":"2026-12-08T18:12:46.755Z","event":"worker_start","stage":"milestone","milestone":"M8","step":"M8-1","agent":"claude","role":"feature","terminal":"structworker_54b3ffba-eaf3-4742-afa0-6268ac07df90","dispatch":"ctx_fc245cfe8c3c","name":"M8-1 멈춘 이동 살리기 (G20, 장면 S10)","spec":".orchestration/M8-1-spec.md","via":"orca-agent"}
+{"t":"2026-12-08T18:31:20.350Z","event":"worker_done","stage":"milestone","milestone":"M8","step":"M8-1","result":"ok","note":"nav_timeout 답, 기본 한도 30초, killDaemon(앱 소켓 폴더 pid·agent-browser 확인)","dispatch":"ctx_fc245cfe8c3c","state":"succeeded","via":"worker done"}
+{"t":"2026-12-08T18:31:20.350Z","event":"worker_closed","stage":"milestone","milestone":"M8","step":"M8-1","terminal":"structworker_54b3ffba-eaf3-4742-afa0-6268ac07df90","dispatch":"ctx_fc245cfe8c3c"}
+{"t":"2026-12-08T18:31:20.427Z","event":"gate_passed","stage":"milestone","milestone":"M8","target":"step-done","step":"M8-1"}
+{"t":"2026-12-08T18:31:20.427Z","event":"gate_blocked","stage":"milestone","milestone":"M8","target":"feature-check","step":"M8-1","problems":["M8-1 의 확인 기록 .rail/check/M8-1.json 이 없습니다 (확인 작업자 M8-1-check 가 씁니다)"]}
