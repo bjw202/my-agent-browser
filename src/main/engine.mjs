@@ -116,15 +116,22 @@ export class Engine {
   }
 
   // 멈춘 이동 뒤(M8-1): 엔진이 끝나지 않을 "적재 끝" 신호를 기다리며 그 탭 데몬을 붙들고 있으면 `close` 도 줄을 선다(10초). 그 탭 데몬 프로세스만 끝낸다.
-  // 이 앱 소켓 폴더의 <세션>.pid 만 읽고, 그 프로세스가 agent-browser 일 때만 끝낸다. 남은 소켓·표지 파일도 치운다(다음 명령이 데몬을 새로 띄운다).
+  // 이 앱 소켓 폴더의 <세션>.pid 만 읽고, 그 프로세스가 이 엔진 실행 파일이고 환경의 세션·소켓 폴더가 이 탭 것일 때만 끝낸다. 남은 소켓·표지 파일도 치운다(다음 명령이 데몬을 새로 띄운다).
+  commandOf(pid) {
+    return new Promise((res) => execFile('ps', ['eww', '-p', String(pid), '-o', 'command='], { timeout: 3000 }, (_e, out) => res(String(out ?? ''))))
+  }
+
   async killDaemon(tabId) {
     const session = this.sessionOf(tabId)
     let killed = false
     try {
       const pid = Number(fs.readFileSync(path.join(this.socketDir, `${session}.pid`), 'utf8').trim())
       if (Number.isInteger(pid) && pid > 1) {
-        const cmd = await new Promise((res) => execFile('ps', ['-p', String(pid), '-o', 'command='], { timeout: 3000 }, (_e, out) => res(String(out ?? ''))))
-        if (/agent-browser/.test(cmd)) {
+        const cmd = await this.commandOf(pid)
+        // pid 가 다시 쓰였을 수 있다: 엔진 실행 파일 경로와 이 탭 세션 이름이 둘 다 명령줄에 있을 때만 끝낸다(주인 컴퓨터의 다른 프로세스 보호, M8-1-fix)
+        // 데몬의 명령줄에는 세션 이름이 없고 환경(ps eww)에 있다: AGENT_BROWSER_SESSION 이 이 탭 세션이고 소켓 폴더가 이 앱 것인 것까지 본다
+        const tokens = cmd.split(/\s+/)
+        if (cmd.includes(engineBinary()) && tokens.includes(`AGENT_BROWSER_SESSION=${session}`) && tokens.includes(`AGENT_BROWSER_SOCKET_DIR=${this.socketDir}`)) {
           process.kill(pid, 'SIGKILL')
           killed = true
         }

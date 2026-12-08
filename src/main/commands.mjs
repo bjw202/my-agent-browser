@@ -317,7 +317,9 @@ const NAVIGATIONS = new Set(['open', 'back', 'forward', 'reload', 'pushstate'])
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // 멈춘 이동 살리기(M8-1, D-14 A): 이동 명령이 한도를 넘기면 앱이 그 탭 이동을 멈추고 실패 답(nav_timeout)에 committed·stopped·지금 주소를 싣는다.
 // 기본 한도 30초: 사내 느린 화면(보통 10~20초)은 기다려 주고, 60초 넘게 멈춘 명령이 없게 한다(엔진의 명령 상한과 같은 값). 더 필요하면 --timeout <ms>.
+// 엔진의 기본 적재 대기는 25초라 기본 한도보다 먼저 영어 오류로 끝난다(M8-1-fix): 그 오류도 이동 한도로 보고 같은 꼴(nav_timeout)로 바꾼다 — runWithNavLimit 끝.
 export const NAV_DEFAULT_LIMIT_MS = 30_000
+const NAV_START_MS = 150 // 누른 뒤 이동이 시작되기를 기다리는 시간
 const NAV_SETTLE_MS = 100 // 멈춘 뒤 엔진 명령이 스스로 끝나기를 기다리는 시간
 // 이동을 일으킬 수 있는 동작 중 --timeout 을 준 것도 같은 한도를 건다(적재 중일 때만 끊는다)
 const NAV_MAYBE = new Set(['click', 'dblclick', 'press', 'key', 'select', 'check', 'uncheck'])
@@ -510,28 +512,53 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
     const job = run()
     job.catch(() => {})
     let done = false
-    job.finally(() => (done = true)).catch(() => {})
+    let ok = false
+    job.then((r) => ((done = true), (ok = !!r?.success)), () => (done = true))
     const deadline = t0 + limit
+    const maybe = NAV_MAYBE.has(args[0])
+    let watched = false // 누르기류: 엔진이 먼저 돌아와도 눌러서 시작된 이동을 한도까지 지켜봤는가
+    const cut = async () => {
+      const nav = navCut(id, limit)
+      // 멈춘 뒤에도 엔진이 "적재 끝" 신호를 기다리며 그 탭 데몬을 붙들고 있으면(본문이 오다 멈춘 꼴) 다음 명령이 줄을 선다.
+      // 잠깐 기다려 풀리지 않으면 그 탭 데몬만 끝낸다(탭·다리는 그대로, 다음 명령이 데몬을 새로 띄운다).
+      const settled = await Promise.race([job.then(() => true, () => true), sleep(NAV_SETTLE_MS).then(() => false)])
+      if (!settled) await engine.killDaemon?.(id)
+      return { success: false, data: null, error: '', nav }
+    }
     for (;;) {
       const left = deadline - Date.now()
-      if (left <= 0) {
-        if (done) break
-        if (tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) break // 대화 상자·기본 인증은 runUntilDialog 가 돌려보낸다
-        if (tabs.isLoading?.(id) ?? NAVIGATIONS.has(args[0])) {
-          const nav = navCut(id, limit)
-          // 멈춘 뒤에도 엔진이 "적재 끝" 신호를 기다리며 그 탭 데몬을 붙들고 있으면(본문이 오다 멈춘 꼴) 다음 명령이 줄을 선다.
-          // 잠깐 기다려 풀리지 않으면 그 탭 데몬만 끝낸다(탭·다리는 그대로, 다음 명령이 데몬을 새로 띄운다).
-          const settled = await Promise.race([job.then(() => true, () => true), sleep(NAV_SETTLE_MS).then(() => false)])
-          if (!settled) await engine.killDaemon?.(id)
-          return { success: false, data: null, error: '', nav }
+      if (done) {
+        // 엔진이 한도 안에 성공으로 돌아왔다. 누르기류는 눌러서 시작된 이동이 한도까지 안 끝나면 멈춘다(M8-1-fix: 클릭 직후 적재가 아직 안 잡히거나, 답 뒤처리가 이동을 기다리다 한도를 넘기던 틈).
+        if (!maybe || !ok || tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) break
+        if (!watched) {
+          watched = true
+          if (left > 0) await sleep(Math.min(left, NAV_START_MS)) // 눌린 뒤 이동이 시작될 틈
+          continue
         }
-        // 적재 중이 아니면 끊지 않고 엔진 답을 기다린다
-        break
+        if (!tabs.isLoading?.(id)) break
+        if (left > 0) {
+          await sleep(Math.min(left, 50))
+          continue
+        }
+        return cut()
       }
-      const hit = await Promise.race([job.then(() => true, () => true), sleep(Math.min(left, 50)).then(() => false)])
-      if (hit) break
+      if (left <= 0) {
+        if (tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) break // 대화 상자·기본 인증은 runUntilDialog 가 돌려보낸다
+        if (tabs.isLoading?.(id) ?? NAVIGATIONS.has(args[0])) return cut()
+        // 누르기류는 이동이 늦게 시작할 수 있다: 엔진 답이 올 때까지 적재가 시작되는지 계속 본다
+        if (maybe) {
+          await Promise.race([job.then(() => true, () => true), sleep(50)])
+          continue
+        }
+        break // 그 밖은 적재 중이 아니면 끊지 않고 엔진 답을 기다린다
+      }
+      await Promise.race([job.then(() => true, () => true), sleep(Math.min(left, 50))])
     }
-    return job
+    const r = await job
+    // 엔진이 자기 기본 한도(25초)로 먼저 "적재 대기 시간 초과" 를 내고 끝났는데 탭은 아직 적재 중이면: 이동을 멈추고 앱의 멈춘 이동 답으로 바꾼다
+    const engineLimit = !r.success && NAVIGATIONS.has(args[0]) && !r.timedOut ? /Timed out after (\d+)ms/.exec(String(r.error ?? '')) : null
+    if (engineLimit && !tabs.dialogOf?.(id) && !tabs.basicAuthOf?.(id) && tabs.isLoading?.(id)) return { success: false, data: null, error: '', nav: navCut(id, Number(engineLimit[1])) }
+    return r
   }
 
   const tabOrError = (id) => {
@@ -1007,7 +1034,8 @@ export function createHandler({ tabs, engine, settleMs = 120, spaces = new Space
       }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
       if (receipt) data.receipt = receipt
-      return { ok: true, data: await out(data), tab: id }
+      const __o = await out(data)
+      return { ok: true, data: __o, tab: id }
     }
     return { ok: false, code: 'usage', error: `모르는 요청입니다: ${op}` }
   }

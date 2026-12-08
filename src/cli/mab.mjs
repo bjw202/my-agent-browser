@@ -24,6 +24,7 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
 
 // 파일 경로를 받는 명령은 mab 를 부른 폴더 기준으로 바꾼다(앱은 다른 폴더에서 돈다).
 const WAIT_HUMAN_MAX_MS = MAX_TIMER_MS - 30_000 // 보내기 한도(기다림 + 30초)도 타이머 한도 안에 둔다
+const TIMEOUT_CMDS = new Set(['open', 'back', 'forward', 'reload', 'click', 'dblclick', 'hover', 'press', 'key', 'select', 'check', 'uncheck', 'wait'])
 const PATH_ARG = { screenshot: 1, pdf: 1, download: 2, upload: 2 }
 
 export function parseArgs(argv, env = process.env) {
@@ -136,6 +137,17 @@ export function parseArgs(argv, env = process.env) {
     return { req: { op: 'takeover', tab } }
   }
   const args = [...rest]
+  // --timeout 소수(0.5)는 엔진·앱이 예상 밖 오류를 낸다: 올림으로 정수로 만들고, 1 보다 작으면 쓰는 법 오류(M8-1-fix). 글자를 넣는 명령(fill 등)의 인자는 건드리지 않는다.
+  if (TIMEOUT_CMDS.has(args[0])) {
+    const ti = args.indexOf('--timeout')
+    if (ti > 0 && args[ti + 1] !== undefined && args[ti + 1].trim() !== '') {
+      const n = Number(args[ti + 1])
+      if (Number.isFinite(n)) {
+        if (n < 1) return { error: '쓰는 법: --timeout <1 이상의 밀리초> (예: mab --tab t1 open <주소> --timeout 5000)' }
+        args[ti + 1] = String(Math.ceil(n))
+      }
+    }
+  }
   const at = PATH_ARG[args[0]]
   if (at && args[at] && !args[at].startsWith('-')) args[at] = path.resolve(args[at])
   if (args[0] === 'upload' && !engineView(args).slice(2).length) return { error: USE_UPLOAD }
