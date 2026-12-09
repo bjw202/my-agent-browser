@@ -1155,3 +1155,7 @@
 {"t":"2026-12-09T08:59:52.233Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-start","step":"M11-2"}
 {"t":"2026-12-09T08:59:52.236Z","event":"step_start","stage":"milestone","milestone":"M11","step":"M11-2","role":"기능"}
 {"t":"2026-12-09T08:59:55.290Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-2","agent":"claude","role":"feature","terminal":"structworker_8dc1e807-31e0-47a4-8665-e1f81e57c1ac","dispatch":"ctx_5971b3039109","name":"M11-2 작은 입력 셋 — ControlOrMeta(G24)·select 순번과 항…","spec":".orchestration/M11-2-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T09:13:50.979Z","event":"hook_blocked","stage":"milestone","milestone":"M11","hook":"guard-tests","file":"tests/m11-2-small-inputs.test.mjs","tool":"Bash"}
+{"t":"2026-12-09T09:24:39.653Z","event":"worker_done","stage":"milestone","milestone":"M11","step":"M11-2","result":"ok","dispatch":"ctx_5971b3039109","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T09:24:39.654Z","event":"worker_closed","stage":"milestone","milestone":"M11","step":"M11-2","terminal":"structworker_8dc1e807-31e0-47a4-8665-e1f81e57c1ac","dispatch":"ctx_5971b3039109"}
+{"t":"2026-12-09T09:24:41.987Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-2-check","agent":"claude","role":"check","terminal":"structworker_5881ad9a-b986-4471-8410-d44eebc01503","dispatch":"ctx_354cc4f6e470","name":"M11-2-check 작은 입력 셋(ControlOrMeta·select --inde…","spec":".orchestration/M11-2-check-spec.md","via":"orca-agent"}
