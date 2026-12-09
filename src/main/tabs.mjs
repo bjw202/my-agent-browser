@@ -748,18 +748,19 @@ export class TabManager extends EventEmitter {
   // M11-2(G25): <select> 의 항목 목록(순번·값·글)을 읽는다. 격리된 세계에서 읽기만 한다(쪽 DOM 을 바꾸지 않음).
   // <select> 요소만 읽는다: <input> 의 value 나 다른 요소는 읽지 않는다(null). 항목은 앞 limit 개만 담고 전체 수(total)를 함께 준다.
   // 선택자는 CSS(주 문서, 열린 shadow 는 안 봄). 못 읽거나 select 가 아니거나 여러 개 걸리면 null.
-  async selectOptionsOf(id, selector, { limit = 30, timeoutMs = 2000 } = {}) {
+  async selectOptionsOf(id, selector, { limit = 30, timeoutMs = 2000, at = null } = {}) {
     const tab = this.#tabs.get(id)
     const wc = tab?.view.webContents
     if (!tab || !wc || wc.isDestroyed() || tab.dialog || tab.basicAuth) return null
-    const code = `((sel, lim) => { try {
+    const code = `((sel, lim, at) => { try {
       const all = document.querySelectorAll(sel)
       if (all.length !== 1) return { n: all.length }
       const el = all[0]
       if (!(el instanceof HTMLSelectElement)) return { n: 1, notSelect: true }
       const opts = Array.from(el.options)
-      return { n: 1, multiple: el.multiple, selectedIndex: el.selectedIndex, total: opts.length, items: opts.slice(0, lim).map((o, i) => ({ i, value: o.value, text: (o.text || '').trim().slice(0, 400), disabled: o.disabled })) }
-    } catch { return null } })(${JSON.stringify(String(selector))}, ${Number(limit)})`
+      return { n: 1, multiple: el.multiple, selectedIndex: el.selectedIndex, total: opts.length, items: opts.slice(0, lim).map((o, i) => ({ i, value: o.value, text: (o.text || '').trim().slice(0, 400), disabled: o.disabled })),
+        at: Number.isInteger(at) && at >= 0 && at < opts.length ? { i: at, value: opts[at].value, text: (opts[at].text || '').trim().slice(0, 400), disabled: opts[at].disabled, dup: opts.filter((o) => o.value === opts[at].value).length } : null }
+    } catch { return null } })(${JSON.stringify(String(selector))}, ${Number(limit)}, ${Number.isInteger(at) ? at : 'null'})`
     let timer
     const lim = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
     const run = Promise.resolve().then(() => wc.executeJavaScriptInIsolatedWorld(QUIET_WORLD, [{ code }])).catch(() => null)

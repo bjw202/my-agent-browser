@@ -1018,7 +1018,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (!css) return idx ? fail('usage', `@ref 로 고른 select 에 id·name 이 없어 --index 로 읽지 못합니다. CSS 선택자(예: "select#x")로 쓰세요. ${SELECT_USE(id)}`) : null
     }
     const want = idx ? Math.max(SELECT_LIST_SHOW, idx.index + 1) : 500
-    const rd = await tabs.selectOptionsOf(id, css, { limit: Math.min(want, 5000) })
+    const rd = await tabs.selectOptionsOf(id, css, { limit: Math.min(want, 5000), at: idx ? idx.index : null })
     const rawVals = idx ? [] : ownOptsOut(view).out.slice(2)
     if (!rd || rd.notSelect || rd.n !== 1) {
       if (!idx) return null // 읽지 못하면 엔진에 맡긴다
@@ -1032,7 +1032,11 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     }
     if (idx) {
       if (idx.index >= rd.total) return fail('no_option', `순번 ${idx.index} 의 항목이 없어 아무것도 고르지 않았습니다. ${list()}`)
-      const it = items[idx.index]
+      const it = items[idx.index] ?? (rd.at && rd.at.i === idx.index ? rd.at : null)
+      if (!it) return fail('unreadable', `순번 ${idx.index} 의 항목을 읽지 못해 아무것도 고르지 않았습니다. ${list()}`)
+      if (it.disabled) return fail('no_option', `순번 ${idx.index} 의 항목은 고를 수 없음(disabled)이라 아무것도 고르지 않았습니다. ${list()}`)
+      const dup = rd.at && rd.at.i === idx.index ? rd.at.dup : 1 // 그 순번을 직접 읽은 실제 탭 답에만 겹침 수가 있다
+      if (dup > 1) return fail('select_mismatch', `순번 ${idx.index} 의 값이 같은 항목이 ${dup}개라 엔진이 다른 항목을 고를 수 있어 아무것도 고르지 않았습니다. 값이 다른 항목이나 보이는 글로 고르세요. ${list()}`)
       const val = it.value !== '' ? it.value : it.text
       const rest = []
       for (let i = 0; i < args.length; i++) {
