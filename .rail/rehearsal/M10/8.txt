@@ -1,0 +1,10 @@
+t17(/m9/many?n=20&x=1): 기본 snapshot 바이트 7298 줄 72, 칸 머리 줄 20, 칸 안 안내 줄 10, 밀리초 ~544; --full 바이트 5398 줄 62, 칸 안내 0
+t17 은 strict 탭이라 snapshot --frame 거절됨(strict_tab 문구)
+t18 /m9/many?n=3 에서 snapshot --frame @e2:
+{"origin":"http://127.0.0.1:55356/m9/many?n=3","refs":{"e5":{"name":"CELL F0","role":"heading"},"e6":{"name":"누르기 F0","role":"button"}},"removedRefs":["@e1","@e2","@e3","@e4","@e7","@e8","@e9","@e10"],"snapshot":"[탭 t18 · 작업 공간 s1 \"m10\" · 탭 5개]\n- frame \"f0\" (http://127.0.0.1:55356) [ref=e2]:\n  - heading \"CELL F0\" [level=1, ref=e5]\n  - button \"누르기 F0\" [ref=e6]\n  - (칸 안 아래에 더 있음: 지금 위치 scrollY=0px, 칸 화면 높이 84px, 칸 쪽 높이 112px. 아래를 보려면 scroll down 한 뒤 snapshot, 쪽 전체는 snapshot --full)"}
+t18 snapshot --frame @e2 (칸 하나만):
+[탭 t18 · 작업 공간 s1 "m10" · 탭 5개]
+- frame "f0" (http://127.0.0.1:55356) [ref=e2]:
+  - heading "CELL F0" [level=1, ref=e5]
+  - button "누르기 F0" [ref=e6]
+  - (칸 안 아래에 더 있음: 지금 위치 scrollY=0px, 칸 화면 높이 84px, 칸 쪽 높이 112px. 아래를 보려면 scroll down 한 뒤 snapshot, 쪽 전체는 snapshot --full)

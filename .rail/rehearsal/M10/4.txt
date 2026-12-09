@@ -1,0 +1,13 @@
+$ click "a.button"
+exit 1
+69ms
+mab: [t3] 선택자 a.button 가 3개에 걸려(보이는 것 3개·숨은 것 0개) 아무것도 하지 않았습니다. 후보: [nth=0] <a> "baz" · [nth=1] <a> "baz" · [nth=2] <a> "baz". 고치려면 mab --tab t3 snapshot 의 @ref 를 쓰거나, 더 좁은 선택자를 쓰거나, "a.button >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요
+
+{"url":"https://the-internet.herokuapp.com/challenging_dom"}
+{"title":"The Internet"}
+--- 거절 뒤 다시 snapshot: 버튼 줄 14~18 비교 결과: 같음/안눌림
+$ click @e141
+{"clicked":"@e141"}
+
+누른 뒤 e141 줄 id 변함 여부:
+달라짐

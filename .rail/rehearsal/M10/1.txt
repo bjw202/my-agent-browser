@@ -1,0 +1,183 @@
+[탭 t3 · 작업 공간 s1 "m10" · 탭 2개]
+- generic
+  - banner
+    - generic
+      - link "Books to Scrape" [ref=e2, loc=role:link[name="Books to Scrape"]]
+      - StaticText " We love being scraped!"
+  - list
+    - listitem [level=1]
+      - link "Home" [ref=e3, loc=role:link[name="Home"]]
+    - listitem [level=1]
+      - StaticText "/ "
+      - StaticText "All products"
+  - complementary
+    - list
+      - listitem [level=1]
+        - link "Books" [ref=e4, loc=href:catalogue/category/books_1/index.html]
+        - list
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Travel" [ref=e6, loc=href:catalogue/category/books/travel_2/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Mystery" [ref=e7, loc=href:catalogue/category/books/mystery_3/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Historical Fiction" [ref=e8, loc=href:catalogue/category/books/historical-fiction_4/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Sequential Art" [ref=e9, loc=href:catalogue/category/books/sequential-art_5/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Classics" [ref=e10, loc=href:catalogue/category/books/classics_6/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Philosophy" [ref=e11, loc=href:catalogue/category/books/philosophy_7/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Romance" [ref=e12, loc=href:catalogue/category/books/romance_8/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Womens Fiction" [ref=e13, loc=href:catalogue/category/books/womens-fiction_9/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Fiction" [ref=e14, loc=href:catalogue/category/books/fiction_10/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Childrens" [ref=e15, loc=href:catalogue/category/books/childrens_11/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Religion" [ref=e16, loc=href:catalogue/category/books/religion_12/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Nonfiction" [ref=e17, loc=href:catalogue/category/books/nonfiction_13/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Music" [ref=e18, loc=href:catalogue/category/books/music_14/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Default" [ref=e19, loc=href:catalogue/category/books/default_15/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Science Fiction" [ref=e20, loc=href:catalogue/category/books/science-fiction_16/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Sports and Games" [ref=e21, loc=href:catalogue/category/books/sports-and-games_17/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Add a comment" [ref=e22, loc=href:catalogue/category/books/add-a-comment_18/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Fantasy" [ref=e23, loc=href:catalogue/category/books/fantasy_19/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "New Adult" [ref=e24, loc=href:catalogue/category/books/new-adult_20/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Young Adult" [ref=e25, loc=href:catalogue/category/books/young-adult_21/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Science" [ref=e26, loc=href:catalogue/category/books/science_22/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Poetry" [ref=e27, loc=href:catalogue/category/books/poetry_23/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Paranormal" [ref=e28, loc=href:catalogue/category/books/paranormal_24/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Art" [ref=e29, loc=href:catalogue/category/books/art_25/index.html]
+          - listitem [level=2]
+            - ListMarker "◦ "
+            - link "Psychology" [ref=e30, loc=href:catalogue/category/books/psychology_26/index.html]
+  - generic
+    - heading "All products" [level=1, ref=e1]
+    - form
+      - strong
+        - StaticText "1000"
+      - StaticText " results - showing "
+      - strong
+        - StaticText "1"
+      - StaticText " to "
+      - strong
+        - StaticText "20"
+      - StaticText "."
+    - generic
+      - alert
+        - strong
+          - StaticText "Warning!"
+        - StaticText " This is a demo website for web scraping purposes. Prices and ratings here were randomly assigned and have no real meaning."
+      - list
+        - listitem [level=1]
+          - article
+            - link "A Light in the Attic" [ref=e76, loc=role:link[name="A Light in the Attic"]]
+              - image "A Light in the Attic"
+            - paragraph
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+            - heading "A Light in the ..." [level=3, ref=e56]
+              - link "A Light in the ..." [ref=e77, loc=role:link[name="A Light in the ..."]]
+            - generic
+              - paragraph
+                - StaticText "£51.77"
+              - paragraph
+                - StaticText ""
+                - StaticText " In stock"
+        - listitem [level=1]
+          - article
+            - link "Tipping the Velvet" [ref=e78] hint="img:260c6ae16bce31c8f8c95daddd9f4a1c; in:Tipping the Velvet £53.74 In stock Add to bas"
+              - image "Tipping the Velvet"
+            - paragraph
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+            - heading "Tipping the Velvet" [level=3, ref=e57]
+              - link "Tipping the Velvet" [ref=e79] hint="in:£53.74 In stock Add to basket"
+            - generic
+              - paragraph
+                - StaticText "£53.74"
+              - paragraph
+                - StaticText ""
+                - StaticText " In stock"
+        - listitem [level=1]
+          - article
+            - link "Soumission" [ref=e80] hint="img:3eef99c9d9adef34639f510662022830; in:Soumission £50.10 In stock Add to basket"
+              - image "Soumission"
+            - paragraph
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+            - heading "Soumission" [level=3, ref=e58]
+              - link "Soumission" [ref=e81] hint="in:£50.10 In stock Add to basket"
+            - generic
+              - paragraph
+                - StaticText "£50.10"
+              - paragraph
+                - StaticText ""
+                - StaticText " In stock"
+        - listitem [level=1]
+          - article
+            - link "Sharp Objects" [ref=e82] hint="img:3251cf3a3412f53f339e42cac2134093; in:Sharp Objects £47.82 In stock Add to basket"
+              - image "Sharp Objects"
+            - paragraph
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+              - StaticText ""
+            - heading "Sharp Objects" [level=3, ref=e59]
+              - link "Sharp Objects" [ref=e83] hint="in:£47.82 In stock Add to basket"
+            - generic
+              - paragraph
+                - StaticText "£47.82"
+              - paragraph
+                - StaticText ""
+                - StaticText " In stock"
+- (아래에 더 있음: 지금 위치 scrollY=0px, 화면 높이 764px, 쪽 높이 2569px. 아래를 보려면 scroll down 한 뒤 snapshot, 쪽 전체는 snapshot --full)

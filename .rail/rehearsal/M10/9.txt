@@ -1,0 +1,27 @@
+$ fill "#i" "<합성 글>"
+{"filled":"#i"}
+
+snapshot 전체에서 합성 글 횟수: 3 (줄: - heading "TYPED <글>" [level=1, ref=e1]
+  - textbox "이름 A" [ref=e3, loc=css:#i]: <글>
+    - StaticText "<글>")
+loc= 줄에서 합성 글 횟수: 1
+snapshot 본문:
+[탭 t19 · 작업 공간 s1 "m10" · 탭 6개]
+- heading "TYPED <글>" [level=1, ref=e1]
+- LabelText
+  - StaticText "이름 A "
+  - textbox "이름 A" [ref=e3, loc=css:#i]: <글>
+    - StaticText "<글>"
+- button "올리기 A" [ref=e2, loc=css:#h]$ click "input, button"
+mab: [t19] 선택자 input, button 가 2개에 걸려(보이는 것 2개·숨은 것 0개) 아무것도 하지 않았습니다. 후보: [nth=0] <input> "i" · [nth=1] <button> "올리기 A". 고치려면 mab --tab t19 snapshot 의 @ref 를 쓰거나, 더 좁은 선택자를 쓰거나, "input, button >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요
+
+후보 글에서 합성 글 횟수: 0
+{"origin":"http://127.0.0.1:55356/m9/form?name=A","text":"TYPED <글>"}
+$ fill @e6 "<합성 글>"
+mab: [t20] 비밀번호 칸 정보를 지금 읽지 못했습니다. 잠시 뒤 다시 하세요
+exit 1
+거절 뒤 snapshot 비밀번호 줄:
+    - textbox "비밀번호" [ref=e6]: ••••••••
+합성 글 쪽 입력 횟수(snapshot 안): 0
+재시도(2초 뒤): 같은 거절 secret_unreadable, 쪽 비밀번호 줄 그대로 ••••••••
+합성 비밀번호가 .rail/rehearsal/M10 의 모든 답·글에 나온 횟수: 0

@@ -1,0 +1,12 @@
+항목1 스냅숏에서 loc= 줄 수: 30 (링크 줄 36)
+loc 없는 링크 예(같은 주소가 여럿): 
+            - link "Tipping the Velvet" [ref=e78] hint="img:260c6ae16bce31c8f8c95daddd9f4a1c; in:Tipping the Velvet £53.74 In stock Add to bas"
+              - link "Tipping the Velvet" [ref=e79] hint="in:£53.74 In stock Add to basket"
+$ click loc=href:catalogue/category/books/travel_2/index.html
+{"clicked":"a[href=\"catalogue/category/books/travel_2/index.html\"]"}
+
+{"url":"https://books.toscrape.com/catalogue/category/books/travel_2/index.html"}
+$ back
+{"url":"https://books.toscrape.com/"}
+
+{"url":"https://books.toscrape.com/"}

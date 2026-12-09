@@ -1,0 +1,11 @@
+ref 사용: e137 (The Internet: home 링크)
+$ reload
+{"url":"https://the-internet.herokuapp.com/challenging_dom"}
+
+$ click @e137 (옛 ref)
+mab: [t3] 쪽이 바뀌어(다시 불러오거나 이동함) 앞 snapshot 의 ref 가 지금 쪽에 없어 아무것도 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요
+exit 1
+$ click @e9999
+mab: [t3] @e9999 는 이 탭의 snapshot 에 나온 적 없는 ref 라 아무것도 누르지 않았습니다. mab --tab <id> snapshot 으로 보고 거기 적힌 @eN 만 쓰세요
+exit 1
+{"url":"https://the-internet.herokuapp.com/challenging_dom"}

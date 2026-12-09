@@ -1,0 +1,1 @@
+끝 뒤 프로세스 0(내 임시 자리·Electron·agent-browser·intranet-sim), 앞 앱 Orca(시작 전·항목5 뒤·끝 모두), 임시 폴더 삭제됨, 운영체제 창 0, 주인 앱 자리 안 건드림

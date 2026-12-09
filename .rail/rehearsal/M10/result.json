@@ -1,0 +1,89 @@
+{
+ "items": [
+  {
+   "id": "0",
+   "check": "지금 화면이 오늘 빌드인가",
+   "result": "pass",
+   "saw": "앱 '준비됨' 16:57=지금 16:57, git 5cb9061, 탭 줄 탭 1개(t1), 시작 전 앞 앱 Orca",
+   "shot": "0.txt"
+  },
+  {
+   "id": "1",
+   "check": "books 첫 쪽 기본 snapshot 한 화면",
+   "result": "pass",
+   "saw": "머리 '[탭 t3 · 작업 공간 s1 \"m10\" · 탭 2개]', 끝 '- (아래에 더 있음: 지금 위치 scrollY=0px, 화면 높이 764px, 쪽 높이 2569px. 아래를 보려면 scroll down 한 뒤 snapshot, 쪽 전체는 snapshot --full)', 바이트 기본 10570·--full 35922, 줄 183(--full 591), 290ms(--full 118ms), 창 사진의 책 4권=스냅숏의 책 4권",
+   "shot": "1.png"
+  },
+  {
+   "id": "2",
+   "check": "화면 밖은 --full 이나 스크롤로",
+   "result": "pass",
+   "saw": "scroll down 뒤 scrollY=300px 안내 줄, 첫 책 제목은 그대로 'A Light in the ...'(300px만 내려감, 줄 269); --full 에 next 링크 1줄(e5 catalogue/page-2.html), 기본(1)에는 0",
+   "shot": "2.txt"
+  },
+  {
+   "id": "3",
+   "check": "한 번 나오는 링크에만 loc=",
+   "result": "pass",
+   "saw": "loc= 30줄/링크 36줄; Tipping the Velvet(e78·e79 같은 주소 둘)은 loc 없음; click loc=href:…travel_2 → {clicked}, 주소 …/travel_2/index.html, back → https://books.toscrape.com/",
+   "shot": "3.txt"
+  },
+  {
+   "id": "4",
+   "check": "여러 개 걸린 선택자 거절+후보 셋",
+   "result": "pass",
+   "saw": "click \"a.button\" → 종료 1, 69ms, '3개에 걸려(보이는 것 3개·숨은 것 0개) 아무것도 하지 않았습니다. 후보: [nth=0] <a> \"baz\" · [nth=1] … [nth=2] …' + '고치려면 snapshot 의 @ref … \"a.button >> nth=N\"' ; 거절 뒤 snapshot 버튼 줄 변화 0(안 눌림); click @e141 → {clicked:@e141}, 그 뒤 버튼 id 달라짐",
+   "shot": "4.txt"
+  },
+  {
+   "id": "5",
+   "check": "낡은 ref 와 모르는 ref 구분",
+   "result": "pass",
+   "saw": "옛 ref(reload 뒤 @e137): '쪽이 바뀌어(다시 불러오거나 이동함) 앞 snapshot 의 ref 가 지금 쪽에 없어 아무것도 누르지 않았습니다…'; @e9999: '@e9999 는 이 탭의 snapshot 에 나온 적 없는 ref 라 아무것도 누르지 않았습니다…' 둘 다 종료 1, 주소 그대로, 앞 앱 Orca",
+   "shot": "5.txt"
+  },
+  {
+   "id": "6",
+   "check": "T14~T16 바이트 합",
+   "result": "pass",
+   "saw": "9/9 성공, 호출 6, 바이트 T14 28402·T15 10228·T16 6754 합 45384 (M9 끝 mab 71089·ego 68213 보다 작음), 최장 1.86초",
+   "shot": "6.txt"
+  },
+  {
+   "id": "7",
+   "check": "긴 목록 화면 밖 행",
+   "result": "pass",
+   "saw": "/m10/list 기본 snapshot 6871B·줄 121: 항목 180 없음+안내 줄 있음(쪽 높이 4815px); --full 46257B 에 항목 180 있음(V9254-Y 1회); run-tasks T22 3/3 성공·건너뜀 0, 회차3 바이트 53289 '안내 줄 따라 --full'",
+   "shot": "7.txt"
+  },
+  {
+   "id": "8",
+   "check": "칸 쪽도 화면 안만(/m9/many?n=20&x=1)",
+   "result": "pass",
+   "saw": "기본 snapshot 7298B·72줄, 칸 머리 20, 칸 안 안내 10줄, 544ms; --full 5398B·62줄(안내 0). 칸 안 글은 화면 안만(칸 높이 84 < 쪽 112)이지만 이 쪽에서는 안내 줄 때문에 기본이 --full 보다 1900B 큼(취향). 이 탭은 strict 로 바뀌어 --frame 거절, 같은 꼴 n=3 쪽에서 snapshot --frame @e2 는 칸 하나만 화면 안(안내 줄 포함)",
+   "shot": "8.txt",
+   "judge": "taste"
+  },
+  {
+   "id": "9",
+   "check": "loc=·후보·스냅숏에 칸 값·비밀번호 값 없음",
+   "result": "pass",
+   "saw": "/m9/form: loc= 속성에 합성 글 0회(loc=css:#i, 엔진 원래 줄 ': 값'과 StaticText 에는 나옴 2회), 여러 개 click 후보에 0회; /m9/xpw 칸 안 비밀번호 칸 @e6 fill → 거절 code secret_unreadable(secret_input 아님, '비밀번호 칸 정보를 지금 읽지 못했습니다'), 2초 뒤 재시도도 같음, 쪽 값 ••••••••(입력 0); 합성 비밀번호가 기록한 글 전체에 0회",
+   "shot": "9.txt"
+  },
+  {
+   "id": "10",
+   "check": "사진 장수",
+   "result": "pass",
+   "saw": "앱 창 사진 1장(1.png); 사진 없는 항목 0,2~9,11 은 글 출력(.txt)",
+   "shot": "10.txt"
+  },
+  {
+   "id": "11",
+   "check": "뒷정리와 주인 키보드",
+   "result": "pass",
+   "saw": "끝 뒤 내 프로세스 0(Electron·agent-browser·intranet-sim), 앞 앱 시작 전·항목5 뒤·끝 모두 Orca, 임시 폴더 삭제, 운영체제 창 0, 주인 앱 자리 안 건드림",
+   "shot": "11.txt"
+  }
+ ]
+}

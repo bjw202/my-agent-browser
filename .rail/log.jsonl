@@ -1111,3 +1111,7 @@
 {"t":"2026-12-09T07:56:39.704Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"check","via":"advance"}
 {"t":"2026-12-09T07:56:39.705Z","event":"stage_advance","stage":"check","milestone":"M10","from":"milestone","to":"check","living":"dbae50d53db9"}
 {"t":"2026-12-09T07:57:36.177Z","event":"worker_start","stage":"check","milestone":"M10","step":"M10-rehearsal","agent":"claude","role":"rehearsal","terminal":"structworker_66c5be21-628b-4a9f-82fb-2141617b3b54","dispatch":"ctx_13fc17ad5cda","name":"M10-rehearsal M10 장면 리허설 (S12 적게 읽는 스냅숏)","spec":".orchestration/M10-rehearsal-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T08:00:38.358Z","event":"gate_passed","stage":"check","milestone":"M10","target":"rehearsal-record"}
+{"t":"2026-12-09T08:00:38.358Z","event":"rehearsal_recorded","stage":"check","milestone":"M10","file":".rail/rehearsal/M10/result.json","total":12,"pass":12,"failed":[]}
+{"t":"2026-12-09T08:01:06.652Z","event":"worker_done","stage":"check","milestone":"M10","step":"M10-rehearsal","result":"ok","dispatch":"ctx_13fc17ad5cda","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T08:01:06.652Z","event":"worker_closed","stage":"check","milestone":"M10","step":"M10-rehearsal","terminal":"structworker_66c5be21-628b-4a9f-82fb-2141617b3b54","dispatch":"ctx_13fc17ad5cda"}

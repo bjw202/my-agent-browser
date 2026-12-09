@@ -1,0 +1,7 @@
+기본 snapshot: '항목 180' 줄 수 0 / 안내 줄: - (아래에 더 있음: 지금 위치 scrollY=0px, 화면 높이 764px, 쪽 높이 4815px. 아래를 보려면 scroll down 한 뒤 snapshot, 쪽 전체는 snapshot --full)
+--full: 항목 180 줄 수 1
+행 180 값을 full에서 찾음: 1 회, 기본에서: 0 회  (값=V9254-Y, 합성 목록 값)
+회차 3 T22 성공 0.70초 호출 3 바이트 53289 — 항목 180 = V9254-Y (안내 줄 따라 --full)
+사진 폴더: /var/folders/y4/3w12s_ns7c32yh937159cj440000gn/T/mab-shots-YwBsHg
+남은 데몬 0
+성공 3/3, 건너뜀 0

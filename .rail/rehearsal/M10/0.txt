@@ -1,0 +1,6 @@
+시각 16:57 / 앱 출력:
+[mab] 키체인: 흉내
+[mab] 준비됨. 소켓: /tmp/m10r.9Qxt/home/mab.sock
+git: 5cb9061
+앞 앱(시작 전): Orca
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":true,"owner":null,"openedBy":"human"}]}
