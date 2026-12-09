@@ -1167,3 +1167,6 @@
 {"t":"2026-12-09T09:43:43.161Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-done","step":"M11-2"}
 {"t":"2026-12-09T09:43:43.163Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"feature-check","step":"M11-2"}
 {"t":"2026-12-09T09:43:43.164Z","event":"step_done","stage":"milestone","milestone":"M11","step":"M11-2","role":"기능","note":"ControlOrMeta(paths 한 곳, 맥 Meta+a 전체 선택 보조)·select --index 와 항목 목록·screenshot --clip(2644e6d·7476f2b), 확인 must 1(5000개 너머 순번) 고침과 disabled·겹친 값 엔진 전 거절 8257afd. 리더 직접: 재현 1/1, node --test 709/709, 앞 앱 Orca 그대로. 흔들림: m9-8-send-gate(3회 중 1), m10-4-loc-real(1회)","commit":"8257afd"}
+{"t":"2026-12-09T09:44:21.398Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-start","step":"M11-3"}
+{"t":"2026-12-09T09:44:21.401Z","event":"step_start","stage":"milestone","milestone":"M11","step":"M11-3","role":"기능"}
+{"t":"2026-12-09T09:44:24.038Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-3","agent":"claude","role":"feature","terminal":"structworker_28243176-cc20-47ab-b7dc-a7c2ca9add2f","dispatch":"ctx_47329a930d5e","name":"M11-3 파일 고르기 가로채기(G9) — 운영체제 창 없이 정한 파일 넣기","spec":".orchestration/M11-3-spec.md","via":"orca-agent"}
