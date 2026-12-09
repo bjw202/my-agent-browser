@@ -1320,3 +1320,11 @@
 {"t":"2026-12-09T15:21:29.011Z","event":"step_start","stage":"milestone","milestone":"M12","step":"M12-1","role":"고침"}
 {"t":"2026-12-09T15:21:31.863Z","event":"gate_passed","stage":"milestone","milestone":"M12","target":"step-done","step":"M12-1"}
 {"t":"2026-12-09T15:21:31.864Z","event":"step_done","stage":"milestone","milestone":"M12","step":"M12-1","role":"고침","note":"감사 must 3 고침(af09e9a): pick 손으로 넘긴 차례 재확인, prompt 글 넣기 직전 상자 동일성(정상 길·800ms 예외 길 둘 다), 화면 밖 재시도 scrollintoview 가로채기. 재현 4d132f8 9/9, 리더 node --test 809/809","commit":"af09e9a"}
+{"t":"2026-12-09T15:23:06.654Z","event":"gate_passed","stage":"milestone","milestone":"M12","target":"step-start","step":"M12-2"}
+{"t":"2026-12-09T15:23:06.656Z","event":"step_start","stage":"milestone","milestone":"M12","step":"M12-2","role":"기능"}
+{"t":"2026-12-09T15:23:10.189Z","event":"worker_start","stage":"milestone","milestone":"M12","step":"M12-2","agent":"claude","role":"feature","terminal":"structworker_9a7f51bb-8c97-4c34-9a9c-af44dea7d68e","dispatch":"ctx_657e8bba57e4","name":"M12-2 기능: 끝낸·주인 없는 작업 공간 되찾기(G31)와 작업 공간 탭 수 한도…","spec":".orchestration/M12-2-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T15:25:31.336Z","event":"hook_passed","stage":"milestone","milestone":"M12","hook":"stop-check","reason":"worker-busy","workers":["M12-2"]}
+{"t":"2026-12-09T15:50:21.977Z","event":"worker_done","stage":"milestone","milestone":"M12","step":"M12-2","result":"ok","dispatch":"ctx_657e8bba57e4","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T15:50:21.977Z","event":"worker_closed","stage":"milestone","milestone":"M12","step":"M12-2","terminal":"structworker_9a7f51bb-8c97-4c34-9a9c-af44dea7d68e","dispatch":"ctx_657e8bba57e4"}
+{"t":"2026-12-09T16:06:38.677Z","event":"gate_passed","stage":"milestone","milestone":"M12","target":"step-done","step":"M12-2"}
+{"t":"2026-12-09T16:06:38.678Z","event":"gate_blocked","stage":"milestone","milestone":"M12","target":"feature-check","step":"M12-2","problems":["M12-2 의 확인 기록 .rail/check/M12-2.json 이 없습니다 (확인 작업자 M12-2-check 가 씁니다)"]}
