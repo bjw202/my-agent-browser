@@ -1205,3 +1205,6 @@
 {"t":"2026-12-09T12:44:32.280Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-5-check","agent":"claude","role":"check","terminal":"structworker_ce316118-a278-4911-8c3d-74bece7a87d6","dispatch":"ctx_2a39a70cf687","name":"M11-5-check 옛 검색 화면 과제 T18 확인","spec":".orchestration/M11-5-check-spec.md","via":"orca-agent"}
 {"t":"2026-12-09T12:54:41.258Z","event":"worker_done","stage":"milestone","milestone":"M11","step":"M11-5-check","result":"ok","dispatch":"ctx_2a39a70cf687","state":"succeeded","via":"worker done"}
 {"t":"2026-12-09T12:54:41.259Z","event":"worker_closed","stage":"milestone","milestone":"M11","step":"M11-5-check","terminal":"structworker_ce316118-a278-4911-8c3d-74bece7a87d6","dispatch":"ctx_2a39a70cf687"}
+{"t":"2026-12-09T12:54:41.400Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-done","step":"M11-5"}
+{"t":"2026-12-09T12:54:41.402Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"feature-check","step":"M11-5"}
+{"t":"2026-12-09T12:54:41.403Z","event":"step_done","stage":"milestone","milestone":"M11","step":"M11-5","role":"기능","note":"흉내 사이트 옛 검색 화면 /m11/search(숨은 서명 상태 값·작가 고르면 POST 로 태그 목록 바뀜)와 과제 T18(dddeec4). 확인 must 0. 리더 직접: 시험 모드 앱 run-tasks T7,T9,T18 --runs 3 9/9(건너뜀 0, 남은 데몬 0), node --test 744 중 743(m9-8-send-gate 흔들림), 앞 앱 Orca 그대로","commit":"dddeec4"}
