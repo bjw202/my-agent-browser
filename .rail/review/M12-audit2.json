@@ -1,0 +1,45 @@
+{
+  "must": [
+    {
+      "what": "S14 stop은 시작 시각이 같은 다른 프로세스도 명령 줄의 일부 문자열만 맞으면 종료 대상으로 판단한다. 감독은 실제 실행 스크립트, 앱은 실제 실행 파일과 환경 항목을 구분하지 않는다.",
+      "where": "scripts/s14-run.mjs:194–207, 416–429",
+      "repro": "잠긴 b-stop-identity의 시작 시각·신호 대역을 유지한다. ps가 반환하는 감독 역할 문자열을 다른 Node 도구의 인자에만 둔다. 앱 대신 같은 시험 환경을 물려받은 Electron 관련 이름의 Node 도구를 둔다. stop 전체에서 두 가짜 PID에 대한 SIGTERM이 각각 1회 기록됐다."
+    },
+    {
+      "what": "상주 실행에서 요청을 받았을 때는 일반 탭이었으나 대화 상자를 푸는 도중 엄격 탭이 되면 글자 없는 수락이나 거절이 여전히 실행된다. prompt의 기본값을 수락하면 탭에 값이 돌아간다.",
+      "where": "src/main/commands.mjs:1777–1795, 2007–2027, src/main/tabs.mjs:1121–1134",
+      "repro": "잠긴 bind-direct 시험과 같은 합성 prompt에 bind를 붙여 글자 없는 dialog accept를 보낸다. chooserBegin이 풀릴 때 같은 공간에서 strictOf만 true로 바꾼다. strict_tab과 handleDialog 0회가 기대되지만 성공과 1회가 나왔다."
+    },
+    {
+      "what": "이미 묶인 공간에 엄격 탭이 생긴 뒤에도 상주 실행의 공간 단위 finish가 엄격 탭을 닫는다. 같은 탭을 직접 지목하면 엄격 거절이 적용된다.",
+      "where": "src/main/commands.mjs:1459–1464, 2007–2021, src/main/spaces.mjs:197–226, src/cli/script.mjs:176–184",
+      "repro": "실제 앱 핸들러와 스크립트 API에 가짜 탭을 붙인다. 상주 시작 뒤 해당 공간의 에이전트 탭을 엄격으로 바꾼 상태를 만들고, 같은 bind로 탭 제목을 읽은 뒤 space(id)의 finish를 호출한다. 제목은 strict_tab, finish는 성공하며 탭이 닫혔다."
+    },
+    {
+      "what": "상주 실행의 최초 앱 소켓 정체 읽기가 실패하면 그 상주 프로세스는 이후 앱 교체를 감지하지 못한다. 클라이언트의 시작 전 확인과 상주 프로세스의 첫 연결 사이의 짧은 공백에 해당한다.",
+      "where": "src/cli/resident.mjs:47–48, 230–247, 295–303, 415–425",
+      "repro": "가짜 앱 A가 정상적으로 연결을 받게 하고 상주 자식에서 최초 소켓 stat만 ENOENT로 둔다. 상주 변수에 값을 둔 뒤 다음 호출이 잠든 사이 같은 소켓·공간 ID의 B로 바꾼다. B에 run 1회가 도착하고 옛 변수와 B 제목을 조합한 답이 반환됐다."
+    },
+    {
+      "what": "블록 var 변환이 switch의 case 뒤 선언을 놓친다. 초기화 없는 var 재선언은 기존 값을 지우고 for 초기화의 정규식은 여전히 쉼표 뒤에 전역 이름을 만든다.",
+      "where": "src/cli/resident.mjs:121–129, 149–183, 207–213",
+      "repro": "잠긴 범위 시험처럼 가짜 앱과 실제 상주 VM으로 두 번 호출한다. 첫 호출이 `switch(1){case 1: var x=1; break;} await 0` 또는 `if(true){var x=1; var x;} await 0`이면 다음 `typeof x`는 둘 다 `undefined`였다. `for (var x= /,extra/;false;) {} await 0` 뒤에는 선언하지 않은 `extra`가 전역에 있었다."
+    },
+    {
+      "what": "S14는 JS 명령을 실행한 경우에도 스크립트 인자의 --help 같은 글자를 CLI 도움말로 판단한다. 실행한 JS 줄이 skip으로 기록되어 최종 판정이 성공할 수 있다.",
+      "where": "scripts/s14-run.mjs:38–55, 127–136, 211–230, src/cli/mab.mjs:64–96, src/cli/script.mjs:270–274",
+      "repro": "임시 앱 자리와 기록에서 감싸개 `_wrap js -e 'return 40+2 //' --help`를 실행한다. 실제 출력은 42, 종료는 0이지만 기록은 skip=true다. 그 줄을 잠긴 b-s14-js-anywhere의 업무 완료·첫 사람 차례 정상 입력에 넣으면 uncounted=0, 최종 종료 0이다. 앱에 요청하지 않는 합성 코드다."
+    },
+    {
+      "what": "고아 시험의 새 소유 확인은 앱 자리 전체를 비교하지 않는다. 시험 자리와 접두사가 같은 다른 자리의 새 프로세스가 정리 후보에 들 수 있다.",
+      "where": "tests/helpers/orphan-targets.mjs:7–21, tests/m12-6-fix-orphan.test.mjs:28–37, .rail/check/M12-6/s14-orphan.test.mjs:28–36",
+      "repro": "시험 프로세스가 직접 띄운 합성 자식의 MAB_HOME에 기대 경로 뒤로 `-other`를 붙인다. 이 PID를 아직 본 적 없는 앱 후보로 orphanTargets에 주면 실제 ps를 쓰는 processMentions가 true를 내고 PID를 고른다. 잠긴 must 9의 호출 검사에는 잘못된 소유 판정을 구별하는 대조가 없다."
+    },
+    {
+      "what": "조회가 한 번도 없던 열린 사람 차례를 사람이 탭 닫기로 끝내면 그 공간의 유휴 시간이 바로 만료된 것으로 남는다. 닫기 전에 별도로 기다림을 끝낸 경우만 시각이 보존된다.",
+      "where": "src/main/tabs.mjs:220–230, 1810–1824, src/main/spaces.mjs:61–87",
+      "repro": "두 탭이 든 실제 TabManager와 Spaces를 유휴 한도까지 둔다. 그 뒤 한 탭에 사람 차례를 열고 조회나 다 했음 없이 바로 닫는다. lastWaitEndedOf는 null이며 같은 시각에 남은 탭이 되찾기 목록에 뜬다. 보강 시험은 닫기 전 humanDone을 부른다."
+    }
+  ],
+  "nice": []
+}

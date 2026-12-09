@@ -1523,3 +1523,6 @@
 {"t":"2026-12-09T22:28:16.522Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit-fix-d","terminal":"structworker_fea518f0-326f-4819-8fed-228453da5cef","dispatch":"ctx_2dd5d70c6262"}
 {"t":"2026-12-09T22:28:23.678Z","event":"compact_started","stage":"done","milestone":null,"trigger":"auto","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00"}
 {"t":"2026-12-09T22:29:29.985Z","event":"compact_resumed","stage":"done","milestone":null,"session":"63e8e589-3595-41f7-83b4-e3815a6d3a00","source":"compact"}
+{"t":"2026-12-09T22:49:13.812Z","event":"worker_start","stage":"done","milestone":null,"step":"M12-audit2","agent":"codex","role":"audit","terminal":"structworker_5cce8e9b-1350-4d8f-acca-a0020765a259","dispatch":"ctx_70b6826988e1","name":"M12-audit2 레일 감사 — 감사 고침 9건 독립 확인 (읽기 전용, 30분 상한)","spec":".orchestration/M12-audit2-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T22:55:01.467Z","event":"worker_done","stage":"done","milestone":null,"step":"M12-audit2","result":"ok","dispatch":"ctx_70b6826988e1","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T22:55:01.467Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit2","terminal":"structworker_5cce8e9b-1350-4d8f-acca-a0020765a259","dispatch":"ctx_70b6826988e1"}
