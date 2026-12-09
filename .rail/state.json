@@ -1,7 +1,7 @@
 {
   "project": "timingila",
-  "stage": "check",
-  "milestone": "M12",
+  "stage": "done",
+  "milestone": null,
   "step": null,
   "waiting_for": "none",
   "human_ask": null,
@@ -537,7 +537,8 @@
       "M8": 0,
       "M9": 1,
       "M10": 0,
-      "M11": 0
+      "M11": 0,
+      "M12": 0
     }
   },
   "closed": [
@@ -552,13 +553,14 @@
     "M8",
     "M9",
     "M10",
-    "M11"
+    "M11",
+    "M12"
   ],
-  "updated": "2026-12-09T21:53:49.966Z",
+  "updated": "2026-12-09T21:55:18.352Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-09T21:53:08.353Z",
-    "cmd": "worker done M12-rehearsal"
+    "at": "2026-12-09T21:55:18.276Z",
+    "cmd": "advance close"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
