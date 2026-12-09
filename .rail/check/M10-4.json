@@ -1,0 +1,6 @@
+{"must":[],"nice":[
+{"what":"쪽이 바뀌어 같은 href 가 둘이 된 뒤 `click loc=href:/late` 는 거절 없이 첫 번째 일치(새로 생긴 다른 요소)를 눌렀다(재현 .rail/check/M10-4/probe.test.mjs, 출력 CLICK-LATE). 여러 개 걸림 거절은 M10-5(G15)가 맡으니 거기서 loc= 길도 덮는지 볼 것"},
+{"what":"주소에 token= 이 든 링크는 출력 관문이 `loc=href:/tok?token=<표 가림><표 가림><표 가림>&x=1` 로 망가뜨려 그 loc 를 복사하면 못 찾는다(비밀은 안 샘, 쓸 수 없는 loc 만 나감). 토큰 든 href 에는 loc 를 아예 붙이지 않는 편이 낫다"},
+{"what":"`eval \"loc=1\"` 처럼 첫 인자가 loc= 로 시작하는 정상 eval·press 글, 그리고 `wait loc=css:…` 가 locSelector 에서 usage 로 거절된다(허용 동작 밖은 전부 거절). eval 코드 오탐은 드묾"},
+{"what":"`loc=role:button[name=\"-x\"]` 는 `--name -x` 로 바뀌어 엔진이 옵션으로 읽을 수 있음(이름이 -로 시작하면)"}
+]}
