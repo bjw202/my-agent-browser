@@ -1143,3 +1143,5 @@
 {"t":"2026-12-09T08:48:33.623Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-done","step":"M11-1"}
 {"t":"2026-12-09T08:48:33.623Z","event":"gate_blocked","stage":"milestone","milestone":"M11","target":"feature-check","step":"M11-1","problems":["M11-1 의 확인 기록 .rail/check/M11-1.json 이 없습니다 (확인 작업자 M11-1-check 가 씁니다)"]}
 {"t":"2026-12-09T08:48:50.029Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-1-check","agent":"claude","role":"check","terminal":"structworker_d8e7018d-b7cf-4173-95a5-9398977cad92","dispatch":"ctx_30423a6a9083","name":"M11-1-check 오류 꼴(G47) 확인","spec":".orchestration/M11-1-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T08:53:30.486Z","event":"worker_done","stage":"milestone","milestone":"M11","step":"M11-1-check","result":"ok","dispatch":"ctx_30423a6a9083","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T08:53:30.486Z","event":"worker_closed","stage":"milestone","milestone":"M11","step":"M11-1-check","terminal":"structworker_d8e7018d-b7cf-4173-95a5-9398977cad92","dispatch":"ctx_30423a6a9083"}
