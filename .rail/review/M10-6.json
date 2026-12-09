@@ -1,100 +1,110 @@
 {
-  "must": [
-    {
-      "what": "가로로 화면 밖에 있는 줄이 기본 snapshot에 남고 끝 안내가 없다. 화면 판정이 세로 좌표만 본다.",
-      "where": "src/main/tabs.mjs:744–845; src/main/frames.mjs:77–125",
-      "repro": "로컬 쪽에서 단추를 position:absolute;left:5000px;top:40px에 놓고 시작 스크롤에서 snapshot하면 단추가 나오고 --full 안내가 없다."
-    },
-    {
-      "what": "칸만 보는 snapshot과 명시적으로 칸을 고른 뒤의 기본 snapshot은 칸의 화면 밖 줄을 그대로 반환한다.",
-      "where": "src/main/frames.mjs:796–824, 901–925",
-      "repro": "iframe 안에 2000px 간격을 둔 맨 아래 단추를 두고 snapshot --frame @eN 및 frame @eN 뒤 snapshot을 각각 호출하면 두 응답 모두 화면 밖 단추를 보여 준다."
-    },
-    {
-      "what": "주 문서에서 받은 loc=를 iframe을 고른 뒤 쓰면 다른 요소를 누른다. loc= 변환 뒤 현재 칸을 검증하지 않는다.",
-      "where": "src/main/commands.mjs:51–65, 1152–1168; src/main/frames.mjs:871–925",
-      "repro": "주 문서와 같은 출처 iframe에 각각 #shared 단추를 두고, 바깥 단추의 loc=css:#shared를 복사해 frame @eN 뒤 click하면 안쪽 단추가 눌린다."
-    },
-    {
-      "what": "iframe 안 CSS 선택자가 여러 단추에 맞을 때 후보·거절 없이 첫 단추를 누른다.",
-      "where": "src/main/commands.mjs:853–866",
-      "repro": "같은 출처 iframe 안에 .dupe 단추 두 개를 두고 frame @eN 뒤 click .dupe 하면 ok:true와 첫 단추의 동작을 확인할 수 있다."
-    },
-    {
-      "what": "submit 입력 요소의 value가 접근성 이름을 거쳐 loc=role에 들어간다. 칸 값 제외 조건을 어긴다.",
-      "where": "src/main/frames.mjs:146–176; src/main/tabs.mjs:825–830",
-      "repro": "로컬 페이지에 id와 name 없는 <input type=submit value=FixtureSubmitValue>를 두고 snapshot하면 loc=role:button[name=\"FixtureSubmitValue\"]가 나온다."
-    },
-    {
-      "what": "설계 결정 거리(주인 질문). 후보 설명을 먼저 80자로 자르면 출력 관문이 전체 비밀번호와 대조할 수 없어 비밀번호 조각이 응답에 남는다. 실제 로컬 앱에서는 합성 비밀번호 전체는 0회, 앞 조각은 1회였다.",
-      "where": "src/main/tabs.mjs:85–100; src/main/commands.mjs:173–187, 853–865, 990–1011",
-      "repro": "로컬 시험 쪽의 숨은 비밀번호 칸과 단추 설명에 같은 합성 표본을 넣고 앞 여백이 아닌 글자를 둬 80자 경계에 걸치게 한 뒤, 두 단추에 맞는 선택자로 click하여 후보의 표본 조각 유무만 확인한다."
-    },
-    {
-      "what": "기본 인증 대기 snapshot은 대기 문구를 반환하며 첫 줄에 탭·작업 공간 머리말을 붙이지 않는다. 응답 자체는 관문을 지난다.",
-      "where": "src/main/commands.mjs:1214–1234, 1478–1483",
-      "repro": "로컬 기본 인증이 입력을 기다리는 탭에서 snapshot을 호출하면 ok:true의 첫 줄이 '기본 인증을 기다리는 중'으로 시작한다."
-    },
-    {
-      "what": "설계 결정 거리(주인 질문). 선택자 fill이 탭 자물쇠에서 기다리는 동안 하위 문서 세대와 엄격 표지가 바뀌어도 대상 확인 없이 엔진에 보내는 길이 있다. 모형 탭으로 송신을 확인했다.",
-      "where": "src/main/commands.mjs:1310–1350; src/main/frames.mjs:291–305, 350–357",
-      "repro": "모형 탭에서 엔진에 들어간 초점 명령을 보류하고 fill을 대기시킨 뒤 본 문서 세대는 유지한 채 칸 세대·비밀번호 탐침·엄격 표지만 바꾸고 잠금을 풀면 fill 송신 1회와 성공 답이 나온다."
-    },
-    {
-      "what": "글자 키의 초점 탐침이 탭 독점 자물쇠를 얻은 뒤 남은 마감을 지키지 않는다. 탐침과 응답 가림이 마감 밖으로 이어질 수 있다.",
-      "where": "src/main/frames.mjs:221–237, 283–310, 350–357; src/main/tabs.mjs:1148–1190; src/main/commands.mjs:1467–1488",
-      "repro": "모형 createFrameLink에서 초점 확인을 640ms 보류하고 350ms 마감으로 keyboard type을 호출하면 엔진 송신은 0이지만 640ms 뒤 command_timeout이 돌아온다."
-    },
-    {
-      "what": "S12 compare의 T14가 3회 모두 실패한다. Olio 상세 페이지에 도착하지만 기본 스냅숏의 잘림 안내를 따라가지 않아 UPC·가격·재고를 반환하지 않는다.",
-      "where": "scripts/compare/mab/T14.js:8–12; docs/PLAN.md S12",
-      "repro": "작업자 시험 모드 앱에서 node scripts/compare.mjs --runs 3 --only T14-T16 --tools mab를 실행하면 T14 0/3, T15·T16 각각 3/3이다."
-    }
-  ],
-  "nice": [
-    {
-      "what": "화면 정보를 못 읽은 경우 원문으로 돌아간다는 안내가 없다. AX 읽기 실패·다른 프로세스 칸에서 화면 안 범위를 보장할 수 없다.",
-      "where": "src/main/tabs.mjs:744–850; src/main/frames.mjs:648–656"
-    },
-    {
-      "what": "loc= 전처리가 eval·press의 일반 문자열까지 잡는다. 역할 이름이 하이픈으로 시작하면 --name 인자 해석도 확인이 필요하다.",
-      "where": "src/main/commands.mjs:51–65"
-    },
-    {
-      "what": "정상 CSS 속성값에 ' >> '가 들어 있으면 nth 문법 오류로 처리한다.",
-      "where": "src/main/commands.mjs:71–78"
-    },
-    {
-      "what": "낡은 ref 안내는 예전에 본 번호 집합만 사용한다. 같은 문서에서 사라진 번호에도 페이지가 바뀌었다는 문구를 반환할 수 있다.",
-      "where": "src/main/frames.mjs:858–867"
-    },
-    {
-      "what": "칸 안 find fill은 엔진 표지 관찰 범위 밖이다. 확인 결과가 없으면 엔진 성공을 사용하므로 이 경로의 대상 검증이 시험으로 입증되지 않았다.",
-      "where": "src/main/tabs.mjs:470–490; src/main/commands.mjs:867–879"
-    },
-    {
-      "what": "mab 단독 compare는 과제 실패가 있어도 종료 코드 0이다. 실행 성공 여부는 결과 표를 읽어야 알 수 있다.",
-      "where": "scripts/compare.mjs:155–163"
-    },
-    {
-      "what": "T12a 다음 T20s에서 로그인 호스트 상태를 공유하는 확인기 격리 문제는 기존 감사의 보류 사항이다.",
-      "where": ".rail/review/M9-audit.json; docs/plan/M10.md"
-    },
-    {
-      "what": "검증기 데몬 조회가 실패해도 일부 0 판정이 빈 배열과 구분하지 못한다. 기존 감사의 보류 사항이다.",
-      "where": "checks/T-04.mjs; checks/T-05.mjs; checks/T-06.mjs; checks/T-07.mjs"
-    },
-    {
-      "what": "쥔 attach 알림 순서 두 건은 기존 감사에서 실제 엔진 오동작을 확인하지 못한 보류 사항이다.",
-      "where": ".rail/check/M9-1/hold-order.test.mjs; .rail/review/M9-audit.json"
-    },
-    {
-      "what": "mab skill의 '아니면 {waited:false}, 30분 뒤 종료 1'은 사람 차례가 애초에 없을 때와 기본 대기 만료를 구분하지 않고, 예시의 사용자 지정 한도도 설명하지 않는다.",
-      "where": "src/cli/skill.mjs:67"
-    },
-    {
-      "what": "프레임 규칙에는 칸 없는 쪽이 엔진 답 그대로라고 남아 있고, 코드 지도에는 화면 읽기·loc·후보 판정 경계가 없다. 이미 937줄인 frames와 1496줄인 commands에서 출력 조립과 실행 검사를 별도로 찾기 어렵다.",
-      "where": ".claude/rules/frames.md; CLAUDE.md; src/main/frames.mjs; src/main/commands.mjs"
-    }
-  ]
+ "must": [
+  {
+   "what": "가로로 화면 밖에 있는 줄이 기본 snapshot에 남고 끝 안내가 없다. 화면 판정이 세로 좌표만 본다.",
+   "where": "src/main/tabs.mjs:744–845; src/main/frames.mjs:77–125",
+   "repro": "로컬 쪽에서 단추를 position:absolute;left:5000px;top:40px에 놓고 시작 스크롤에서 snapshot하면 단추가 나오고 --full 안내가 없다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "칸만 보는 snapshot과 명시적으로 칸을 고른 뒤의 기본 snapshot은 칸의 화면 밖 줄을 그대로 반환한다.",
+   "where": "src/main/frames.mjs:796–824, 901–925",
+   "repro": "iframe 안에 2000px 간격을 둔 맨 아래 단추를 두고 snapshot --frame @eN 및 frame @eN 뒤 snapshot을 각각 호출하면 두 응답 모두 화면 밖 단추를 보여 준다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "주 문서에서 받은 loc=를 iframe을 고른 뒤 쓰면 다른 요소를 누른다. loc= 변환 뒤 현재 칸을 검증하지 않는다.",
+   "where": "src/main/commands.mjs:51–65, 1152–1168; src/main/frames.mjs:871–925",
+   "repro": "주 문서와 같은 출처 iframe에 각각 #shared 단추를 두고, 바깥 단추의 loc=css:#shared를 복사해 frame @eN 뒤 click하면 안쪽 단추가 눌린다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "iframe 안 CSS 선택자가 여러 단추에 맞을 때 후보·거절 없이 첫 단추를 누른다.",
+   "where": "src/main/commands.mjs:853–866",
+   "repro": "같은 출처 iframe 안에 .dupe 단추 두 개를 두고 frame @eN 뒤 click .dupe 하면 ok:true와 첫 단추의 동작을 확인할 수 있다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "submit 입력 요소의 value가 접근성 이름을 거쳐 loc=role에 들어간다. 칸 값 제외 조건을 어긴다.",
+   "where": "src/main/frames.mjs:146–176; src/main/tabs.mjs:825–830",
+   "repro": "로컬 페이지에 id와 name 없는 <input type=submit value=FixtureSubmitValue>를 두고 snapshot하면 loc=role:button[name=\"FixtureSubmitValue\"]가 나온다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "설계 결정 거리(주인 질문). 후보 설명을 먼저 80자로 자르면 출력 관문이 전체 비밀번호와 대조할 수 없어 비밀번호 조각이 응답에 남는다. 실제 로컬 앱에서는 합성 비밀번호 전체는 0회, 앞 조각은 1회였다.",
+   "where": "src/main/tabs.mjs:85–100; src/main/commands.mjs:173–187, 853–865, 990–1011",
+   "repro": "로컬 시험 쪽의 숨은 비밀번호 칸과 단추 설명에 같은 합성 표본을 넣고 앞 여백이 아닌 글자를 둬 80자 경계에 걸치게 한 뒤, 두 단추에 맞는 선택자로 click하여 후보의 표본 조각 유무만 확인한다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "기본 인증 대기 snapshot은 대기 문구를 반환하며 첫 줄에 탭·작업 공간 머리말을 붙이지 않는다. 응답 자체는 관문을 지난다.",
+   "where": "src/main/commands.mjs:1214–1234, 1478–1483",
+   "repro": "로컬 기본 인증이 입력을 기다리는 탭에서 snapshot을 호출하면 ok:true의 첫 줄이 '기본 인증을 기다리는 중'으로 시작한다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "설계 결정 거리(주인 질문). 선택자 fill이 탭 자물쇠에서 기다리는 동안 하위 문서 세대와 엄격 표지가 바뀌어도 대상 확인 없이 엔진에 보내는 길이 있다. 모형 탭으로 송신을 확인했다.",
+   "where": "src/main/commands.mjs:1310–1350; src/main/frames.mjs:291–305, 350–357",
+   "repro": "모형 탭에서 엔진에 들어간 초점 명령을 보류하고 fill을 대기시킨 뒤 본 문서 세대는 유지한 채 칸 세대·비밀번호 탐침·엄격 표지만 바꾸고 잠금을 풀면 fill 송신 1회와 성공 답이 나온다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "글자 키의 초점 탐침이 탭 독점 자물쇠를 얻은 뒤 남은 마감을 지키지 않는다. 탐침과 응답 가림이 마감 밖으로 이어질 수 있다.",
+   "where": "src/main/frames.mjs:221–237, 283–310, 350–357; src/main/tabs.mjs:1148–1190; src/main/commands.mjs:1467–1488",
+   "repro": "모형 createFrameLink에서 초점 확인을 640ms 보류하고 350ms 마감으로 keyboard type을 호출하면 엔진 송신은 0이지만 640ms 뒤 command_timeout이 돌아온다.",
+   "fixed": "M10-7 6494642"
+  },
+  {
+   "what": "S12 compare의 T14가 3회 모두 실패한다. Olio 상세 페이지에 도착하지만 기본 스냅숏의 잘림 안내를 따라가지 않아 UPC·가격·재고를 반환하지 않는다.",
+   "where": "scripts/compare/mab/T14.js:8–12; docs/PLAN.md S12",
+   "repro": "작업자 시험 모드 앱에서 node scripts/compare.mjs --runs 3 --only T14-T16 --tools mab를 실행하면 T14 0/3, T15·T16 각각 3/3이다.",
+   "fixed": "M10-7 6494642"
+  }
+ ],
+ "nice": [
+  {
+   "what": "화면 정보를 못 읽은 경우 원문으로 돌아간다는 안내가 없다. AX 읽기 실패·다른 프로세스 칸에서 화면 안 범위를 보장할 수 없다.",
+   "where": "src/main/tabs.mjs:744–850; src/main/frames.mjs:648–656"
+  },
+  {
+   "what": "loc= 전처리가 eval·press의 일반 문자열까지 잡는다. 역할 이름이 하이픈으로 시작하면 --name 인자 해석도 확인이 필요하다.",
+   "where": "src/main/commands.mjs:51–65"
+  },
+  {
+   "what": "정상 CSS 속성값에 ' >> '가 들어 있으면 nth 문법 오류로 처리한다.",
+   "where": "src/main/commands.mjs:71–78"
+  },
+  {
+   "what": "낡은 ref 안내는 예전에 본 번호 집합만 사용한다. 같은 문서에서 사라진 번호에도 페이지가 바뀌었다는 문구를 반환할 수 있다.",
+   "where": "src/main/frames.mjs:858–867"
+  },
+  {
+   "what": "칸 안 find fill은 엔진 표지 관찰 범위 밖이다. 확인 결과가 없으면 엔진 성공을 사용하므로 이 경로의 대상 검증이 시험으로 입증되지 않았다.",
+   "where": "src/main/tabs.mjs:470–490; src/main/commands.mjs:867–879"
+  },
+  {
+   "what": "mab 단독 compare는 과제 실패가 있어도 종료 코드 0이다. 실행 성공 여부는 결과 표를 읽어야 알 수 있다.",
+   "where": "scripts/compare.mjs:155–163"
+  },
+  {
+   "what": "T12a 다음 T20s에서 로그인 호스트 상태를 공유하는 확인기 격리 문제는 기존 감사의 보류 사항이다.",
+   "where": ".rail/review/M9-audit.json; docs/plan/M10.md"
+  },
+  {
+   "what": "검증기 데몬 조회가 실패해도 일부 0 판정이 빈 배열과 구분하지 못한다. 기존 감사의 보류 사항이다.",
+   "where": "checks/T-04.mjs; checks/T-05.mjs; checks/T-06.mjs; checks/T-07.mjs"
+  },
+  {
+   "what": "쥔 attach 알림 순서 두 건은 기존 감사에서 실제 엔진 오동작을 확인하지 못한 보류 사항이다.",
+   "where": ".rail/check/M9-1/hold-order.test.mjs; .rail/review/M9-audit.json"
+  },
+  {
+   "what": "mab skill의 '아니면 {waited:false}, 30분 뒤 종료 1'은 사람 차례가 애초에 없을 때와 기본 대기 만료를 구분하지 않고, 예시의 사용자 지정 한도도 설명하지 않는다.",
+   "where": "src/cli/skill.mjs:67"
+  },
+  {
+   "what": "프레임 규칙에는 칸 없는 쪽이 엔진 답 그대로라고 남아 있고, 코드 지도에는 화면 읽기·loc·후보 판정 경계가 없다. 이미 937줄인 frames와 1496줄인 commands에서 출력 조립과 실행 검사를 별도로 찾기 어렵다.",
+   "where": ".claude/rules/frames.md; CLAUDE.md; src/main/frames.mjs; src/main/commands.mjs"
+  }
+ ]
 }
