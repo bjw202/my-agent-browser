@@ -6,6 +6,8 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 const root = path.resolve(import.meta.dirname, '../../..')
+// 앱을 띄우는 시험: 임시 MAB_HOME·시험 표지(start 가 자기 임시 자리로 다시 정한다)
+const SAFE = { MAB_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'm126o-home-')), MAB_TEST_MODE: '1', MAB_QUIET: '1' }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const pg = (args) => { try { return execFileSync('pgrep', args, { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number) } catch { return [] } }
 const alive = (p) => { try { process.kill(p, 0); return true } catch { return false } }
@@ -13,7 +15,7 @@ const descendants = (p) => pg(['-P', String(p)]).flatMap((c) => [c, ...descendan
 
 test('감독이 시작 도중 SIGTERM 을 받아도 띄운 앱이 남지 않는다', { timeout: 60_000 }, async () => {
   const ptr = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'm126o-')), 'ptr')
-  const child = spawn(process.execPath, [path.join(root, 'scripts/s14-run.mjs'), 'start', '--session-sec', '30', '--items', '2'], { env: { ...process.env, MAB_S14_POINTER: ptr }, stdio: 'ignore' })
+  const child = spawn(process.execPath, [path.join(root, 'scripts/s14-run.mjs'), 'start', '--session-sec', '30', '--items', '2'], { env: { ...process.env, ...SAFE, MAB_S14_POINTER: ptr }, stdio: 'ignore' })
   let kids = []
   const APP = `${root}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`
   const before = new Set(pg(['-f', APP])) // 시험 전에 있던 앱은 건드리지 않는다
