@@ -1,0 +1,12 @@
+{"must":[
+{"what":"같은 이름의 첫 호출 둘이 동시에 오면 한쪽이 listen EEXIST/EADDRINUSE [resident_start] 로 실패한다(띄우기에 잠금이 없고, 둘 다 소켓을 지우고 listen). 같은 이름 두 호출이 이어져야 한다는 기준을 어긴다","repro":".rail/check/M12-4/resident-edge.test.mjs 의 '동시에' 시험 (4번 중 4번 실패 확인)"},
+{"what":"await 가 든 호출에서 구조 분해 선언(const {a,b} = …)·함수/클래스 선언은 호출 안에만 남아 다음 호출에서 not defined 가 된다(hoistTopLevel 이 단순 식별자 선언만 올림). 호출 사이 변수가 이어져야 한다는 기준을 어긴다","repro":".rail/check/M12-4/resident-edge.test.mjs 의 '구조 분해' 시험"},
+{"what":"await 없는 호출에서 const 를 같은 이름으로 다시 선언하면 'Identifier already declared' 로 거절되고 값은 옛 값 그대로다(vm 전역 const 재선언). 반면 await 가 든 호출은 덮어써져 두 길이 다르다","repro":".rail/check/M12-4/resident-edge.test.mjs 의 'const 를 다시 선언' 시험"}
+],
+"nice":[
+{"what":"tests/m12-4-resident.test.mjs 가 '이미 떠 있는 상주 실행에 없는 --space s999 를 줘도 code 0' 을 정답으로 못박는다. 에이전트는 s999 로 일하는 줄 알지만 실제로는 옛 작업 공간이다. 다른 --space 면 한 줄 안내나 거절이 낫다"},
+{"what":"앱 끄기 감지가 2초 간격 두 번 연속 실패라, 앱이 4초 안에 다시 뜨면 상주 실행이 살아남아 새 앱의 같은 id 작업 공간·탭에 묶일 수 있다(앱 재시작 시나리오는 직접 재현하지 않음, 코드 읽기)"},
+{"what":"--stop 과 --list 는 메타 파일의 pid 가 살아 있기만 하면 상주 실행으로 믿는다. 상주 실행이 SIGKILL 등으로 죽고 pid 가 다른 프로세스에 재사용되면 --stop 이 그 프로세스에 SIGKILL 을 보낼 수 있다(드묾, 명령줄로 검증하면 막힘)"},
+{"what":"vm 문맥은 호스트 setTimeout 의 constructor 와 import() 로 process·mab.mjs send 에 닿아 묶기(bind)를 벗어날 수 있다. 기존 mab js 도 같은 힘이라 새 구멍은 아니지만, 묶기는 보안 경계가 아니라 실수 방지용임을 skill 에 적어 두면 좋다(코드 읽기, 재현 안 함)"},
+{"what":"await 식 한 줄 `const x = await …` 는 대입 식으로 감싸져 값이 출력으로 찍힌다(큰 스냅숏이 그대로 출력될 수 있음)"}
+]}
