@@ -9,6 +9,7 @@ import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
 export const BAND_HEIGHT = 32 // 사람 차례 띠(그 탭이 지금 탭일 때만 탭 줄이 이만큼 늘어난다)
+const DIALOG_RAW_MAX = 5000 // 대화 상자 문구·기본값을 탭이 들고 있는 한도(메모리 보호용, 보이는 글 자르기는 commands 가 관문 뒤에)
 const LATE_CHECK_MS = 200
 const BAND_NOTE_AUTH = '아직 기본 인증 입력이 남아 있습니다 — 아이디·비밀번호를 넣고 "넣기"를 누르세요'
 const BAR_FIELDS = new Set(['#mab-basic-user', '#mab-basic-pass', '#mab-basic-submit', '#mab-basic-cancel'])
@@ -764,8 +765,8 @@ export class TabManager extends EventEmitter {
       const el = all[0]
       if (!(el instanceof HTMLSelectElement)) return { n: 1, notSelect: true }
       const opts = Array.from(el.options)
-      return { n: 1, multiple: el.multiple, selectedIndex: el.selectedIndex, total: opts.length, items: opts.slice(0, lim).map((o, i) => ({ i, value: o.value, text: (o.text || '').trim().slice(0, 400), disabled: o.disabled })),
-        at: Number.isInteger(at) && at >= 0 && at < opts.length ? { i: at, value: opts[at].value, text: (opts[at].text || '').trim().slice(0, 400), disabled: opts[at].disabled, dup: opts.filter((o) => o.value === opts[at].value).length } : null }
+      return { n: 1, multiple: el.multiple, selectedIndex: el.selectedIndex, total: opts.length, items: opts.slice(0, lim).map((o, i) => ({ i, value: o.value, text: (o.text || '').trim().slice(0, 2000), disabled: o.disabled })),
+        at: Number.isInteger(at) && at >= 0 && at < opts.length ? { i: at, value: opts[at].value, text: (opts[at].text || '').trim().slice(0, 2000), disabled: opts[at].disabled, dup: opts.filter((o) => o.value === opts[at].value).length } : null }
     } catch { return null } })(${JSON.stringify(String(selector))}, ${Number(limit)}, ${Number.isInteger(at) ? at : 'null'})`
     let timer
     const lim = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
@@ -1050,7 +1051,7 @@ export class TabManager extends EventEmitter {
     const dbg = tab.view.webContents.debugger
     dbg.on('message', (_e, method, params) => {
       if (method === 'Page.javascriptDialogOpening') {
-        tab.dialog = { type: params?.type ?? 'alert', message: String(params?.message ?? '').slice(0, 300) }
+        tab.dialog = { type: params?.type ?? 'alert', message: String(params?.message ?? '').slice(0, DIALOG_RAW_MAX) }
         tab.onDialog?.()
       }
       else if (method === 'Page.javascriptDialogClosed' || method === 'Page.frameNavigated' && !params?.frame?.parentId) {
@@ -1067,8 +1068,8 @@ export class TabManager extends EventEmitter {
     const wc = tab.view.webContents
     wc.ipc?.on?.('mab:prompt', (event, message, defaultValue) => {
       if (tab.dialog || tab.promptPending || event.senderFrame !== wc.mainFrame) { event.returnValue = null; return }
-      const def = String(defaultValue ?? '') // 쪽에 돌려줄 값은 안 자른 원본(탭 미리 읽기가 이미 2000자로 한도)
-      const shownDef = def.slice(0, 300) // 보이는 글(dialog status·영수증)만 자른다
+      const def = String(defaultValue ?? '').slice(0, 2000) // 쪽에 돌려줄 값(기존 약속: 2000자 한도). 자르기는 앱 쪽에서 한다(탭 미리 읽기는 원본을 넘김, M11-7 must 4)
+      const shownDef = String(defaultValue ?? '').slice(0, DIALOG_RAW_MAX) // 보이는 글은 넉넉히만 읽고 300자 자르기는 commands 가 관문 뒤에(M11-7 must 4)
       let timer = null
       const settle = (value) => {
         clearTimeout(timer)
@@ -1078,7 +1079,7 @@ export class TabManager extends EventEmitter {
       }
       timer = setTimeout(() => settle(null), PROMPT_TIMEOUT_MS)
       tab.promptPending = { settle, def }
-      tab.dialog = { type: 'prompt', message: String(message ?? '').slice(0, 300), ...(shownDef ? { defaultPrompt: shownDef } : {}) }
+      tab.dialog = { type: 'prompt', message: String(message ?? '').slice(0, DIALOG_RAW_MAX), ...(shownDef ? { defaultPrompt: shownDef } : {}) }
       tab.onDialog?.()
       this.#changed()
     })
@@ -1116,7 +1117,7 @@ export class TabManager extends EventEmitter {
   // 켤 수 없으면 던진다(창이 뜰 수 있는 채로 에이전트 명령을 보내지 않으려고).
   // 한계(M11-3-fix, 못 한 것): 명령이 끝난 뒤 쪽이 setTimeout 으로 늦게 input.click() 하는 경우를 위해 끝난 뒤 5초 더 켜 두면(사람 입력이 오면 끄는 꼴),
   // 켠 채 문서 이동(open·링크 click)이 일어난 탭에서 이동 뒤 읽기(비밀번호 칸 훑기·영수증)가 끝내 안 돌아오는 멈춤이 났다(tests/logout-detect 의 open). 원인을 못 찾아 켜 두기는 하지 않는다.
-  async chooserBegin(id) {
+  async chooserBegin(id, { timeoutMs = 3000 } = {}) {
     const tab = this.#tabs.get(id)
     const wc = tab?.view.webContents
     if (!tab || !wc || wc.isDestroyed() || !wc.debugger.isAttached()) throw new Error('탭 디버거가 붙어 있지 않습니다')
@@ -1133,7 +1134,7 @@ export class TabManager extends EventEmitter {
       if (!st.enabled) {
         if (!st.enabling) {
           st.enabling = (async () => {
-            await Promise.race([dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true }), new Promise((_r, rej) => setTimeout(() => rej(new Error('intercept timeout')), 3000))])
+            await Promise.race([dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true }), new Promise((_r, rej) => setTimeout(() => rej(new Error('intercept timeout')), timeoutMs))])
             dbg.on('message', st.on)
             st.enabled = true
           })().finally(() => { st.enabling = null })
@@ -1142,6 +1143,8 @@ export class TabManager extends EventEmitter {
       }
     } catch (e) {
       st.n = Math.max(0, st.n - 1)
+      // 늦게 도착한 켜기가 켠 채 남지 않게, 우리가 쥔 겹침이 없으면 끄기를 뒤따라 보낸다(답은 기다리지 않음)
+      if (st.n === 0 && !st.enabled && !wc.isDestroyed() && dbg.isAttached()) dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {})
       throw e
     }
     return { mark: st.events.length }
@@ -1210,6 +1213,12 @@ export class TabManager extends EventEmitter {
     this.log?.(`로그인한 탭: ${id} (까닭 ${tab.strict})`) // 까닭 낱말만(주소·값 없음)
     this.#changed()
     return true
+  }
+  // 대화 상자가 뜨기 직전 마지막 성공 탐침({ count })(M11-7 must 3). 본 문서 세대가 그때와 다르거나 읽은 적이 없으면 null(모름).
+  dialogProbeOf(id) {
+    const tab = this.#tabs.get(id)
+    const p = tab?.probeOk
+    return p && p.gen === tab.mainDocGen ? { count: p.count } : null
   }
   // 주 문서 이동이 아직 끝나지 않았나(M8-2): 부속 적재만 남았으면 false
   mainNavigatingOf(id) {
@@ -1427,6 +1436,7 @@ export class TabManager extends EventEmitter {
     // 쪽 스크립트가 못 보는 닫힌 shadow root 안 칸(M7-9): 쪽 탐침이 이미 칸을 찾았으면 꿰뚫는 조회 결과는 더하지 않는다(중복 셈 방지)
     const pageCount = all.reduce((n, g) => n + g.count, 0)
     const info = { count: pageCount + (pageCount > 0 ? 0 : deep), values: all.flatMap((g) => g.values), focused: all.some((g) => g.focused) || sink.focused === true, frames: all.map((g) => g.all ?? null) }
+    tab.probeOk = { count: info.count, gen: tab.mainDocGen } // M11-7 must 3: prompt 글 허용 판정이 쓰는 "대화 상자 뜨기 직전 마지막 성공 탐침"(대화 상자가 떠 있으면 위에서 null 로 끝나므로 뜬 뒤에는 갱신되지 않는다)
     tab.lastSecrets = info.values // 앱 메모리에만 둔다(탭이 닫히면 같이 버려짐, 디스크·로그에 쓰지 않음)
     if (info.count > 0) {
       // D-18 정의 1(보이든 숨든 어느 프레임이든) + 정의 3(비밀번호 칸이 보인 사이트의 호스트 이름만 목록에)

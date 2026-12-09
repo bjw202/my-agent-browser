@@ -24,7 +24,7 @@ export async function startServer(handler, { socketPath }) {
       buf += chunk
       if (buf.length > MAX_REQUEST_BYTES) {
         done = true
-        sock.end(JSON.stringify({ ok: false, error: '요청이 너무 큽니다' }) + '\n')
+        sock.end(JSON.stringify({ ok: false, code: 'usage', error: '요청이 너무 큽니다' }) + '\n')
         return
       }
       const nl = buf.indexOf('\n')
@@ -34,7 +34,7 @@ export async function startServer(handler, { socketPath }) {
       try {
         req = JSON.parse(buf.slice(0, nl))
       } catch {
-        sock.end(JSON.stringify({ ok: false, error: '요청을 읽지 못했습니다(JSON 한 줄)' }) + '\n')
+        sock.end(JSON.stringify({ ok: false, code: 'usage', error: '요청을 읽지 못했습니다(JSON 한 줄)' }) + '\n')
         return
       }
       let res
@@ -42,7 +42,7 @@ export async function startServer(handler, { socketPath }) {
         res = await handler(req)
       } catch {
         // 예상 밖 예외의 글(탭·엔진 안쪽 사정, 다리 주소, 값이 섞일 수 있다)은 내보내지 않는다: 고정 문구만(M7-13 must 8)
-        res = { ok: false, error: INTERNAL_ERROR }
+        res = { ok: false, code: 'engine_error', error: INTERNAL_ERROR }
       }
       if (!sock.destroyed) sock.end(JSON.stringify(res) + '\n')
     })

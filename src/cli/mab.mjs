@@ -197,7 +197,7 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     try {
       code = readScript(p.script)
     } catch (e) {
-      return err.write(`mab js: 스크립트를 읽지 못했습니다 (${e.message}) [script_unreadable]\n`), 2
+      return err.write(`mab js: 스크립트를 읽지 못했습니다 (${String(e.message).replace(/\s*[\r\n]+\s*/g, ' ')}) [script_unreadable]\n`), 2
     }
     try {
       // 사람을 기다리는 걸음은 소켓 시간 한도를 그 기다림에 맞춘다

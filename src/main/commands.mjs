@@ -143,7 +143,7 @@ const ownOptsOut = (view) => {
   let dangling = false
   for (let i = 0; i < view.length; i++) {
     const a = String(view[i])
-    if (a === '--timeout') { if (i + 1 >= view.length) dangling = true; else i++; continue }
+    if (a === '--timeout') { if (i + 1 >= view.length || String(view[i + 1]).startsWith('-')) dangling = true; else i++; continue }
     if (a.startsWith('--timeout=') || a === '--new-tab') continue
     out.push(view[i])
   }
@@ -181,7 +181,9 @@ export function parseClipShot(view) {
 export function argShapeError(id, view) {
   const cmd = view[0]
   if (cmd === 'dialog' && !['accept', 'dismiss', 'status'].includes(view[1])) return `dialog 에 하위 명령이 없거나 틀렸습니다. 쓰는 법: mab --tab ${id} dialog ${FORMS.dialog}`
+  if (cmd === 'dialog' && ((view[1] === 'accept' && view.length > 3) || (view[1] !== 'accept' && view.length > 2))) return `dialog 에 인자가 너무 많습니다. 쓰는 법: mab --tab ${id} dialog ${FORMS.dialog}`
   const own = MIN_VIEW[cmd] ? ownOptsOut(view) : null
+  if (cmd === 'get' && own && ['text', 'value', 'html', 'attr', 'count', 'box', 'styles'].includes(String(view[1])) && !own.dangling && own.out.length < 3) return `get ${view[1]} 에 선택자가 없습니다. 쓰는 법: mab --tab ${id} get ${FORMS.get}`
   if (own && (own.dangling || own.out.length < MIN_VIEW[cmd])) return `${cmd} 에 빠진 인자가 있습니다. 쓰는 법: mab --tab ${id} ${cmd} ${FORMS[cmd]}`
   return null
 }
@@ -438,6 +440,8 @@ const isCharKey = (k) => {
 }
 
 // 대화 상자가 뜬 탭에 다른 명령을 보내면 엔진이 60초 멈추므로 곧바로 이 한 줄로 거절한다(D-07 A).
+// 보이는 대화 상자 글: 탭은 넉넉히 읽은 글을 들고(관문이 잘리지 않은 글을 보게), 여기서는 표만 하고 관문이 가린 뒤 300자로 자른다(M11-7 must 4)
+export const shownDialog = (d) => ({ ...d, ...(typeof d.message === 'string' ? { message: clipMark(d.message, 300) } : {}), ...(typeof d.defaultPrompt === 'string' ? { defaultPrompt: clipMark(d.defaultPrompt, 300) } : {}) })
 export function dialogMessage(id, d) {
   const what = `${d.type}${d.message ? ` "${clipMark(oneLine(d.message), 80)}"` : ''}`
   return `대화 상자가 떠 있습니다 (${what}). 먼저 mab --tab ${id} dialog accept${d.type === 'prompt' ? ' [글]' : ''} 또는 dialog dismiss`
@@ -656,7 +660,7 @@ export class HumanTurns {
 // 사람 차례인 탭에서도 되는 읽기 명령(가림을 거친다). dialog 는 대화 상자 때문에 멈춘 탭을 풀 길이라 열어 둔다.
 // M11-3-fix: 뒤집었다 — 쪽에 닿는 에이전트 명령은 모두 가로채기를 켠 채 돈다. 켜지 않아도 되는 읽기만 여기 이름 붙이고, 모르는(새) 명령은 켜는 쪽(닫힌 채 시작).
 // 시험(tests/m11-3-fix-all-commands)이 KNOWN_COMMANDS 전체를 돌려 이 목록 밖 명령이 엔진에 갈 때 켜져 있는지 본다.
-export const CHOOSER_SKIP = new Set(['get', 'is', 'snapshot', 'screenshot', 'pdf', 'dialog', 'tab', 'frame', 'close', 'console', 'errors', 'requests', 'har', 'doctor', 'skills', 'session'])
+export const CHOOSER_SKIP = new Set(['get', 'is', 'snapshot', 'screenshot', 'pdf', 'tab', 'frame', 'close', 'console', 'errors', 'requests', 'har', 'doctor', 'skills', 'session'])
 const HUMAN_TURN_OK = new Set(['snapshot', 'screenshot', 'get', 'is', 'dialog'])
 // 엔진이 아는 명령 첫 낱말(엔진 --help 기준) + 앱이 직접 받는 낱말. 사람 차례 탭에서 이 밖의 낱말은 사람 차례 문구 대신 쓰는 법 오류로 답한다.
 export const KNOWN_COMMANDS = new Set([
@@ -696,6 +700,12 @@ export const INPUT_COMMAND_SAMPLES = [
   ['press', 'ControlOrMeta+a'], ['keydown', 'ControlOrMeta+Shift+a'],
   ['keyboard', 'type', 'abc'], ['keyboard', 'inserttext', 'abc'], ['clipboard', 'paste'],
 ]
+// 글 넣기가 탭 독점을 기다리는 시간. 앞 일(대화 상자를 연 click 등)은 이 대화 상자가 풀려야 끝나므로 오래 기다리면 서로 기다린다: 이 시간 뒤에는 자물쇠 없이 같은 확인(send 안)만 하고 보낸다
+const DIALOG_LOCK_WAIT_MS = 800
+// dialog 가 가로채기를 켜는 데 기다리는 시간. 대화 상자가 뜬 쪽은 켜기 답이 가끔 3초 가까이 안 와(T-05 alert 꼴이 0.5초를 넘음), 짧게 기다려 못 켜면 켜지 않은 채 푼다
+const DIALOG_CHOOSER_WAIT_MS = 150
+const PROMPT_TEXT_STRICT_MSG = '로그인한 탭에서는 대화 상자에 글을 넣지 않습니다. 글 없이 dialog accept 로 수락하거나 dialog dismiss 로 거절하세요'
+const PROMPT_TEXT_UNKNOWN_MSG = '이 쪽에 비밀번호 칸이 없다고 확인하지 못해 대화 상자에 글을 넣지 않았습니다. 글 없이 dialog accept 로 수락하거나 dialog dismiss 로 거절하세요'
 const FINISH_GRACE_MS = 3_000 // 명령 마감 뒤 답을 가리는 끝맺음에 더 주는 시간(마감 55초 + 이것 < 60초)
 // realTabs: 진짜 탭 관리자(앱)와 함께 돌 때만 true(main.mjs 가 createAppHandler 로 넘김). 비밀번호 탐침 함수가 없거나 주입되지 않은 진짜 탭은 로그인한 탭으로 센다(D-18 정의 4, 조정자 조건 1).
 // 앱 없이 도는 가짜 탭(잠긴 시험)은 탐침 함수가 없으면 로그인 안 한 탭이다.
@@ -710,7 +720,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     const r = {}
     if (popups.length) r.popups = popups
     const d = tabs.dialogOf?.(id)
-    if (d) r.dialog = d
+    if (d) r.dialog = shownDialog(d)
     const url = tabs.urlOf?.(id)
     if (url && urlBefore !== undefined && url !== urlBefore && !NAVIGATIONS.has(args[0])) r.url = url
     if (downloads.length) r.downloads = downloads
@@ -941,10 +951,14 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   const withChooser = async (id, view, fn) => {
     if (CHOOSER_SKIP.has(view[0]) || typeof tabs.chooserBegin !== 'function') return fn()
     let tok
-    try { tok = await tabs.chooserBegin(id) } catch { return { success: false, data: null, mabCode: 'chooser_unavailable', error: `탭 ${id} 에서 파일 고르기를 가로챌 수 없어 명령을 보내지 않았습니다. 잠시 뒤 다시 하세요` } }
+    try { tok = await tabs.chooserBegin(id, view[0] === 'dialog' ? { timeoutMs: DIALOG_CHOOSER_WAIT_MS } : undefined) } catch {
+      // dialog 는 멈춘 쪽을 푸는 길이라 가로채기를 못 켜도 막지 않는다(M11-7 must 9: 못 켜면 재개 뒤 쪽이 연 고르기에 운영체제 창이 뜰 수 있는 알려진 한계)
+      if (view[0] === 'dialog') return fn()
+      return { success: false, data: null, mabCode: 'chooser_unavailable', error: `탭 ${id} 에서 파일 고르기를 가로챌 수 없어 명령을 보내지 않았습니다. 잠시 뒤 다시 하세요` }
+    }
     let r
     let opened = []
-    try { r = await fn() } finally { opened = await tabs.chooserEnd(id, tok) }
+    try { r = await fn() } finally { opened = await tabs.chooserEnd(id, tok, view[0] === 'dialog' ? 0 : undefined) } // dialog 는 쪽이 재개 뒤 곧 이동할 수 있어 끄기를 미루지 않는다(켠 채 이동하면 이동 뒤 읽기가 멈추던 일, T-05 alert 꼴)
     if (opened.length) return { success: false, data: null, mabCode: 'no_file', error: `누른 곳이 파일 고르기 창을 열려 했지만 줄 파일이 없어 창을 띄우지 않고 취소했습니다. 파일을 넣으려면 ${USE_PICK} (input[type=file] 자체에는 upload)` }
     return r
   }
@@ -1036,7 +1050,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       }
       if (!css) return idx ? fail('usage', `@ref 로 고른 select 에 id·name 이 없어 --index 로 읽지 못합니다. CSS 선택자(예: "select#x")로 쓰세요. ${SELECT_USE(id)}`) : null
     }
-    const want = idx ? Math.max(SELECT_LIST_SHOW, idx.index + 1) : 500
+    const want = idx ? Math.max(SELECT_LIST_SHOW, idx.index + 1) : 5000 // M11-7 must 10: 값·글 고르기도 5000개까지 읽어 없는 값을 엔진 전에 알아본다(그 위는 엔진에 맡김)
     const rd = await tabs.selectOptionsOf(id, css, { limit: Math.min(want, 5000), at: idx ? idx.index : null })
     const rawVals = idx ? [] : ownOptsOut(view).out.slice(2)
     if (!rd || rd.notSelect || rd.n !== 1) {
@@ -1270,7 +1284,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     }
     if (op === 'tab-list') {
       const secrets = await allSecrets() // 모든 탭을 한 번 훑어 새로 생긴 비밀번호 칸을 로그인한 탭(strict)으로 센 뒤 목록을 만든다
-      return { ok: true, data: await gate({ tabs: tabs.list() }, { secrets }) }
+      return { ok: true, data: await gate({ tabs: tabs.list().map((t) => (t.dialog ? { ...t, dialog: shownDialog(t.dialog) } : t)) }, { secrets }) }
     }
     if (op === 'tab-create') {
       const url = typeof req.url === 'string' && req.url ? req.url : 'about:blank'
@@ -1417,8 +1431,14 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
       const strict = isStrict(id, info, unreadable)
-      // M11-4(G5): 로그인한 탭에서는 에이전트가 대화 상자(prompt)에 글을 넣지 않는다. 수락·거절·글 없는 수락은 된다. 엔진·디버거 전에 거절한다.
-      if (strict && args[0] === 'dialog' && args[1] === 'accept' && args.length > 2) return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 대화 상자에 글을 넣지 않습니다. 글 없이 dialog accept 로 수락하거나 dialog dismiss 로 거절하세요', tab: id }
+      // M11-4(G5)·M11-7 must 3(판정 A): prompt 에 글을 넣는 것은 글자 넣기의 한 종류다. prompt 가 뜨기 직전 탐침이 비밀번호 칸 0·로그인 사이트 아님으로 읽힌 탭에서만 허용하고, 그 밖(탐침 실패 포함)은 수락(기본값)·거절만 된다.
+      // 쪽 문구가 비밀번호를 묻는지는 글자로 판정하지 않는다. 엔진·디버거 전에 거절하고, 넣기 직전(탭 독점 안)에 한 번 더 본다.
+      const dialogText = args[0] === 'dialog' && args[1] === 'accept' && args.length > 2
+      if (dialogText) {
+        if (strict || typeof tabs.strictOf === 'function' && tabs.strictOf(id)) return { ok: false, code: 'strict_tab', error: PROMPT_TEXT_STRICT_MSG, tab: id }
+        const probe = typeof tabs.dialogProbeOf === 'function' ? tabs.dialogProbeOf(id) : info
+        if (!probe || !(probe.count === 0)) return { ok: false, code: 'secret_unreadable', error: PROMPT_TEXT_UNKNOWN_MSG, tab: id }
+      }
       // 사람 차례인 탭: 읽기 말고는 엔진에 닿기 전에 거절한다(비밀번호 칸 입력 거절이 먼저, 시험 도우미는 지나간다)
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !KNOWN_COMMANDS.has(view[0])) return { ok: false, code: 'usage', error: `모르는 명령입니다: ${String(view[0]).slice(0, 40)} (쓰는 법: mab skill)`, tab: id }
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
@@ -1549,13 +1569,16 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         }
       }
       let selectVerify = null
+      const guarded0 = classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value') // M11-7 must 6: 허용 등급은 사용자가 낸 원래 명령 기준(select --index 를 값 select 로 바꾼 뒤에도 같다)
       // M11-2(G25): select 의 --index 풀기와 없는 항목 목록. 로그인한 탭은 위 분류표에서 이미 거절됐다(--index 는 표 밖 옵션). 항목은 <select> 요소의 option 만 읽는다.
       if (view[0] === 'select' && !helperAllowed(req)) {
         const sres = await selectStep(id, endpoint, args, view, strict, { cwd: req.cwd, deadline: t0 + commandBudgetMs, gctx: { guarded: true, strict, gen: genNow } })
         if (sres?.stop) return sres.stop
+        // 조회하는 사이 탭이 로그인한 탭이 됐으면(원래 명령이 --index 였던 경우) 엄격 탭의 거절 코드 그대로 엔진 전에 멈춘다
+        if (sres?.args && !strict && guarded0 && (tabs.strictOf?.(id) || localStrict.has(id))) return { ok: false, code: 'strict_tab', error: '이 탭은 조회하는 사이 로그인한 탭이 되어 select --index 를 보내지 않았습니다. 로그인한 탭에서는 값이나 보이는 글로 고르세요', tab: id }
         if (sres?.args) { args = sres.args; view = engineView(args); selectVerify = sres.verify ?? null }
       }
-      const gctx = { guarded: classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value'), strict, gen: genNow }
+      const gctx = { guarded: guarded0, strict, gen: genNow }
       // 엔진 직전 마지막 사람 차례 확인(M8-8 must 1): 위 확인·기다림을 지나는 사이 사람에게 넘겼거나 풀림이 알려졌으면 보내지 않는다
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
       // M9-5(D-18 끝 절): 비밀번호 칸이 있었던 탭은 글자를 넣는 그 순간(엔진 바로 앞) 대상이 비밀번호 칸이 아님을 확인할 때만 보낸다. 확인 못 하면 거절.
@@ -1581,29 +1604,54 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (view[0] === 'find' && inputKind(view) === 'find' && typeof tabs.fillWatchBegin === 'function') await tabs.fillWatchBegin(id) // 엉뚱한 칸 채우기 확인(M10-5)용: 찾을 요소 기억
       if (args[0] === 'dialog' && tabs.handleDialog) {
         // 대화 상자는 앱이 그 탭 디버거로 바로 푼다(엔진은 대화 상자가 뜬 쪽에 새로 붙지 못해 16초 뒤 실패, M2-4 리뷰).
-        if (args[1] === 'status') r = { success: true, data: dialog ? { hasDialog: true, ...dialog } : { hasDialog: false } }
+        if (args[1] === 'status') r = { success: true, data: dialog ? { hasDialog: true, ...shownDialog(dialog) } : { hasDialog: false } }
         else if (args[1] === 'accept' || args[1] === 'dismiss') {
-          const done = await tabs.handleDialog(id, args[1] === 'accept', args[1] === 'accept' ? args[2] : undefined)
+          // 글 넣기는 탭 독점 안에서, 보내기 직전 엄격 표지·사람 차례·문서 세대를 다시 본다(must 3: 모든 넣기를 한 자리에서)
+          const send = async () => {
+            if (dialogText) {
+              const h = tabs.humanTurnOf?.(id)
+              if (tabs.strictOf?.(id) || localStrict.has(id) || (h && h.reason !== 'handoff' && !helperAllowed(req, id))) return { stop: { code: 'strict_tab', error: PROMPT_TEXT_STRICT_MSG } }
+              if (docGen(id) !== genNow) return { stop: { code: 'doc_changed', error: DOC_CHANGED_TEXT } }
+            }
+            return { done: await tabs.handleDialog(id, args[1] === 'accept', args[1] === 'accept' ? args[2] : undefined) }
+          }
+          const viaChooser = () => withChooser(id, view, async () => ({ sent: await (async () => { if (!dialogText || !frameLink.tryExclusive) return send(); const x = await frameLink.tryExclusive(id, send, DIALOG_LOCK_WAIT_MS); return x?.lockBusy ? send() : x })() }))
+          const wrapped = await viaChooser()
+          if (wrapped?.mabCode) return { ok: false, code: wrapped.mabCode, error: wrapped.error, tab: id }
+          const sent = wrapped.sent
+          if (sent?.stop) return { ok: false, code: sent.stop.code, error: sent.stop.error, tab: id }
+          if (sent?.mabCode) return { ok: false, code: sent.mabCode, error: sent.error, tab: id }
+          const done = sent.done
           r = done ? { success: true, data: { [args[1] === 'accept' ? 'accepted' : 'dismissed']: true } } : { success: false, mabCode: 'dialog_failed', error: `탭 ${id} 의 대화 상자를 풀지 못했습니다` }
         } else r = { success: false, mabCode: 'usage', error: '쓰는 법: mab --tab <id> dialog accept [글] | dismiss | status' }
       } else if (args[0] === 'pick') {
         // M11-3(G9): 누르면 파일 고르기 창이 열리는 단추. 운영체제 창 없이 가로채(탭 디버거) 정한 파일을 넣는다. 누르기는 다른 click 과 같은 길(엔진 직전 확인 한 자리)로 간다.
         if (typeof tabs.chooserBegin !== 'function') return { ok: false, code: 'unsupported', error: '이 탭은 파일 고르기 가로채기를 지원하지 않습니다', tab: id }
         const files = view.slice(2).filter((f) => !f.startsWith('-')).map((f) => path.resolve(req.cwd ?? '/', f))
-        let tok
-        try { tok = await tabs.chooserBegin(id) } catch { return { ok: false, code: 'chooser_unavailable', error: `탭 ${id} 에서 파일 고르기를 가로챌 수 없어 누르지 않았습니다`, tab: id } }
-        try {
-          r = await runUntilDialog(id, () => frameLink.run(id, endpoint, textSelector(['click', view[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
-          if (r.success) {
-            const ev = await tabs.chooserWait(id, tok, 3000)
-            if (!ev) r = { success: false, data: null, mabCode: 'no_chooser', error: `누른 곳이 파일 고르기 창을 열지 않았습니다(${files.length}개 파일은 넣지 않음). 누를 곳이 올리기 단추인지 snapshot 으로 보세요. input[type=file] 자체에는 upload <칸> <파일> 을 씁니다` }
-            else if (ev.mode !== 'selectMultiple' && files.length > 1) r = { success: false, data: null, mabCode: 'usage', error: `이 고르기는 파일 하나만 받습니다(${files.length}개를 줌). ${USE_PICK}` }
-            else if (!(await tabs.chooserFill(id, ev, files))) r = { success: false, data: null, mabCode: 'pick_failed', error: '파일을 넣지 못했습니다(고르기 대상이 사라졌을 수 있음). 다시 시도하세요' }
-            else r = { success: true, data: { picked: files.map((f) => path.basename(f)) } }
+        // M11-7 must 7·8: click 부터 파일 넣기까지 하나의 탭 독점 구간. 겹친 pick·다른 명령이 낳은 고르기 신호를 받지 않고(신호 표지는 독점 안에서 잡는다),
+        // 넣기 직전에 엄격 표지·사람 차례·본 문서 세대를 다시 본다(바뀌었으면 파일을 넣지 않는다: 가로챈 고르기라 운영체제 창은 뜨지 않고 쪽의 고르기는 그냥 끝난다).
+        const pickJob = async () => {
+          let tok
+          try { tok = await tabs.chooserBegin(id) } catch { return { success: false, data: null, mabCode: 'chooser_unavailable', error: `탭 ${id} 에서 파일 고르기를 가로챌 수 없어 누르지 않았습니다` } }
+          try {
+            let pr = await runUntilDialog(id, () => frameLink.run(id, endpoint, textSelector(['click', view[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
+            if (pr.success) {
+              const ev = await tabs.chooserWait(id, tok, 3000)
+              const h = tabs.humanTurnOf?.(id)
+              if (!ev) pr = { success: false, data: null, mabCode: 'no_chooser', error: `누른 곳이 파일 고르기 창을 열지 않았습니다(${files.length}개 파일은 넣지 않음). 누를 곳이 올리기 단추인지 snapshot 으로 보세요. input[type=file] 자체에는 upload <칸> <파일> 을 씁니다` }
+              else if (!strict && (tabs.strictOf?.(id) || localStrict.has(id))) pr = { success: false, data: null, mabCode: 'strict_tab', error: '누르는 사이 이 탭이 로그인한 탭이 되어 파일을 넣지 않았습니다' }
+              else if (!helperAllowed(req, id) && h && h.reason !== 'handoff') pr = { success: false, data: null, mabCode: 'human_turn', error: humanTurnMessage(id, h.reason) }
+              else if (docGen(id) !== genNow) pr = { success: false, data: null, mabCode: 'doc_changed', error: DOC_CHANGED_TEXT }
+              else if (ev.mode !== 'selectMultiple' && files.length > 1) pr = { success: false, data: null, mabCode: 'usage', error: `이 고르기는 파일 하나만 받습니다(${files.length}개를 줌). ${USE_PICK}` }
+              else if (!(await tabs.chooserFill(id, ev, files))) pr = { success: false, data: null, mabCode: 'pick_failed', error: '파일을 넣지 못했습니다(고르기 대상이 사라졌을 수 있음). 다시 시도하세요' }
+              else pr = { success: true, data: { picked: files.map((f) => path.basename(f)) } }
+            }
+            return pr
+          } finally {
+            await tabs.chooserEnd(id, tok, 0)
           }
-        } finally {
-          await tabs.chooserEnd(id, tok, 0)
         }
+        r = typeof frameLink.exclusive === 'function' ? await frameLink.exclusive(id, pickJob, t0 + commandBudgetMs) : await pickJob()
       } else if (args[0] === 'download') {
         // 엔진은 다리 연결에서 내려받기를 거절하므로 앱이 받는다(D-08 A): 경로를 걸어 두고 누른 뒤 끝날 때까지 기다린다.
         if (args.length < 3 || !tabs.armDownload) return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> download <누를 곳> <저장 경로>', tab: id }
@@ -1628,7 +1676,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         const cs = parseClipShot(view)
         const why = { full: '--clip 은 --full 과 함께 쓰지 않습니다', shape: '--clip 은 x,y,너비,높이 네 숫자(0 이상, 너비·높이는 0 보다 큼)여야 합니다', extra: '--clip 과 함께는 저장 경로 하나만 적을 수 있습니다(선택자 사진은 --clip 없이)' }
         if (cs.error) r = { success: false, mabCode: 'usage', error: `${why[cs.error]}. ${CLIP_USE(id)}` }
-        else if (cs.path !== undefined && !path.isAbsolute(cs.path)) r = { success: false, mabCode: 'usage', error: `저장 경로는 절대 경로로 적으세요: ${oneLine(cs.path).slice(0, 200)}. ${CLIP_USE(id)}` }
+        else if (cs.path !== undefined && !path.isAbsolute(cs.path)) r = { success: false, mabCode: 'usage', error: `저장 경로는 절대 경로로 적으세요: ${clipMark(oneLine(cs.path), 200)}. ${CLIP_USE(id)}` }
         else if (cs.path !== undefined && isDir(cs.path)) r = { success: false, mabCode: 'usage', error: `저장 경로는 파일 이름까지 적으세요(폴더임). ${CLIP_USE(id)}` }
         else if (typeof tabs.clipCaptureOf !== 'function') r = { success: false, mabCode: 'unsupported', error: '이 탭은 --clip 사진을 지원하지 않습니다' }
         else {
@@ -1641,7 +1689,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
               fs.writeFileSync(file, shot.png)
               r = { success: true, data: { path: file } }
             } catch {
-              r = { success: false, mabCode: 'save_failed', error: `사진을 저장하지 못했습니다: ${oneLine(file).slice(0, 200)}` }
+              r = { success: false, mabCode: 'save_failed', error: `사진을 저장하지 못했습니다: ${clipMark(oneLine(file), 200)}` }
             }
           }
         }

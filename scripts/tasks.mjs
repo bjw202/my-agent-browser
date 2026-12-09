@@ -258,8 +258,10 @@ export const TASKS = {
     must(pr.receipt?.dialog?.type === 'prompt', `prompt 영수증 ${JSON.stringify(pr.receipt)}`)
     await d.run(p, ['dialog', 'accept', 'zz-mab-test-7'])
     seen.push((await d.run(p, ['get', 'text', '#result'])).text)
-    must(JSON.stringify(seen) === JSON.stringify(['You successfully clicked an alert', 'You clicked: Ok', 'You clicked: Cancel', 'You entered: zz-mab-test-7']), `결과 ${seen}`)
-    return { pages: [p], note: seen.join(' / ') }
+    const typedOk = seen[3] === 'You entered: zz-mab-test-7'
+    const head = seen.slice(0, 3)
+    must(JSON.stringify(head) === JSON.stringify(['You successfully clicked an alert', 'You clicked: Ok', 'You clicked: Cancel']) && typedOk, `결과 ${head.join(' / ')} · 글 일치: ${typedOk ? '예' : '아니오'}`) // M11-7 must 5: 요약·오류에 넣은 시험 글을 싣지 않고 판정만
+    return { pages: [p], note: `${head.join(' / ')} / 글 일치: ${typedOk ? '예' : '아니오'}` }
   },
   // 내려받기: 첫 .txt 파일 링크(없으면 첫 링크)를 정한 경로에 저장.
   async T8(d, { shotPath }) {

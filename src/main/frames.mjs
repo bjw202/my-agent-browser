@@ -8,6 +8,7 @@
 // 칸 옮기기(`frame`)는 탭마다 한 번에 하나만: 칸 옮기기 일은 그 탭의 독점, 보통 명령은 공유(읽기·쓰기 자물쇠).
 // 이 모듈이 부르는 엔진 명령은 frame·snapshot·get attr·사용자의 동작 명령뿐이다(eval 같은 막힌 일은 쓰지 않는다).
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { commandTimeout } from './engine.mjs'
 
 const ELEMENT_REF = /^@e\d+$/
@@ -227,7 +228,10 @@ function pruneRefs(refs, text) {
 
 // ── 탭마다 읽기·쓰기 자물쇠 ──
 // 보통 엔진 명령은 공유(서로 겹쳐도 됨), 칸을 옮겨 가며 도는 일은 독점. 차례는 들어온 순서(독점이 기다리면 뒤 공유도 기다린다).
+// 독점을 쥔 일 안에서 같은 탭 자물쇠를 다시 잡으면(pick 의 click 이 칸 옮기기 일을 부를 때) 기다리지 않고 지나간다(M11-7 must 8: click 부터 파일 넣기까지 한 독점).
+const heldLocks = new AsyncLocalStorage()
 function makeLock() {
+  const token = Symbol('lock')
   let readers = 0
   let writer = false
   const q = []
@@ -246,15 +250,16 @@ function makeLock() {
     }
   }
   // deadline(ms 시각)이 있으면 그때까지 차례가 안 오는 대기자는 줄에서 빠지고 LOCK_TIMEOUT 으로 돌아온다(fn 은 돌지 않는다)
-  const take = (exclusive, fn, deadline) =>
-    new Promise((resolve, reject) => {
+  const take = (exclusive, fn, deadline) => {
+    if (heldLocks.getStore()?.has(token)) return Promise.resolve().then(fn)
+    return new Promise((resolve, reject) => {
       const h = {
         exclusive,
         timer: null,
         go: () => {
           if (h.timer) clearTimeout(h.timer)
           return Promise.resolve()
-            .then(fn)
+            .then(() => (exclusive ? heldLocks.run(new Set([...(heldLocks.getStore() ?? []), token]), fn) : fn()))
             .then(resolve, reject)
             .finally(() => {
               if (exclusive) writer = false
@@ -276,6 +281,7 @@ function makeLock() {
       q.push(h)
       pump()
     })
+  }
   return { shared: (fn, dl) => take(false, fn, dl), exclusive: (fn, dl) => take(true, fn, dl) }
 }
 
@@ -1041,6 +1047,13 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
 
   return {
     run,
+    // 탭 독점 자물쇠 안에서 fn 을 돈다(글 넣기 한 자리). 자물쇠를 못 얻고 마감이 지나면 마감 답({ success:false, mabCode, error })
+    exclusive: (id, fn, dl) => guard(stateOf(id).lock.exclusive(fn, dl)),
+    // 독점을 ms 동안만 기다려 본다. 못 얻으면 fn 을 돌지 않고 { lockBusy: true }(대화 상자가 뜬 채 멈춘 앞 일이 자물쇠를 쥐고 있는 경우를 위해: 그 일은 이 대화 상자가 풀려야 끝난다)
+    tryExclusive: async (id, fn, ms) => {
+      const r = await stateOf(id).lock.exclusive(fn, Date.now() + ms)
+      return r === LOCK_TIMEOUT ? { lockBusy: true } : r
+    },
     // commands 가 쓰는 엔진 겉껍질: 모든 엔진 명령이 이 탭의 공유 자물쇠를 지난다(칸 옮기기와 섞이지 않게)
     engine: { run, killDaemon: (...a) => engine.killDaemon?.(...a) },
     forget(id) {

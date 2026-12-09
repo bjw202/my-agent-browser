@@ -3,7 +3,7 @@
 // 비밀번호·쪽 값은 읽지 않는다. 앱으로 가는 것은 쪽이 넘긴 문구·기본값뿐이다.
 const { contextBridge, ipcRenderer, webFrame } = require('electron')
 
-const text = (v) => (v === undefined ? '' : String(v)).slice(0, 2000)
+const text = (v) => (v === undefined ? '' : String(v)).slice(0, 100000) // 메모리·IPC 보호용 큰 한도. 보이는 글 자르기는 앱이 관문으로 가린 뒤에 한다(M11-7 must 4)
 const KEY = '__mabAsk' + Math.random().toString(36).slice(2)
 contextBridge.exposeInMainWorld(KEY, (message, defaultValue) => {
   const r = ipcRenderer.sendSync('mab:prompt', text(message), text(defaultValue))
