@@ -13,19 +13,20 @@
 - 이 파일은 모든 세션에 통째로 들어가니 늘 읽힐 것만 짧게(한도 `.rail/config.json` 의 `sizeKB`, 넘으면 닫기가 막힘). 특정 파일을 만질 때만 필요한 규칙은 `.claude/rules/<이름>.md`(머리말 `paths:` glob)에. `@` 가져오기는 쓰지 않는다.
 
 ## 코드 지도
-- `src/main/` 앱: 창·탭 줄·사람 차례 띠(main, tabbar.*), 탭·다리·대화 상자·비밀번호 칸·풀림·엄격 표지·이동 멈춤(tabs), 소켓(server), 요청 나누기·거절·가림·영수증·사람 차례·이동 한도(commands, `createAppHandler`), 칸 잇기·ref 기억(frames), 엄격 분류표(strict), 엔진·데몬(engine), 내려받기(downloads), 작업 공간(spaces), 로그인 유지(login-keep), 맥 자리(paths) — `.claude/rules/engine.md`, `app.md`, `human-turn.md`, `strict.md`
+- `src/main/` 앱: 창·탭 줄·사람 차례 띠(main, tabbar.*), 탭·다리·대화 상자·비밀번호 칸·풀림·엄격 표지(tabs), 소켓(server), 요청 나누기·거절·가림·영수증·한도(commands), 칸 잇기·칸 ref·엔진 보내기 직전 확인(frames), 엄격 분류표(strict), 엔진·데몬(engine), 내려받기·작업 공간·로그인 유지(downloads·spaces·login-keep), 맥 자리(paths) — `.claude/rules/` engine·app·human-turn·strict·frames
 - `src/vendor/orca/` Orca 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
-- `src/cli/` 명령줄 `mab`(소켓에 JSON 한 줄), `mab js`(script.mjs), 에이전트 안내 `mab skill`(skill.mjs, 8KB 이하)
-- `scripts/` 과제(`run-tasks`+`tasks`), 섞임(`mix-test`), ego 비교(`compare`), 긴 시험(`long-run`), 사내 흉내 사이트(`intranet-sim/`, 가짜 계정은 `accounts.json` 에만), 도우미(`helper`, 시험 모드만), 비밀 훑기(`secret-scan`)
-- 흐름: 에이전트 `mab --tab t2 click …` → 앱 자리(paths)의 `mab.sock` → commands(분류표·가림) → engine(agent-browser, 환경 변수로 다리 주소) → 탭 다리 → 페이지
+- `src/cli/` 명령줄 `mab`, `mab js`(script.mjs), 안내 `mab skill`(skill.mjs, 8KB 이하)
+- `scripts/` 과제(`run-tasks`+`tasks`), 섞임(`mix-test`), ego 비교(`compare`), 긴 시험(`long-run`), 사내 흉내 사이트(`intranet-sim/`, 가짜 계정은 `accounts.json` 에만), 도우미(`helper`), 비밀 훑기(`secret-scan`)
+- 흐름: `mab --tab t2 click …` → 앱 자리의 `mab.sock` → commands(분류표·가림) → frames(rawRun 한 자리 확인) → engine(환경 변수로 다리 주소) → 탭 다리 → 페이지
 - 약속: 다리는 127.0.0.1+64자 토큰, 없으면 404, Origin 403, 다리 주소는 엔진 인자·mab 답에 없다 (tests/bridge, cli, run-guard)
 - 약속: 소켓 폴더 0700·소켓 0600, 앱 꺼짐 종료 코드 3, 탭 없는 탭 명령은 종료 코드 2 한 줄(D-03), 탭 닫기·앱 끄기 뒤 데몬 0, 엔진 화면 송출 끔 (tests/cli, need-tab, stray-daemon, tasks-leak)
-- 약속: 엔진 batch 막음, 대화 상자 뜬 탭은 곧바로 거절·풀기는 앱이, text= 는 find text 로 바꾼 뒤 검사, mab js 걸음도 같은 검사, 사람 탭은 adopt 전에 닫지 않음 (tests/v2-guard, m2-4-dialog-review, m2-text-selector, space, skill)
-- 약속(D-10): 비밀번호 칸 값은 어떤 답·영수증·오류·탭 목록·mab js 반환에도 없고, AI 의 비밀번호 칸 입력은 엔진 전 거절, 쿠키·저장소 전체 지우기 막음 (tests/secret-mask, m4-2-key-alias, m4-4-review, clear-guard, m7-1-mask)
+- 약속: 엔진 batch 막음, 대화 상자 뜬 탭은 곧바로 거절·풀기는 앱이, text= 는 find text 로 바꾼 뒤 검사, mab js 도 같은 검사, 사람 탭은 adopt 전에 닫지 않음 (tests/v2-guard, m2-4-dialog-review, m2-text-selector, space, skill)
+- 약속(D-10): 비밀번호 칸 값은 어떤 출력에도 없고, AI 의 비밀번호 칸 입력은 엔진 전 거절, 쿠키·저장소 전체 지우기 막음 (tests/secret-mask, m4-2-key-alias, m4-4-review, clear-guard, m7-1-mask)
 - 약속(D-11): 사람이 한 로그인은 safeStorage 암호화로 앱 자리 0700/0600 에만, 쿠키 이름·값은 출력에 없음, `login forget` 은 열린 탭 안 건드림, 끄기 신호 두 번에도 정리 끝까지 (tests/login-keep, login-forget, m5-1-sigterm-twice, m5-4-review, checks/T-04.mjs)
-- 약속(D-12·D-13): 동작 뒤 보이는 비밀번호 칸이 새로 생기거나 401·기본 인증이면 `loggedOut` 과 사람 차례, 그 탭은 읽기만(그 밖은 엔진 전 `human_turn`), 손으로 넘긴 차례만 `takeover`, 시험·조용한 모드는 창을 안 올림 (tests/logout-detect, human-turn, basic-auth-turn, m7-5-handoff, long-run, checks/T-05.mjs)
+- 약속(D-12·D-13): 동작 뒤 보이는 비밀번호 칸이 새로 생기거나 401·기본 인증이면 `loggedOut` 과 사람 차례, 그 탭은 읽기만(그 밖은 엔진 전 `human_turn`), 손으로 넘긴 차례만 `takeover` (tests/logout-detect, human-turn, basic-auth-turn, m7-5-handoff, long-run, checks/T-05.mjs)
 - 약속(D-18): 로그인한 탭(`strict`)에서는 mab 통로로 비밀번호·쿠키·저장소 값·토큰이 나가지 않는다: 분류표 밖 명령은 엔진 전 `strict_tab`, 출력은 관문 하나로 가림. 셸·파일 직접 쓰기는 약속 밖 (tests/m7-8-strict-tab, m7-9-closed-shadow, m7-13-review)
-- 약속(D-14): 60초 넘게 멈춘 명령 없음: 이동은 한도에 멈추고 `nav_timeout`(committed·stopped·지금 주소), 이동 중 탭은 `navigating`, 없는 요소는 조용 2초·바쁨 25초, eval 은 끊고 `eval_timeout`, 나가기 전 확인은 `leave_blocked` (tests/m8-*, checks/T-06.mjs)
+- 약속(D-14): 60초 넘게 멈춘 명령 없음: 이동은 `nav_timeout`, 이동 중 탭은 `navigating`, 없는 요소 2초·25초, eval 은 `eval_timeout`, 떠나기 확인은 `leave_blocked` (tests/m8-*, checks/T-06.mjs)
+- 약속(D-15·D-19): 칸 글도 응답 관문을 빠짐없이 지나고, 칸이 바뀐 ref 는 아무것도 안 누름, 사람 차례·대화 상자는 엔진에 보내기 직전 rawRun 한 자리에서 다시 봄 (tests/m9-*, .rail/check/M9-6, checks/T-07.mjs)
 - 새 층은 운영체제를 모르게 둔다. 맥 가정은 paths.mjs 와 engine.mjs 엔진 패키지 이름에만. 결정은 docs/PLAN.md
 
 ## 이 레포에서 배운 규칙

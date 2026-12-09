@@ -10,3 +10,4 @@ paths:
 - 다리 주소는 `ws://127.0.0.1:<포트>/<64자 토큰>`. 토큰 없으면 404, Origin·다른 Host 면 403(`cdp-loopback-request-guard`). 시험: tests/bridge.test.mjs
 - 숨긴 창·가려진 탭 입력: 루트 세션 `Input.*` 을 줄 세워 첫 입력 전 초점 흉내, `mousePressed` 마다 `capturePage`(cdp-ws-proxy). 탭은 `setVisible(false)` 로 숨기지 않고 겹쳐 둔 뒤 지금 탭을 맨 위로 올린다(숨기면 사진이 멈춤).
 - 탭 닫기는 `tabs.beforeClose` 로 엔진 데몬 close 를 기다린 뒤 닫는다(× 와 `mab tab close` 같은 길).
+- 3판 M9: `cdp-debugger-channel.mjs` 가 `Target.setAutoAttach` 답보다 앞선 자식 세션 알림을 엔진의 다음 명령 뒤로 쥐었다 낸다(최대 64개·3초, 연결 세대별 셈). 다리 약속(127.0.0.1·64자 토큰·404·Origin 403)은 그대로. 시험: tests/m9-1-*, tests/m9-6-bridge-epoch.test.mjs

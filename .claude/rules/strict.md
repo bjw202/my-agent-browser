@@ -20,3 +20,4 @@ paths:
 - 읽는 사이 문서가 바뀌면(`docGenOf`) `doc_changed` 로 거절한다. 늦게 적재되는 프레임 쪽에서 날 수 있다.
 - `mab login forget` 은 디스크 목록만 지우고 열린 탭 표지는 그대로.
 - 주인 결정(2026-12-09): 이 울타리를 더 넓히지 않는다. 리뷰 미룸 목록은 `.rail/review/M7-12.json` 의 deferred.
+- 3판 M9(D-15): 칸 글도 같은 응답 관문을 지난다(칸 잇기는 `frames.mjs`, `.claude/rules/frames.md`). 엄격 탭의 `snapshot --frame` 은 분류표대로 `strict_tab`, 칸만 보려면 `frame @eN` → `snapshot` → `frame main`. 시험: tests/m9-3-*, .rail/check/M9-6/must2-gate-once.test.mjs
