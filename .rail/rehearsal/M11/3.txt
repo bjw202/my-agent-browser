@@ -1,0 +1,8 @@
+{"filled":"input"}
+{"value":"가나다 abc"}
+{"pressed":"Meta+a"}
+{"pressed":"Backspace"}
+after:
+{"value":""}
+{"typed":"가나다"}
+{"value":"가나다"}

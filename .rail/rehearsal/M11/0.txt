@@ -1,0 +1,6 @@
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":true,"owner":null,"openedBy":"human"}]}
+0f90131
+front0: Orca
+23:15
+{"id":"t2","title":"FORM X","url":"http://127.0.0.1:63577/m9/form","active":true,"owner":null,"openedBy":"agent"}
+앱 출력: 키체인: 흉내 / 준비됨 23:15 (분 단위 지금과 같음)

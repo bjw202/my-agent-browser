@@ -1,0 +1,1 @@
+Electron·intranet-sim 프로세스 0(종료 후 ps), 창 수(종료 직전) 1=앱 창뿐, 앞 앱: 시작 전 Orca·항목 6 뒤 Orca·끝 Orca, 주인 앱 자리 수정일 Dec 8(오늘 안 건드림), 임시 자리 지움

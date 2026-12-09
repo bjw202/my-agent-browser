@@ -1,0 +1,15 @@
+앞앱 전: Orca 창수 전: 1
+$ pick "#b" file
+{"picked":["pick-file.txt"]}
+exit=0
+$ get text #r
+{"origin":"http://127.0.0.1:63577/m11/pick","text":"pick-file.txt"}
+$ click "#b"
+mab: [t2] 누른 곳이 파일 고르기 창을 열려 했지만 줄 파일이 없어 창을 띄우지 않고 취소했습니다. 파일을 넣으려면 쓰는 법: mab --tab <id> pick <누를 곳> <파일> [파일 …] (input[type=file] 자체에는 upload) [no_file]
+exit=1
+앞앱 후: Orca 창수 후: 1
+$ pick #file-upload
+{"picked":["pick-file.txt"]}
+exit=0
+{"value":"C:\\fakepath\\pick-file.txt"}
+앞앱 끝: Orca 창수: 1

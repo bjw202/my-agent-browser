@@ -1,0 +1,28 @@
+{"targetId":"orca-proxy-target","title":"CELL PW","url":"http://127.0.0.1:63577/m9/cellpw","receipt":{"loggedOut":"newPasswordField"}}
+exit=0
+$ select … --index 0
+mab: [t2] 사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab t2 wait-human 으로 기다리세요 [human_turn reason=newPasswordField]
+exit=1
+$ screenshot --clip
+mab: [t2] 로그인한 탭에서는 "--clip" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill [strict_tab]
+exit=1
+ls: /tmp/m11r-lngk/c8.png: No such file or directory
+$ pick
+mab: [t2] 사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab t2 wait-human 으로 기다리세요 [human_turn reason=newPasswordField]
+exit=1
+$ tab list
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t2","title":"CELL PW","url":"http://127.0.0.1:63577/m9/cellpw","active":true,"owner":null,"openedBy":"agent","strict":true,"humanTurn":{"reason":"newPasswordField","note":null}}]}
+$ get text
+{"origin":"http://127.0.0.1:63577/m9/cellpw","text":"CELL PW"}
+$ tab create cellpw
+{"id":"t3","title":"CELL PW","url":"http://127.0.0.1:63577/m9/cellpw","active":true,"owner":null,"openedBy":"agent","strict":true,"receipt":{"loggedOut":"newPasswordField"}}
+"id":"t3","title":"CELL PW","url":"http://127.0.0.1:63577/m9/cellpw","active":true,"owner":null,"openedBy":"agent","strict":true,"humanTurn":{"reason":"newPasswordField","note":null}}
+$ select
+mab: [t3] 사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab t3 wait-human 으로 기다리세요 [human_turn reason=newPasswordField]
+exit=1
+$ clip
+mab: [t3] 로그인한 탭에서는 "--clip" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill [strict_tab]
+exit=1
+$ pick
+mab: [t3] 사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab t3 wait-human 으로 기다리세요 [human_turn reason=newPasswordField]
+exit=1

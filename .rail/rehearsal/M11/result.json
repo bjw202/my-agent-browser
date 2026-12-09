@@ -1,0 +1,89 @@
+{
+ "items": [
+  {
+   "id": "0",
+   "check": "지금 화면이 오늘 빌드인가",
+   "result": "pass",
+   "saw": "준비됨 23:15(지금 같은 분), 커밋 0f90131, 탭 1개(t1) 앞 앱 Orca",
+   "shot": "0.png"
+  },
+  {
+   "id": "1",
+   "check": "잘못된 인자 오류 한 줄·다음 명령",
+   "result": "pass",
+   "saw": "넷 다 stderr 1줄, 종료 코드 2, 끝 [usage]. ①'click 에 빠진 인자가 있습니다. 쓰는 법: mab --tab t1 click <선택자|@ref>' ②(--timeout 값 빠짐)에도 똑같이 'click 에 빠진 인자…<선택자>'(값 빠짐을 짚지 않아 약간 헷갈림) ③'get text 에 선택자가 없습니다. 쓰는 법: mab --tab t1 get <title|url|text|value …> [선택자|@ref]' ④'dialog 에 인자가 너무 많습니다. 쓰는 법: mab --tab t1 dialog accept [글] | dismiss | status'. 고친 get text \"h1\" 은 성공",
+   "shot": "1.txt"
+  },
+  {
+   "id": "2",
+   "check": "실패에 코드와 상태",
+   "result": "fail",
+   "saw": "click \"#없음\" → '…Element not found: #없음… [engine_error]'(코드 있음, url·committed 없음), open http://127.0.0.1:9/ 와 :1 은 'Navigation failed: net::ERR_UNSAFE_PORT [engine_error]', :65500 은 'ERR_CONNECTION_REFUSED [engine_error]' — url·committed 같은 상태 안 보임. 탭 없이 click 은 종료 코드 2·한 줄 '[need_tab]'",
+   "shot": "2.txt"
+  },
+  {
+   "id": "3",
+   "check": "ControlOrMeta+a 전체 선택",
+   "result": "pass",
+   "saw": "fill '가나다 abc' → value 같음, press ControlOrMeta+a(답 Meta+a)·Backspace 뒤 value '', type '가나다' 뒤 value '가나다'",
+   "shot": "3.txt"
+  },
+  {
+   "id": "4",
+   "check": "select --index·없는 값 목록",
+   "result": "pass",
+   "saw": "--index 2 → 'Ada Fixture', get value 'Ada Fixture'. '없는값' → code no_option, 항목 4개, 앞 셋 [0](값 없음)'(작가 고르기)'·[1]Bram Sample·[2]Ada Fixture, 이후 값 Ada Fixture 그대로",
+   "shot": "4.txt"
+  },
+  {
+   "id": "5",
+   "check": "screenshot --clip",
+   "result": "pass",
+   "saw": "--clip 0,0,100,50 절대 경로 → 파일 100×50(비레티나 비율 1:1). 상대 경로 a.png → 종료 코드 2 '저장 경로는 절대 경로로 적으세요: a.png. 쓰는 법: mab --tab t2 screenshot --clip <x,y,너비,높이…> [/절대/경로.png] [usage]'",
+   "shot": "5.txt"
+  },
+  {
+   "id": "6",
+   "check": "숨은 올리기 파일 고르기·운영체제 창 없음",
+   "result": "pass",
+   "saw": "pick \"#b\" → {picked:[pick-file.txt]}, #r 'pick-file.txt'. 파일 없는 click → '…줄 파일이 없어 창을 띄우지 않고 취소했습니다… [no_file]'. 앱 창 수 전1·후1·끝1(늘지 않음), 앞 앱 전·후·끝 모두 Orca. the-internet /upload pick 뒤 get value 'C:\\\\fakepath\\\\pick-file.txt'(Upload 안 누름)",
+   "shot": "6.txt"
+  },
+  {
+   "id": "7",
+   "check": "prompt 글 넣어 수락",
+   "result": "pass",
+   "saw": "click → dialogOpened prompt 'I am a JS prompt'. snapshot → dialog_open 거절 즉시(61ms, 노드 기동 포함). dialog accept 리허설글 → {accepted:true}, #result 'You entered: 리허설글'. 다시 열어 dismiss → #result 'You entered: null'. '리허설글' mab 답·영수증 0회(쪽 #result 읽기 답 1회, 내가 친 명령줄 1회)",
+   "shot": "7.txt"
+  },
+  {
+   "id": "8",
+   "check": "비밀번호 칸 탭에서 새 길 거절",
+   "result": "fail",
+   "saw": "strict_tab 기대와 다름: --clip 만 strict_tab. select --index 0 과 pick 은 [human_turn reason=newPasswordField](그 탭이 열자마자 사람 차례라서). 셋 다 엔진 전 거절·쪽 그대로. 비밀번호 나온 횟수 0(두 번 시도 모두). 거절은 되나 코드가 기대와 달라 판단 필요",
+   "shot": "8.txt",
+   "judge": "taste"
+  },
+  {
+   "id": "9",
+   "check": "T7·T9·T18 자동 확인",
+   "result": "fail",
+   "saw": "마지막 줄 '성공 6/9, 건너뜀 0'. T7 3/3(호출 14, 바이트 1140~1143, '글 일치: 예'), T9 3/3(호출 3, 273~274바이트), T18 0/3 '로그인한 탭에서는 \"wait --fn\" 를 쓰지 않습니다 [strict_tab]'(항목 8에서 같은 흉내 사이트 주소로 cellpw 를 열어 둔 같은 앱이라 그 사이트 전체가 로그인 쪽으로 잡힌 것으로 보임). 앱을 새 MAB_HOME 으로 다시 띄워 T18 만 3회 → '성공 3/3'(호출 9, 757바이트). 즉 새 앱에서는 통과, 비밀번호 칸 쪽을 연 뒤에는 같은 주소 다른 탭도 strict 로 남음",
+   "shot": "9.txt"
+  },
+  {
+   "id": "10",
+   "check": "사진 장수",
+   "result": "pass",
+   "saw": "앱 창 사진 1장(0.png), 나머지는 글 출력(.txt) — 답이 글이라 창 그림 필요 없었음",
+   "shot": "10.txt"
+  },
+  {
+   "id": "11",
+   "check": "뒷정리와 주인 화면",
+   "result": "pass",
+   "saw": "종료 후 Electron·intranet-sim·agent-browser 프로세스 0, 종료 직전 앱 창 수 1(운영체제 창 없음), 앞 앱 전·6 뒤·끝 Orca, 주인 앱 자리 수정일 Dec 8(오늘 안 건드림), 임시 자리 지움",
+   "shot": "11.txt"
+  }
+ ]
+}

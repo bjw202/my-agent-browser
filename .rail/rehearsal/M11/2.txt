@@ -1,0 +1,21 @@
+$ mab --tab t2 get text "#t"  (get text 오류의 쓰는 법대로 고친 명령)
+{"origin":"http://127.0.0.1:63577/m9/form","text":"FORM X"}
+exit=0
+
+$ mab --tab t2 click "#없음" --timeout 1500
+mab: [t2] Element not found: #없음. Verify the selector, role, or name is correct and the element exists in the DOM. [engine_error]
+exit=1
+
+$ mab --tab t2 open http://127.0.0.1:9/
+mab: [t2] Navigation failed: net::ERR_UNSAFE_PORT [engine_error]
+exit=1
+
+$ mab click "#x"
+mab: 어느 탭인지 --tab <id>로 적으세요 (열린 탭 보기: mab tab list) [need_tab]
+exit=2
+$ mab --tab t2 open http://127.0.0.1:1/
+mab: [t2] Navigation failed: net::ERR_UNSAFE_PORT [engine_error]
+exit=1
+$ mab --tab t2 open http://127.0.0.1:65500/
+mab: [t2] Navigation failed: net::ERR_CONNECTION_REFUSED [engine_error]
+exit=1

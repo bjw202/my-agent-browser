@@ -1,0 +1,10 @@
+$ select #author --index 2
+{"selected":["Ada Fixture"]}
+exit=0
+$ get value #author
+{"value":"Ada Fixture"}
+$ select #author "없는값"
+mab: [t2] select #author 에 "없는값" 에 맞는 값이나 글이 없어 아무것도 고르지 않았습니다. 항목 4개: [0] (값 없음) "(작가 고르기)" · [1] 값 Bram Sample "Bram Sample" · [2] 값 Ada Fixture "Ada Fixture" · [3] 값 Cleo Probe "Cleo Probe". 다시: mab --tab t2 select #author "<값 또는 글>" 또는 --index <0~3> [no_option]
+exit=1
+$ get value #author (이후)
+{"value":"Ada Fixture"}

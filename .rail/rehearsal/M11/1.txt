@@ -1,0 +1,24 @@
+$ mab --tab t1 click
+stdout:
+stderr(       1 줄):
+mab: [t1] click 에 빠진 인자가 있습니다. 쓰는 법: mab --tab t1 click <선택자|@ref> [usage]
+exit=2
+
+$ mab --tab t1 click "#b" --timeout --new-tab
+stdout:
+stderr(       1 줄):
+mab: [t1] click 에 빠진 인자가 있습니다. 쓰는 법: mab --tab t1 click <선택자|@ref> [usage]
+exit=2
+
+$ mab --tab t1 get text
+stdout:
+stderr(       1 줄):
+mab: [t1] get text 에 선택자가 없습니다. 쓰는 법: mab --tab t1 get <title|url|text|value …> [선택자|@ref] [usage]
+exit=2
+
+$ mab --tab t1 dialog accept a b
+stdout:
+stderr(       1 줄):
+mab: [t1] dialog 에 인자가 너무 많습니다. 쓰는 법: mab --tab t1 dialog accept [글] | dismiss | status [usage]
+exit=2
+

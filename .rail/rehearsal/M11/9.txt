@@ -1,0 +1,18 @@
+회차 1 T7 성공 5.78초 호출 14 바이트 1140 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel / 글 일치: 예
+회차 1 T9 성공 2.10초 호출 3 바이트 273 — 고른 파일 T9-run1-upload.txt
+회차 1 T18 실패 — mab: [t6] 로그인한 탭에서는 "wait --fn" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill [strict_tab]
+회차 2 T7 성공 5.08초 호출 14 바이트 1140 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel / 글 일치: 예
+회차 2 T9 성공 1.42초 호출 3 바이트 273 — 고른 파일 T9-run2-upload.txt
+회차 2 T18 실패 — mab: [t9] 로그인한 탭에서는 "wait --fn" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill [strict_tab]
+회차 3 T7 성공 5.14초 호출 14 바이트 1143 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel / 글 일치: 예
+회차 3 T9 성공 1.46초 호출 3 바이트 274 — 고른 파일 T9-run3-upload.txt
+회차 3 T18 실패 — mab: [t12] 로그인한 탭에서는 "wait --fn" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill [strict_tab]
+사진 폴더: /var/folders/y4/3w12s_ns7c32yh937159cj440000gn/T/mab-shots-uAznB6
+남은 데몬 0
+성공 6/9, 건너뜀 0
+회차 1 T18 성공 3.14초 호출 9 바이트 757 — 태그 순번 2(항목 목록에서) → 결과 "Sim-quote A2: the bridge we drew on pape…"
+회차 2 T18 성공 3.22초 호출 9 바이트 757 — 태그 순번 2(항목 목록에서) → 결과 "Sim-quote A2: the bridge we drew on pape…"
+회차 3 T18 성공 3.11초 호출 9 바이트 757 — 태그 순번 2(항목 목록에서) → 결과 "Sim-quote A2: the bridge we drew on pape…"
+사진 폴더: /var/folders/y4/3w12s_ns7c32yh937159cj440000gn/T/mab-shots-uYuVr7
+남은 데몬 0
+성공 3/3, 건너뜀 0

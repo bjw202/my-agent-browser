@@ -1,0 +1,23 @@
+$ click "text=Click for JS Prompt"
+{"dialogOpened":true,"receipt":{"dialog":{"type":"prompt","message":"I am a JS prompt"}}}
+exit=0
+$ snapshot
+mab: [t2] 대화 상자가 떠 있습니다 (prompt "I am a JS prompt"). 먼저 mab --tab t2 dialog accept [글] 또는 dialog dismiss [dialog_open dialog=prompt]
+exit=1
+(eval):5: bad math expression: operator expected at `N'
+(이어서)
+mab: [t2] 대화 상자가 떠 있습니다 (prompt "I am a JS prompt"). 먼저 mab --tab t2 dialog accept [글] 또는 dialog dismiss [dialog_open dialog=prompt]
+exit=1
+ms≈61 (노드 기동 포함)
+$ dialog accept 리허설글
+{"accepted":true}
+exit=0
+$ get text #result
+{"origin":"https://the-internet.herokuapp.com/javascript_alerts","text":"You entered: 리허설글"}
+$ click prompt again
+{"dialogOpened":true,"receipt":{"dialog":{"type":"prompt","message":"I am a JS prompt"}}}
+$ dialog dismiss
+{"dismissed":true}
+exit=0
+$ get text #result
+{"origin":"https://the-internet.herokuapp.com/javascript_alerts","text":"You entered: null"}
