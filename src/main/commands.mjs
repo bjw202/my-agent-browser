@@ -1370,27 +1370,33 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       const dir = sitesDir()
       const file = path.join(dir, `${name}.md`)
       const names = () => siteNames(dir)
-      const notFound = () => ({ ok: false, code: 'site_not_found', error: `사이트 안내 ${name} 가 없습니다. ${names().length ? `있는 안내: ${names().join(' · ')}` : `안내가 하나도 없습니다(${dir} 에 <이름>.md 를 둡니다)`}` })
+      const notFound = () => ({ ok: false, code: 'site_not_found', error: `사이트 안내 ${name} 가 없습니다. ${names().length ? `있는 안내: ${names().join(' · ')}` : `안내가 하나도 없습니다(폴더 ${dir} 를 만들고 <이름>.md 를 둡니다)`}` })
       let dst
       try {
         dst = fs.lstatSync(dir)
       } catch {
-        try {
-          fs.mkdirSync(dir, { recursive: true, mode: 0o700 }) // 앱이 만들 때는 0700
-          fs.chmodSync(dir, 0o700)
-        } catch {}
-        return notFound()
+        return notFound() // 읽기 요청은 폴더를 만들지 않는다(주인 앱 자리에 부작용 없음)
       }
       if (!dst.isDirectory()) return { ok: false, code: 'site_bad', error: 'sites 자리가 폴더가 아니거나 링크라 읽지 않았습니다' }
+      // 열기 전에 lstat 으로 보통 파일인지 본다. FIFO·장치는 open 에서 멈출 수 있어 열지 않는다.
+      let pre
+      try {
+        pre = fs.lstatSync(file)
+      } catch (e) {
+        return e?.code === 'ENOENT' ? notFound() : { ok: false, code: 'site_bad', error: `사이트 안내 ${name} 를 읽을 수 없어 읽지 않았습니다` }
+      }
+      if (!pre.isFile() || pre.nlink > 1) return { ok: false, code: 'site_bad', error: `사이트 안내 ${name} 는 보통 파일이 아니거나(링크·특수 파일·하드 링크) 읽지 않았습니다` }
       let fd
       try {
-        fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW) // 링크 따라가기 거절
+        // O_NONBLOCK: 검사와 열기 사이에 바뀌어도 open 이 멈추지 않는다. 연 뒤 fstat 으로 같은 파일인지 다시 본다.
+        fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
       } catch (e) {
         return e?.code === 'ENOENT' ? notFound() : { ok: false, code: 'site_bad', error: `사이트 안내 ${name} 는 보통 파일이 아니거나(링크 등) 읽을 수 없어 읽지 않았습니다` }
       }
       try {
         const st = fs.fstatSync(fd)
-        if (!st.isFile()) return { ok: false, code: 'site_bad', error: `사이트 안내 ${name} 는 보통 파일이 아니라 읽지 않았습니다` }
+        if (!st.isFile() || st.nlink > 1 || st.ino !== pre.ino || st.dev !== pre.dev) return { ok: false, code: 'site_bad', error: `사이트 안내 ${name} 는 보통 파일이 아니거나 읽는 사이 바뀌어 읽지 않았습니다` }
+        if (st.size === 0) return { ok: true, data: { text: `빈 안내입니다(${name}.md 에 글이 없습니다)` } }
         const buf = Buffer.alloc(Math.min(st.size, SITE_READ_MAX))
         fs.readSync(fd, buf, 0, buf.length, 0)
         let text = buf.toString('utf8')
