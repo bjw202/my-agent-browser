@@ -3,17 +3,20 @@
     {
       "what": "pick이 고르기 신호를 기다리는 사이 탭을 사람에게 넘겨도 파일을 넣는다. 로그인으로 열린 사람 차례만 검사하므로 M11-7의 재확인이 D-19의 handoff를 놓친다.",
       "where": "src/main/commands.mjs:1684–1691, tests/m11-7-pick-recheck.test.mjs:33–38",
-      "repro": "가짜 탭의 chooserWait가 평범한 가짜 파일 선택 신호를 돌려주기 전에 사람 차례를 handoff로 바꾸고 chooserFill 호출을 센다. 기대는 human_turn과 0회이며 실제는 성공과 1회였다. 기존 시험은 로그인으로 열린 사람 차례만 다룬다."
+      "repro": "가짜 탭의 chooserWait가 평범한 가짜 파일 선택 신호를 돌려주기 전에 사람 차례를 handoff로 바꾸고 chooserFill 호출을 센다. 기대는 human_turn과 0회이며 실제는 성공과 1회였다. 기존 시험은 로그인으로 열린 사람 차례만 다룬다.",
+      "fixed": "M12-1 af09e9a"
     },
     {
       "what": "명시 글을 넣는 dialog accept가 대기 중 같은 문서에서 대화 상자가 바뀌어도 정상 독점 경로로 새 상자에 글을 보낸다. 기존 재현 시험은 독점을 얻지 못해 예외 경로로 가는 경우만 검사한다.",
       "where": "src/main/commands.mjs:1655–1664, .rail/check/M11-7b/prompt-lock-wait.test.mjs:56–75",
-      "repro": "가짜 탭에 대화 상자 두 개와 대기 중인 chooserBegin을 둔다. 첫 상자에서 평범한 시험 글 수락을 요청한 뒤 chooserBegin을 완료하기 전에 두 번째 상자로 바꾼다. 기대는 handleDialog 0회이며 실제는 성공과 두 번째 상자 처리 1회였다."
+      "repro": "가짜 탭에 대화 상자 두 개와 대기 중인 chooserBegin을 둔다. 첫 상자에서 평범한 시험 글 수락을 요청한 뒤 chooserBegin을 완료하기 전에 두 번째 상자로 바꾼다. 기대는 handleDialog 0회이며 실제는 성공과 두 번째 상자 처리 1회였다.",
+      "fixed": "M12-1 af09e9a"
     },
     {
       "what": "화면 밖 요소를 다시 시도할 때 내부 scrollintoview가 파일 고르기 가로채기 없이 실행된다. 명령 종료 뒤 지연 동작으로 한정한 S13의 예외 범위를 벗어난다.",
       "where": "src/main/commands.mjs:1779–1782, .claude/rules/engine.md M11",
-      "repro": "첫 click 결과를 화면 밖 실패로 반환하는 가짜 엔진과 가로채기 켜짐을 기록하는 가짜 탭을 사용한다. 다음 scrollintoview 시점의 가로채기가 켜져 있어야 하지만 실제는 꺼져 있었다. 운영체제 창을 띄우는 재현은 수행하지 않았다."
+      "repro": "첫 click 결과를 화면 밖 실패로 반환하는 가짜 엔진과 가로채기 켜짐을 기록하는 가짜 탭을 사용한다. 다음 scrollintoview 시점의 가로채기가 켜져 있어야 하지만 실제는 꺼져 있었다. 운영체제 창을 띄우는 재현은 수행하지 않았다.",
+      "fixed": "M12-1 af09e9a"
     }
   ],
   "nice": [
