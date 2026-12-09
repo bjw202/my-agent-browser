@@ -3,12 +3,8 @@
   "stage": "milestone",
   "milestone": "M10",
   "step": "M10-1",
-  "waiting_for": "human",
-  "human_ask": {
-    "q": "M10-1 의 late-password 단언을 어떻게 할까요? 레일은 .rail/ 아래 잠긴 시험에는 시험 고치기 허락을 붙이지 않게 짜여 있어(잠긴 재현은 작업자가 못 고침), 받은 허락으로도 작업자가 .rail/check/M9-5/late-password.test.mjs 를 고칠 수 없습니다. 가) 그 파일은 그대로 두고, 고치지 않는 작업자가 .rail/check/M10-1/ 에 새 시험 하나를 써서 같은 두 find 입력(같은 준비 순서)에 거절을 단언하고 리더가 잠금(추천: 잠긴 파일을 안 건드림) 나) 리더가 RAIL_ALLOW_TEST_EDIT 로 그 파일에 단언만 직접 더함 다) 이번엔 미루고 나중에로. 어느 쪽인가요? (가 / 나 / 다)",
-    "kind": "decide",
-    "at": "2026-12-09T03:26:57.596Z"
-  },
+  "waiting_for": "none",
+  "human_ask": null,
   "interview": {
     "asked": 4
   },
@@ -447,11 +443,11 @@
     "M8",
     "M9"
   ],
-  "updated": "2026-12-09T03:26:57.596Z",
+  "updated": "2026-12-09T03:27:36.130Z",
   "busy": {
-    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-09T03:26:56.756Z",
-    "cmd": "worker done M10-1"
+    "who": "claude:d016c171-de06-458f-8d8b-38710db23539",
+    "at": "2026-12-09T03:27:36.125Z",
+    "cmd": "status"
   },
-  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
+  "leader_session": "d016c171-de06-458f-8d8b-38710db23539"
 }
