@@ -108,12 +108,15 @@
 - 상세: docs/scenes/S12.md
 
 ### S13 오류 하나만 보고 에이전트가 고쳐 다시 낸다: 오류에 코드와 상태가 붙고, 단축키·파일 고르기·목록 고르기가 운영체제와 상관없이 된다
-- 자동 확인: `node --test`: 실패 답이 `code` 와 상태 필드(`url`, `committed`, `dialog` …)를 갖고, 잘못된 인자에는 바른 꼴(G47). `press ControlOrMeta+a` 가 맥에서는 Meta 로(G24). 누르면 열리는 파일 고르기 창을 가로채 정한 파일을 넣음(G9). `select` 가 순번을 받고, 없는 값이면 항목 목록을 돌려줌(G25). `prompt()` 를 띄우는 쪽에서 에이전트가 글을 넣어 수락(G5). `screenshot --clip`(G44). 앱을 띄운 채 `node scripts/run-tasks.mjs --only T7,T9,T18 --runs 3` → 9/9(T7 은 prompt 를 다시 넣음)
+- 자동 확인: `node --test`: 실패 답이 `code` 와 상태 필드(`url`, `committed`, `dialog` …)를 갖고, 잘못된 인자에는 바른 꼴(G47). `press ControlOrMeta+a` 가 맥에서는 Meta 로(G24). 누르면 열리는 파일 고르기 창을 가로채 정한 파일을 넣음(G9). `select` 가 순번을 받고, 없는 값이면 항목 목록을 돌려줌(G25). `prompt()` 를 띄우는 쪽에서 에이전트가 글을 넣어 수락(G5). `screenshot --clip`(G44). 앱을 띄운 채 `node scripts/run-tasks.mjs --only T7,T9,T18 --runs 3` → 9/9(T7 은 prompt 를 다시 넣음, T18 은 흉내 사이트의 같은 꼴 옛 검색 화면). 로그인한 탭에서 새 옵션·새 파일 고르기 길·`dialog accept <글>` 은 거절되고 prompt 글은 출력에서 가려짐
 - 사람이 볼 점: 오류 문구가 한 줄로 읽히고, 다음에 칠 명령이 그대로 적혀 있다.
-- 진짜 자료: the-internet `/javascript_alerts`·`/upload`, quotes.toscrape.com `/search.aspx`
+- 진짜 자료: the-internet `/javascript_alerts`·`/upload`(고르기만), 숨은 파일 고르기와 옛 검색 화면(quotes.toscrape.com `/search.aspx` 꼴)은 흉내 사이트(127.0.0.1)로만 — 공개 사이트에 양식을 보내거나 파일을 올리지 않음(조정자 판정 2026-12-09, 공개 판이 필요하면 따로 물음)
+- 결정(M11 착수, 조정자 판정·주인 위임): 엄격 분류표(strict.mjs)는 그대로, 로그인한 탭에서 새 옵션·새 파일 고르기 길·prompt 글 넣기는 거절, prompt 글은 출력에서 가림. 오류는 한 줄 그대로 두고 끝에 `[code]`·상태·바른 꼴을 덧붙임(기존 낱말은 빼지 않음)
 - 차이표 행: G47, G24, G9, G25, G5, G44
 - 함께(나중에서 옮김): 경고창 과제 T7 이 ego 보다 느림(2.79초 대 0.83초, 상자를 Electron 이 그렸다 닫는 몫) — 상자를 처음부터 그리지 않는 길을 G5 prompt 와 함께 봄
 - 걸리는 시험: `tests/v2-guard.test.mjs` — 시간 초과·대화 상자 문구를 정규식으로 맞춰 봄(글을 바꾸면 걸림. 글은 두고 필드만 더하면 안 걸림)
+- 걸리는 시험: `tests/need-tab.test.mjs` — 36·47줄이 오류 줄을 글자 그대로 견줌(끝에 `[code]` 를 덧붙이면 걸림)
+- 걸리는 시험: `tests/cli.test.mjs` — 77줄이 오류 줄을 글자 그대로 견줌(끝에 `[code]` 를 덧붙이면 걸림)
 - 착수 전: 없음
 - 이어지는 step: M11
 
