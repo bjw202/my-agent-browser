@@ -1,0 +1,21 @@
+== xpw
+- frame "same" (http://127.0.0.1:60792) [ref=e1]:
+  - heading "CELL SAME" [level=1, ref=e3]
+  - button "누르기 SAME" [ref=e4]
+- frame "cross" (http://localhost:60792) [ref=e2]:
+  - heading "CELL PW" [level=1, ref=e5]
+  - LabelText
+    - StaticText "비밀번호 "
+    - textbox "비밀번호" [ref=e6]: ••••••••
+      - StaticText "••••••••"
+== xc
+- frame "same" (http://127.0.0.1:60792) [ref=e1]:
+  - heading "CELL SAME" [level=1, ref=e3]
+  - button "누르기 SAME" [ref=e4]
+- frame "cross" (http://localhost:60792) [ref=e2]:
+  - heading "CELL COOKIE" [level=1, ref=e5]
+  - paragraph
+    - StaticText "m9sim_cell=<쿠키 값 가림>"
+  - paragraph
+    - StaticText "https://sso.example.invalid/cb?ticket=<표 가림><표 가림><표 가림>"
+값 나온 횟수: 비밀번호 0, 쿠키 0, 표 0

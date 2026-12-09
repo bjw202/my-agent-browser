@@ -1,0 +1,24 @@
+== before
+- heading "MANY 3" [level=1, ref=e1]
+- frame "f0" (http://127.0.0.1:60792) [ref=e2]:
+  - heading "CELL F0" [level=1, ref=e5]
+  - button "누르기 F0" [ref=e6]
+- frame "f1" (http://localhost:60792) [ref=e3]:
+  - heading "CELL F1" [level=1, ref=e9]
+  - button "누르기 F1" [ref=e10]
+- frame "f2" (http://127.0.0.1:60792) [ref=e4]:
+  - heading "CELL F2" [level=1, ref=e7]
+  - button "누르기 F2" [ref=e8]
+== reload, click @e10
+mab: [t9] Unknown ref: e10
+== after
+- heading "MANY 3" [level=1, ref=e11]
+- frame "f0" (http://127.0.0.1:60792) [ref=e12]:
+  - heading "CELL F0" [level=1, ref=e15]
+  - button "누르기 F0" [ref=e16]
+- frame "f1" (http://localhost:60792) [ref=e13]:
+  - heading "CELL F1" [level=1, ref=e17]
+  - button "누르기 F1" [ref=e18]
+- frame "f2" (http://127.0.0.1:60792) [ref=e14]:
+  - heading "CELL F2" [level=1, ref=e19]
+  - button "누르기 F2" [ref=e20]

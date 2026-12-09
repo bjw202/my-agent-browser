@@ -1,0 +1,88 @@
+== frames
+- generic
+  - link "Skip to content" [ref=e1]
+  - link "The Internet: home" [ref=e2]
+    - StaticText "The Internet"
+    - StaticText "powered by Sauce Labs"
+  - region "Messages" [ref=e3]
+  - main
+    - heading "Frames" [level=3, ref=e4]
+    - list
+      - listitem [level=1]
+        - ListMarker "• "
+        - link "Nested Frames" [ref=e5]
+      - listitem [level=1]
+        - ListMarker "• "
+        - link "iFrame" [ref=e6]
+  - contentinfo
+    - generic
+      - StaticText "Powered by "
+      - link "Elemental Selenium" [ref=e7]
+      - StaticText " and "
+      - link "Sauce Labs" [ref=e8]
+== iframe
+- generic
+  - link "Skip to content" [ref=e1]
+  - link "The Internet: home" [ref=e2]
+    - StaticText "The Internet"
+    - StaticText "powered by Sauce Labs"
+  - region "Messages" [ref=e3]
+  - main
+    - heading "An iFrame containing the TinyMCE WYSIWYG Editor" [level=3, ref=e4]
+    - application
+      - menubar
+        - menuitem "File" [expanded=false, ref=e5]
+          - StaticText "File"
+        - menuitem "Edit" [expanded=false, ref=e6]
+          - StaticText "Edit"
+        - menuitem "View" [expanded=false, ref=e7]
+          - StaticText "View"
+        - menuitem "Insert" [expanded=false, ref=e8]
+          - StaticText "Insert"
+        - menuitem "Format" [expanded=false, ref=e9]
+          - StaticText "Format"
+      - group
+        - group
+          - toolbar "history"
+            - button "Undo" [disabled, ref=e15]
+              - image
+            - button "Redo" [disabled, ref=e16]
+              - image
+          - toolbar "styles"
+            - button "Format Paragraph" [expanded=false, ref=e17]
+              - StaticText "Paragraph"
+              - image
+          - toolbar "formatting"
+            - button "Bold" [ref=e18]
+              - image
+            - button "Italic" [ref=e19]
+              - image
+          - toolbar "alignment"
+            - button "Align left" [ref=e20]
+              - image
+            - button "Align center" [ref=e21]
+              - image
+            - button "Align right" [ref=e22]
+              - image
+            - button "Justify" [ref=e23]
+              - image
+          - toolbar "indentation"
+            - button "Decrease indent" [disabled, ref=e24]
+              - image
+            - button "Increase indent" [ref=e25]
+              - image
+      - frame (about:) [ref=e10]:
+        - paragraph
+          - StaticText "Your content goes here."
+      - generic
+        - navigation
+          - button "P" [ref=e14]
+        - link "Powered by Tiny" [ref=e11]
+          - image
+        - image
+  - contentinfo
+    - generic
+      - StaticText "Powered by "
+      - link "Elemental Selenium" [ref=e12]
+      - StaticText " and "
+      - link "Sauce Labs" [ref=e13]

@@ -1,0 +1,31 @@
+- heading "MANY 4" [level=1, ref=e1]
+- frame "f0" (http://127.0.0.1:60792) [ref=e2]:
+  - heading "CELL F0" [level=1, ref=e6]
+  - button "누르기 F0" [ref=e7]
+- frame "f1" (http://127.0.0.1:60792) [ref=e3]:
+  - heading "CELL F1" [level=1, ref=e8]
+  - button "누르기 F1" [ref=e9]
+- frame "f2" (http://127.0.0.1:60792) [ref=e4]:
+  - heading "CELL F2" [level=1, ref=e10]
+  - button "누르기 F2" [ref=e11]
+- frame "f3" (http://127.0.0.1:60792) [ref=e5]:
+  - heading "CELL F3" [level=1, ref=e12]
+  - button "누르기 F3" [ref=e13]
+== --frame @e3
+- frame "f1" (http://127.0.0.1:60792) [ref=e3]:
+  - heading "CELL F1" [level=1, ref=e8]
+  - button "누르기 F1" [ref=e9]
+== again
+- heading "MANY 4" [level=1, ref=e1]
+- frame "f0" (http://127.0.0.1:60792) [ref=e2]:
+  - heading "CELL F0" [level=1, ref=e6]
+  - button "누르기 F0" [ref=e7]
+- frame "f1" (http://127.0.0.1:60792) [ref=e3]:
+  - heading "CELL F1" [level=1, ref=e8]
+  - button "누르기 F1" [ref=e9]
+- frame "f2" (http://127.0.0.1:60792) [ref=e4]:
+  - heading "CELL F2" [level=1, ref=e10]
+  - button "누르기 F2" [ref=e11]
+- frame "f3" (http://127.0.0.1:60792) [ref=e5]:
+  - heading "CELL F3" [level=1, ref=e12]
+  - button "누르기 F3" [ref=e13]

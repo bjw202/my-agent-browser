@@ -1,0 +1,10 @@
+{"origin":"http://127.0.0.1:60792/m9/xo","refs":{"e1":{"name":"","role":"Iframe"},"e2":{"name":"","role":"Iframe"},"e3":{"name":"CELL SAME","role":"heading"},"e4":{"name":"누르기 SAME","role":"button"},"e5":{"name":"CELL CROSS","role":"heading"},"e6":{"name":"누르기 CROSS","role":"button"}},"removedRefs":[],"snapshot":"- frame \"same\" (http://127.0.0.1:60792) [ref=e1]:\n  - heading \"CELL SAME\" [level=1, ref=e3]\n  - button \"누르기 SAME\" [ref=e4]\n- frame \"cross\" (http://localhost:60792) [ref=e2]:\n  - heading \"CELL CROSS\" [level=1, ref=e5]\n  - button \"누르기 CROSS\" [ref=e6]"}
+--- 클릭 뒤 ---
+- frame "same" (http://127.0.0.1:60792) [ref=e1]:
+  - heading "CELL SAME" [level=1, ref=e3]
+  - button "누르기 SAME" [ref=e4]
+- frame "cross" (http://localhost:60792) [ref=e2]:
+  - heading "CLICKED CROSS" [level=1, ref=e5]
+  - button "누르기 CROSS" [ref=e6]
+
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t2","title":"the-internet.herokuapp.com/nested_frames","url":"https://the-internet.herokuapp.com/nested_frames","active":false,"owner":null,"openedBy":"agent"},{"id":"t3","title":"M9 XO","url":"http://127.0.0.1:60792/m9/xo","active":true,"owner":null,"openedBy":"agent","strict":true}]}

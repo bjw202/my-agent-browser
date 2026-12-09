@@ -1,0 +1,16 @@
+== strict tab: snapshot --frame @e2 (exit 1)
+mab: [t3] 로그인한 탭에서는 "--frame" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill 한 칸만 보려면 mab --tab <id> frame @eN(칸 머리 줄의 ref) 뒤 snapshot, 돌아오기는 frame main
+== frame @e2 -> snapshot
+{"frame":"cross"}
+
+- heading "CLICKED CROSS" [level=1, ref=e5]
+- button "누르기 CROSS" [ref=e6]
+== frame main -> snapshot
+{"frame":"main"}
+
+- frame "same" (http://127.0.0.1:60792) [ref=e1]:
+  - heading "CELL SAME" [level=1, ref=e3]
+  - button "누르기 SAME" [ref=e4]
+- frame "cross" (http://localhost:60792) [ref=e2]:
+  - heading "CLICKED CROSS" [level=1, ref=e5]
+  - button "누르기 CROSS" [ref=e6]

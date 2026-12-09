@@ -1,0 +1,20 @@
+== nest
+- heading "NEST OUTER" [level=1, ref=e1]
+- frame "mid" (http://127.0.0.1:60792) [ref=e2]:
+  - heading "MID" [level=1, ref=e3]
+  - frame "inner" (http://127.0.0.1:60792) [ref=e4]:
+    - heading "CELL INNER" [level=1, ref=e6]
+    - button "누르기 INNER" [ref=e7]
+  - frame "innerx" (http://localhost:60792) [ref=e5]:
+    - heading "CELL INNERX" [level=1, ref=e8]
+    - button "누르기 INNERX" [ref=e9]
+== empty
+- heading "MANY 4" [level=1, ref=e1]
+- frame "f0" (http://127.0.0.1:60792) [ref=e2]:
+  (empty page)
+- frame "f1" (http://127.0.0.1:60792) [ref=e3]:
+  (empty page)
+- frame "f2" (http://127.0.0.1:60792) [ref=e4]:
+  (empty page)
+- frame "f3" (http://127.0.0.1:60792) [ref=e5]:
+  (empty page)

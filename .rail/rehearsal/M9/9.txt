@@ -1,0 +1,61 @@
+- heading "MANY 20" [level=1, ref=e1]
+- frame "f0" (http://127.0.0.1:60792) [ref=e2]:
+  - heading "CELL F0" [level=1, ref=e22]
+  - button "누르기 F0" [ref=e23]
+- frame "f1" (http://localhost:60792) [ref=e3]:
+  - heading "CELL F1" [level=1, ref=e42]
+  - button "누르기 F1" [ref=e43]
+- frame "f2" (http://127.0.0.1:60792) [ref=e4]:
+  - heading "CELL F2" [level=1, ref=e24]
+  - button "누르기 F2" [ref=e25]
+- frame "f3" (http://localhost:60792) [ref=e5]:
+  - heading "CELL F3" [level=1, ref=e44]
+  - button "누르기 F3" [ref=e45]
+- frame "f4" (http://127.0.0.1:60792) [ref=e6]:
+  - heading "CELL F4" [level=1, ref=e26]
+  - button "누르기 F4" [ref=e27]
+- frame "f5" (http://localhost:60792) [ref=e7]:
+  - heading "CELL F5" [level=1, ref=e46]
+  - button "누르기 F5" [ref=e47]
+- frame "f6" (http://127.0.0.1:60792) [ref=e8]:
+  - heading "CELL F6" [level=1, ref=e28]
+  - button "누르기 F6" [ref=e29]
+- frame "f7" (http://localhost:60792) [ref=e9]:
+  - heading "CELL F7" [level=1, ref=e48]
+  - button "누르기 F7" [ref=e49]
+- frame "f8" (http://127.0.0.1:60792) [ref=e10]:
+  - heading "CELL F8" [level=1, ref=e30]
+  - button "누르기 F8" [ref=e31]
+- frame "f9" (http://localhost:60792) [ref=e11]:
+  - heading "CELL F9" [level=1, ref=e50]
+  - button "누르기 F9" [ref=e51]
+- frame "f10" (http://127.0.0.1:60792) [ref=e12]:
+  - heading "CELL F10" [level=1, ref=e32]
+  - button "누르기 F10" [ref=e33]
+- frame "f11" (http://localhost:60792) [ref=e13]:
+  - heading "CELL F11" [level=1, ref=e52]
+  - button "누르기 F11" [ref=e53]
+- frame "f12" (http://127.0.0.1:60792) [ref=e14]:
+  - heading "CELL F12" [level=1, ref=e34]
+  - button "누르기 F12" [ref=e35]
+- frame "f13" (http://localhost:60792) [ref=e15]:
+  - heading "CELL F13" [level=1, ref=e54]
+  - button "누르기 F13" [ref=e55]
+- frame "f14" (http://127.0.0.1:60792) [ref=e16]:
+  - heading "CELL F14" [level=1, ref=e36]
+  - button "누르기 F14" [ref=e37]
+- frame "f15" (http://localhost:60792) [ref=e17]:
+  - heading "CELL F15" [level=1, ref=e56]
+  - button "누르기 F15" [ref=e57]
+- frame "f16" (http://127.0.0.1:60792) [ref=e18]:
+  - heading "CELL F16" [level=1, ref=e38]
+  - button "누르기 F16" [ref=e39]
+- frame "f17" (http://localhost:60792) [ref=e19]:
+  - heading "CELL F17" [level=1, ref=e58]
+  - button "누르기 F17" [ref=e59]
+- frame "f18" (http://127.0.0.1:60792) [ref=e20]:
+  - heading "CELL F18" [level=1, ref=e40]
+  - button "누르기 F18" [ref=e41]
+- frame "f19" (http://localhost:60792) [ref=e21]:
+  - heading "CELL F19" [level=1, ref=e60]
+  - button "누르기 F19" [ref=e61]
