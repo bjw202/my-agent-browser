@@ -112,6 +112,35 @@ export function firstAfterDueSort(rows) {
 export function editRefOfRow(snap, value) {
   return refOf(snap, 'link', 'edit', { after: `cell "${value}"` })
 }
+// --only 꼴 풀기: "T6,T8" · "T14-T16" · 섞어서. 모르는 꼴이면 Error(빈 선택으로 조용히 성공하지 않는다).
+export function expandOnly(arg) {
+  return String(arg).split(',').flatMap((x) => {
+    const m = x.match(/^T(\d+)-T(\d+)$/)
+    if (m) {
+      if (+m[2] < +m[1]) throw new Error(`--only 범위가 거꾸로임: ${x}`)
+      return Array.from({ length: +m[2] - +m[1] + 1 }, (_, i) => `T${+m[1] + i}`)
+    }
+    if (!/^T\d+$/.test(x)) throw new Error(`--only 꼴을 모름: ${JSON.stringify(x)}`)
+    return [x]
+  })
+}
+// T16 판정(따로 읽은 값): 쪽 html 의 표에서 value 칸이 든 줄이 몇 번째 줄인지(0부터). 없으면 -1.
+export function htmlRowIndexOf(html, value) {
+  const rows = [...String(html).matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => x[1].replace(/<[^>]*>/g, '').trim())).filter((c) => c.length)
+  return rows.findIndex((c) => c.includes(value))
+}
+// 스냅숏의 edit 링크 ref 들(쪽 위에서 아래 순서). mab 스냅숏 꼴(`link "edit" [ref=eN]`).
+export const editRefsInOrder = (snap) => [...String(snap).matchAll(/link "edit"[^\n]*?\[ref=(e\d+)/g)].map((m) => m[1])
+// 누른 것이 value 줄의 edit 인지: (1) 쪽 html 에서 센 줄 번호의 edit 링크 ref 와 같고(줄 구조), (2) 실제 보낸 click 명령 인자가 전부 그 `@ref` 하나(버튼 id·CSS 선택자 없음).
+// 값은 도구 출력이 아니라 따로 읽은 쪽 html·스냅숏·보낸 명령 기록에서만 온다. 틀리면 이유 글, 맞으면 null.
+export function checkEditClick({ html, editRefs, clickedRef, sentClicks }) {
+  const k = htmlRowIndexOf(html, 'Iuvaret4')
+  if (k < 0) return '쪽 html 에서 Iuvaret4 줄을 못 찾음'
+  if (editRefs[k] === undefined) return `edit 링크가 ${editRefs.length}개뿐이라 ${k + 1}번째 줄이 없음`
+  if (clickedRef !== editRefs[k]) return `누른 ref ${clickedRef} ≠ Iuvaret4 줄(${k + 1}번째)의 edit ${editRefs[k]}`
+  if (!sentClicks.length || !sentClicks.every((c) => c === `@${editRefs[k]}`)) return `보낸 click 인자 ${JSON.stringify(sentClicks)} 가 @${editRefs[k]} 하나가 아님`
+  return null
+}
 // T22: 목록 쪽 스냅숏에서 이름이 "항목 N" 인 줄의 값(셋째 칸). 없으면 null.
 export function longListValue(snap, n) {
   const t = snapshotTable(snap, 0)
@@ -589,11 +618,18 @@ export const TASKS = {
     const snap = String((await d.run(p, ['snapshot'])).snapshot ?? '')
     const ref = editRefOfRow(snap, 'Iuvaret4')
     must(ref, `Iuvaret4 줄의 edit 링크가 snapshot 에 없음: ${snap.slice(0, 200)}`)
-    const clicked = [`@${ref}`]
-    await d.run(p, ['click', clicked[0]])
+    const sent = []
+    const run = async (args) => {
+      if (args[0] === 'click') sent.push(args[1])
+      return d.run(p, args)
+    }
+    await run(['click', `@${ref}`])
     const url = (await d.run(p, ['get', 'url'])).url
     must(String(url).endsWith('#edit'), `주소 ${url}`)
-    must(clicked.every((c) => /^@e\d+$/.test(c)), `ref 가 아닌 선택자를 씀 ${clicked}`)
+    const html = await (await fetch(`${NET}/challenging_dom`)).text()
+    const bad = checkEditClick({ html, editRefs: editRefsInOrder(snap), clickedRef: ref, sentClicks: sent })
+    must(bad === null, bad)
+    const clicked = sent
     return { pages: [p], note: `edit 링크 ${clicked[0]} → ${url}` }
   },
   // T22: 흉내 사이트 긴 목록(200행)에서 화면 밖 180번째 행의 값. M9 끝에는 쪽 전체가 한 번에 나온다. 안내 줄("아래에 더 있음 … --full")이 있으면 따라 `snapshot --full`, 없으면 그대로 찾는다.

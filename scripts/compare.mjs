@@ -7,15 +7,28 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bookRowsFromHtml, checkBook } from './tasks.mjs'
+import { bookRowsFromHtml, checkBook, checkEditClick, editRefsInOrder, expandOnly } from './tasks.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIR = path.join(ROOT, 'scripts', 'compare')
 const arg = (name, dflt) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : dflt)
 const runs = Number(arg('--runs', 1)) || 1
 const tools = arg('--tools', 'mab,ego').split(',')
-const only = arg('--only', null)?.split(',') ?? null
+const CHECK_NAMES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T14', 'T15', 'T16']
+let only = null
+try {
+  only = arg('--only', null) === null ? null : expandOnly(arg('--only', null))
+} catch (e) {
+  console.error(e.message)
+  process.exit(2)
+}
 const TASKS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T14', 'T15', 'T16'].filter((t) => !only || only.includes(t))
+// 고른 과제가 하나도 없거나 모르는 과제가 섞이면 0/0 성공으로 끝내지 않는다
+const unknown = (only ?? []).filter((t) => !CHECK_NAMES.includes(t))
+if (!TASKS.length || unknown.length) {
+  console.error(`--only 가 고른 과제가 없거나 모름(${unknown.join(',') || '빈 선택'})`)
+  process.exit(2)
+}
 
 const CMD = {
   mab: (code) => [process.execPath, [path.join(ROOT, 'bin', 'mab.mjs'), 'js'], code],
@@ -37,7 +50,13 @@ const CHECK = {
   // (M10-2) T14~T16: 판정은 쪽 값을 따로 읽어 견준다(T14 는 상세 쪽 html 을 fetch 해 tasks.mjs 의 checkBook 으로, T15 는 스크립트가 표 2 를 따로 정렬해 낸 firstOk, T16 은 주소와 선택자 꼴)
   T14: async (r) => /olio/.test(r.url ?? '') && checkBook({ UPC: r.upc, 'Price (excl. tax)': r.price, Availability: r.stock }, bookRowsFromHtml(await (await fetch(r.url)).text())) === null,
   T15: (r) => r.due === '$50.00' && r.firstOk === true,
-  T16: (r) => String(r.url).endsWith('#edit') && /^(@e?\d+|loc=(role|href):.*)$/.test(r.sel ?? ''), // 버튼 id(#…)·CSS 가 아니라 ref 나 loc= 로 눌렀을 때만
+  // T16: 스크립트가 적은 sel 문자열만 믿지 않는다. 쪽 html 에서 센 Iuvaret4 줄 번호의 edit 링크 ref 가 누른 ref 와 같고, 보낸 click 인자가 그 ref 하나뿐인지(줄 구조 + 보낸 명령 기록)
+  T16: async (r) => {
+    if (!String(r.url).endsWith('#edit') || !/^@\d*e?\d+$/.test(r.sel ?? '')) return false
+    const html = await (await fetch('https://the-internet.herokuapp.com/challenging_dom')).text()
+    const refs = r.editRefs ?? editRefsInOrder(r.snap ?? '')
+    return checkEditClick({ html, editRefs: refs, clickedRef: String(r.sel).slice(1), sentClicks: r.sent ?? [] }) === null
+  },
   T11: (r) => JSON.stringify(r.cells) === JSON.stringify(['LEFT', 'MIDDLE', 'RIGHT', 'BOTTOM']) && r.editor === 'mab 프레임 글',
 }
 
