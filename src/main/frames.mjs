@@ -8,6 +8,8 @@
 // 칸 옮기기(`frame`)는 탭마다 한 번에 하나만: 칸 옮기기 일은 그 탭의 독점, 보통 명령은 공유(읽기·쓰기 자물쇠).
 // 이 모듈이 부르는 엔진 명령은 frame·snapshot·get attr·사용자의 동작 명령뿐이다(eval 같은 막힌 일은 쓰지 않는다).
 
+import { commandTimeout } from './engine.mjs'
+
 const ELEMENT_REF = /^@e\d+$/
 const REF_IN_LINE = /\bref=(e\d+)\b/
 const NAV_CMDS = new Set(['open', 'navigate', 'goto', 'back', 'forward', 'reload', 'pushstate'])
@@ -17,6 +19,13 @@ export const REFIND_MSG = '칸 안에서 이 요소를 다시 찾지 못했거�
 export const FRAME_CHANGED_MSG = '칸 구성이 바뀌어 앞 snapshot 의 칸 안 ref 가 어느 칸 것인지 확인하지 못해 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const DOC_CHANGED_MSG = '쪽이 바뀌어 앞 snapshot 의 칸 안 ref 를 쓸 수 없습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const FRAME_UNKNOWN_MSG = '그 ref 는 앞 snapshot 의 칸 머리 줄(- frame …)에 없는 것이라 칸을 고르지 못했습니다. mab --tab <id> snapshot 으로 다시 보고 칸 머리 줄의 @eN 을 고르세요'
+// 명령 하나의 마감(M9-6, D-14): 자물쇠 기다림과 칸 옮기기·스냅숏의 엔진 호출이 모두 이 시각(o.deadline) 안에서만 돈다. 마감이면 엔진에 보내지 않고 이 한 줄로 돌아온다.
+export const DEADLINE_MSG = '이 명령이 한도(60초) 안에 끝나지 않아 멈췄습니다(앞선 칸 읽기·누르기가 길거나 쪽이 느림). 칸 안에 들어간 채 두지 않았고 고른 칸은 풀렸을 수 있습니다. 잠시 뒤 mab --tab <id> snapshot 으로 다시 보고 다시 하세요'
+export const DEADLINE_CODE = 'command_timeout'
+const MIN_LEFT_MS = 300 // 마감까지 이보다 적게 남으면 엔진에 보내지 않는다
+const CLEANUP_MS = 4_500 // 마감 뒤 칸에서 나오는(frame main) 정리에 더 주는 시간(마감 55초 + 이것 < 60초)
+const WAIT_FREE_MS = 1_000 // 자물쇠를 이보다 짧게 기다렸으면 엔진 호출 한도는 옛 그대로(긴 --timeout 명령을 자르지 않는다)
+const LOCK_TIMEOUT = Symbol('lock-timeout')
 export const SECRET_FRAME_INPUT_MSG = '그 칸은 비밀번호 칸이거나 비밀번호 칸이 아님을 확인하지 못해 글자를 넣지 않았습니다. 로그인은 사람이 앱 창에서 직접 합니다'
 
 // ── 스냅숏 글 읽기 ──
@@ -80,23 +89,38 @@ function makeLock() {
       h.go()
     }
   }
-  const take = (exclusive, fn) =>
+  // deadline(ms 시각)이 있으면 그때까지 차례가 안 오는 대기자는 줄에서 빠지고 LOCK_TIMEOUT 으로 돌아온다(fn 은 돌지 않는다)
+  const take = (exclusive, fn, deadline) =>
     new Promise((resolve, reject) => {
-      q.push({
+      const h = {
         exclusive,
-        go: () =>
-          Promise.resolve()
+        timer: null,
+        go: () => {
+          if (h.timer) clearTimeout(h.timer)
+          return Promise.resolve()
             .then(fn)
             .then(resolve, reject)
             .finally(() => {
               if (exclusive) writer = false
               else readers--
               pump()
-            }),
-      })
+            })
+        },
+      }
+      if (deadline != null) {
+        h.timer = setTimeout(() => {
+          const i = q.indexOf(h)
+          if (i < 0) return
+          q.splice(i, 1)
+          resolve(LOCK_TIMEOUT)
+          pump() // 앞에서 막고 있던 독점 대기자가 빠졌으면 뒤 공유 대기자가 풀릴 수 있다
+        }, Math.max(0, deadline - Date.now()))
+        h.timer.unref?.()
+      }
+      q.push(h)
       pump()
     })
-  return { shared: (fn) => take(false, fn), exclusive: (fn) => take(true, fn) }
+  return { shared: (fn, dl) => take(false, fn, dl), exclusive: (fn, dl) => take(true, fn, dl) }
 }
 
 // inputKind(args): 글자를 넣는 명령인지 가르는 commands 의 판정(넣는 순간 확인 M9-5 와 같은 기준). messages: 거절 글(commands 의 것).
@@ -110,8 +134,35 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     return s
   }
   // 엔진에 보낼 옵션에서 앱 안 표지(recheck)는 뗀다
-  const rawRun = (id, endpoint, args, o) => engine.run(id, endpoint, args, o && 'recheck' in o ? { cwd: o.cwd, timeoutMs: o.timeoutMs } : o)
-  const sharedRun = (id, endpoint, args, o) => stateOf(id).lock.shared(() => rawRun(id, endpoint, args, o))
+  // o.deadline 이 있으면 남은 시간이 엔진 호출 한도의 위쪽 끝이 된다(남은 시간이 거의 없으면 엔진에 보내지 않는다)
+  const deadlineFail = () => ({ success: false, data: null, error: DEADLINE_MSG, mabCode: DEADLINE_CODE })
+  const expired = (dl) => dl != null && dl - Date.now() < MIN_LEFT_MS
+  const rawRun = (id, endpoint, args, o) => {
+    const dl = o?.deadline
+    let timeoutMs = o?.timeoutMs
+    if (dl != null) {
+      const left = dl - Date.now()
+      if (left < MIN_LEFT_MS) return Promise.resolve(deadlineFail())
+      timeoutMs = Math.min(timeoutMs ?? commandTimeout(args), left)
+    }
+    return engine.run(id, endpoint, args, o ? { cwd: o.cwd, timeoutMs } : o)
+  }
+  // 이 명령의 칸 일 전용 엔진 호출: 기본 한도 IN 에 마감을 붙인다
+  const rawFor = (id, endpoint, dl) => (a, oo) => rawRun(id, endpoint, a, { ...(oo ?? IN), deadline: dl })
+  const guard = async (p) => {
+    const r = await p
+    return r === LOCK_TIMEOUT ? deadlineFail() : r
+  }
+  const sharedRun = (id, endpoint, args, o) => {
+    const t = Date.now()
+    return guard(
+      stateOf(id).lock.shared(() => {
+        // 기다림이 거의 없었으면 옛 한도 그대로, 오래 기다렸으면 남은 시간 안에서만 돈다
+        const free = Date.now() - t < WAIT_FREE_MS
+        return rawRun(id, endpoint, args, free && o ? { ...o, deadline: undefined } : o)
+      }, o?.deadline),
+    )
+  }
   const genOf = (id) => tabs.docGenOf?.(id) ?? 0
   const dialogOf = (id) => tabs.dialogOf?.(id)
 
@@ -124,6 +175,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     }
   }
 
+  // 수명 표지(M9-6 must 1): 칸 요소 줄의 ref(mark). 엔진의 ref 는 칸 요소가 있는 동안 그 요소를 따라가고(snapshot 을 다시 떠도, 칸에 들어갔다 나와도 같음; name 을 맞바꾸거나 칸 순서를 바꿔도 요소를 따라감)
+  // 요소가 바뀌면 새 번호가 된다. 그래서 이름·src·몇째로 찾은 칸의 ref 가 기억해 둔 것과 같을 때만 그 칸이라고 본다. 이름·src 는 머리 줄 글에만 쓴다.
   // 칸 정체(M9-2 고침): 지금 칸 안의 칸 요소마다 쪽 차례로 name 속성(없으면 src 속성)을 엔진에서 읽는다. 앱의 프레임 목록(생성 순서)은 쪽 차례와 다를 수 있어 짝짓기에 쓰지 않는다.
   // 같은 정체가 여럿이면 그 가운데 몇째인지(nth)와 모두 몇인지(total)를 함께 기억한다. 못 읽은 칸은 null(누를 때 거절).
   const attrOf = async (call, ref, attr) => {
@@ -142,9 +195,9 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         if (!t.ref) return null
         const name = await attrOf(call, t.ref, 'name')
         if (name === null) return null
-        if (name !== '') return { name, key: 'n:' + name }
+        if (name !== '') return { name, key: 'n:' + name, mark: t.ref }
         const src = await attrOf(call, t.ref, 'src')
-        return src === null ? null : { name, key: 's:' + src }
+        return src === null ? null : { name, key: 's:' + src, mark: t.ref }
       }),
     )
     const seen = new Map()
@@ -154,7 +207,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
       if (!r) return null
       const nth = seen.get(r.key) ?? 0
       seen.set(r.key, nth + 1)
-      return { name: r.name, key: r.key, nth, total: total.get(r.key) }
+      return { name: r.name, key: r.key, nth, total: total.get(r.key), mark: r.mark }
     })
   }
   // 앱 프레임 목록에서 이 칸(이름)에 맞는 항목: 하나뿐이면 그것, 여럿이면 출처가 모두 같을 때만 출처를 쓰고 안쪽 칸 목록은 쓰지 않는다
@@ -215,6 +268,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
       const same = tops.filter((_, i) => ids[i]?.key === want.key)
       const hit = same.length === want.total ? same[want.nth] : null
       if (!hit?.ref) return { err: FRAME_CHANGED_MSG }
+      if (!want.mark || hit.ref !== want.mark) return { err: FRAME_CHANGED_MSG } // 같은 이름·src 의 다른 칸 요소(맞바꿈·순서 바뀜): 누르지 않는다
       const fr = await raw(['frame', '@' + hit.ref])
       if (!fr?.success) return { err: REFIND_MSG }
       lastFr = fr
@@ -225,11 +279,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
 
   // 칸을 옮겨 다니는 한 번의 일(독점 안)에서 쓰는 도우미 모음. base 가 있으면 맨 칸이 아니라 base.ent 칸(정체로 찾음)에서부터 순서로 들어간다.
-  function makeSession(id, endpoint, args, { base = null, frameRefs = {} } = {}) {
+  function makeSession(id, endpoint, args, { base = null, frameRefs = {}, dl } = {}) {
     const t0 = Date.now()
     const cur = { path: null, text: null }
     const budget = { enters: 0 }
-    const raw = (a, oo) => rawRun(id, endpoint, a, oo ?? IN)
+    const raw = rawFor(id, endpoint, dl)
     const snap = async () => {
       const r = await raw(args, IN)
       if (r?.success && r.data?.refs) Object.assign(frameRefs, r.data.refs)
@@ -304,9 +358,13 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
 
   // 독점 일을 끝낼 때: 주 칸으로 나온 뒤 에이전트가 골라 둔 칸 맥락을 되돌린다(칸 ref 로 고른 맥락은 정체로 다시 찾는다)
-  async function back(st, raw) {
+  // skipRestore: 마감이 지났으면 고른 칸을 다시 찾아 들어가지 않고 풀어 둔다(칸 안에 들어간 채 남지 않는 것이 먼저)
+  async function back(st, raw, skipRestore = false) {
     await raw(['frame', 'main']).catch(() => null)
-    if (st.ctxEnt) {
+    if (skipRestore) {
+      st.ctx = null
+      st.ctxEnt = null
+    } else if (st.ctxEnt) {
       const w = await walkTo(raw, st.ctxEnt, st.snapArgs).catch(() => ({ err: REFIND_MSG }))
       if (w.err) {
         await raw(['frame', 'main']).catch(() => null)
@@ -320,7 +378,10 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   // ── 이은 snapshot ──
   async function stitch(id, endpoint, args, o) {
     const st = stateOf(id)
+    const dl = o?.deadline
+    const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
     const r0 = await sharedRun(id, endpoint, args, o)
+    if (r0?.mabCode === DEADLINE_CODE) return r0
     const text0 = snapText(r0)
     if (text0 === null) return r0
     const tops0 = topIframes(parseSnapshot(text0))
@@ -340,11 +401,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     let mainData = r0.data
     let out
     if (!needEnter) {
-      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, IN) }, [], [], text0, headsOf(id))
+      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, { ...IN, deadline: dl }) }, [], [], text0, headsOf(id))
       st.stale = false
     } else {
-      out = await st.lock.exclusive(async () => {
-        const S = makeSession(id, endpoint, args, { frameRefs })
+      out = await guard(st.lock.exclusive(async () => {
+        const S = makeSession(id, endpoint, args, { frameRefs, dl })
         const { cur, raw, snap } = S
         // 기준 스냅숏은 독점 안에서 새로 뜬다(앞 단계와 이 사이에 쪽이 바뀌었을 수 있다)
         await raw(['frame', 'main'])
@@ -355,15 +416,21 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         cur.path = []
         cur.text = base
         const res = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: S.enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id))
-        // 끝: 주 칸으로 돌아와 새로 떠서 바깥 요소 ref 를 다시 쓸 수 있게 한다
+        // 끝: 주 칸으로 돌아와 새로 떠서 바깥 요소 ref 를 다시 쓸 수 있게 한다(마감이 지났으면 나오기만 하고 실패로 돌려준다)
+        if (expired(dl)) {
+          await rawC(['frame', 'main']).catch(() => null)
+          st.stale = true
+          return deadlineFail()
+        }
         await raw(['frame', 'main'])
         const rf = await raw(args, IN)
         if (rf?.success && rf.data?.refs) Object.assign(frameRefs, rf.data.refs)
         if (rf?.success) mainData = { ...mainData, removedRefs: rf.data.removedRefs ?? mainData.removedRefs }
         st.stale = false
         return res
-      })
-      if (out === null) return r0 // 기준을 못 떴으면 엔진의 첫 답 그대로
+      }, dl))
+      if (out?.mabCode === DEADLINE_CODE) return out
+      if (out === null) return expired(dl) ? deadlineFail() : r0 // 기준을 못 떴으면 엔진의 첫 답 그대로
     }
     st.map = map
     st.fmap = fmap
@@ -429,14 +496,16 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
 
   async function lazyRun(id, endpoint, args, o, ent, at) {
     const st = stateOf(id)
-    return st.lock.exclusive(async () => {
-      const raw = (a, oo) => rawRun(id, endpoint, a, oo ?? IN)
+    const dl = o?.deadline
+    const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
+    return guard(st.lock.exclusive(async () => {
+      const raw = rawFor(id, endpoint, dl)
       const fail = (error, code) => ({ success: false, data: null, error, ...(code ? { mabCode: code } : {}) })
       if (genOf(id) !== st.gen) return fail(DOC_CHANGED_MSG)
       if (ent.poison) return fail(REFIND_MSG)
       try {
         const w = await walkTo(raw, ent, ent.snapArgs ?? ['snapshot'])
-        if (w.err) return fail(w.err)
+        if (w.err) return expired(dl) ? deadlineFail() : fail(w.err)
         const text = w.text
         // 그 칸 자기 줄들 가운데 같은 역할·이름이 정확히 같은 수이고 몇째 것이 있어야 한다
         const lines = parseSnapshot(text)
@@ -471,12 +540,12 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         if (genOf(id) !== st.gen) return fail(DOC_CHANGED_MSG)
         const r = await raw(next, o)
         st.stale = true // 이 일로 엔진의 ref 표가 바뀌었다: 바깥 요소 ref 도 이제는 기억으로 찾는다
-        return r
+        return !r?.success && expired(dl) ? deadlineFail() : r
       } finally {
-        await back(st, raw)
+        await back(st, rawC, expired(dl))
         st.stale = true
       }
-    })
+    }, dl))
   }
 
   // ── 칸만 보기 / 칸 고르기 ──
@@ -492,53 +561,58 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
 
   // snapshot --frame @eN: 칸 머리 줄의 ref 가 가리키는 칸의 글만(그 안 칸은 들여 이어 붙임). 엔진 snapshot 에는 이 옵션이 없어 앱이 칸 정체로 찾아 들어가 떠 온다.
-  async function frameView(id, endpoint, tok, rest) {
+  async function frameView(id, endpoint, tok, rest, o) {
     const st = stateOf(id)
+    const dl = o?.deadline
+    const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
     const ent = st.fmap?.get(tok.replace(/^@/, ''))
     if (!ent || ent.poison) return failR(FRAME_UNKNOWN_MSG)
-    return st.lock.exclusive(async () => {
+    return guard(st.lock.exclusive(async () => {
       if (genOf(id) !== st.gen) return failR(DOC_CHANGED_MSG)
-      const S = makeSession(id, endpoint, rest, { base: { ent } })
+      const S = makeSession(id, endpoint, rest, { base: { ent }, dl })
       try {
         const w = await walkTo(S.raw, ent, rest)
-        if (w.err) return failR(w.err)
+        if (w.err) return expired(dl) ? deadlineFail() : failR(w.err)
         S.cur.path = ent.path
         S.cur.text = w.text
         const map = new Map()
         const fmap = new Map()
         const c = { id, endpoint, args: rest, map, fmap, snapArgs: rest, frameRefs: S.frameRefs, enter: S.enter, call: (a) => S.raw(a, IN), maxDepth: cfg.maxDepth }
         const inner = await expand(c, ent.path, ent.chain, w.text, headsFor(id, ent.chain))
+        if (expired(dl)) return deadlineFail()
         const out = [headerLine(0, { name: ent.name, origin: ent.origin, ref: tok.replace(/^@/, '') }), ...inner.map((l) => (l.trim() ? '  ' + l : l))]
         st.map = new Map([...(st.map ?? []), ...map])
         st.fmap = new Map([...(st.fmap ?? []), ...fmap])
         const refs = { ...S.frameRefs, ...(w.data?.refs ?? {}) }
         return { success: true, data: { ...(w.data ?? {}), refs, snapshot: out.join('\n') } }
       } finally {
-        await back(st, S.raw)
+        await back(st, rawC, expired(dl))
         st.stale = true
       }
-    })
+    }, dl))
   }
 
   // frame @eN: 칸 머리 줄의 ref 로 칸을 고른다. 엔진의 ref 표는 마지막 스냅숏 것이라 그대로 보내면 다른 칸을 고를 수 있어, 앱이 칸 정체로 찾아 들어가 골라 둔다.
-  async function frameSelect(id, endpoint, tok, ent) {
+  async function frameSelect(id, endpoint, tok, ent, o) {
     const st = stateOf(id)
+    const dl = o?.deadline
+    const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
     if (ent.poison) return failR(FRAME_UNKNOWN_MSG)
-    return st.lock.exclusive(async () => {
+    return guard(st.lock.exclusive(async () => {
       if (genOf(id) !== st.gen) return failR(DOC_CHANGED_MSG)
-      const raw = (a, oo) => rawRun(id, endpoint, a, oo ?? IN)
+      const raw = rawFor(id, endpoint, dl)
       const w = await walkTo(raw, ent, st.snapArgs)
       if (w.err) {
-        await raw(['frame', 'main']).catch(() => null)
+        await rawC(['frame', 'main']).catch(() => null)
         st.ctx = null
         st.ctxEnt = null
-        return failR(w.err)
+        return expired(dl) ? deadlineFail() : failR(w.err)
       }
       st.ctx = [tok]
       st.ctxEnt = ent
       st.stale = true
       return w.frame ?? { success: true, data: { frame: ent.name } }
-    })
+    }, dl))
   }
 
   async function run(id, endpoint, args, o) {
@@ -546,7 +620,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const cmd = args[0]
     if (cmd === 'frame') {
       const ent = typeof args[1] === 'string' && ELEMENT_REF.test(args[1]) && st.fmap ? st.fmap.get(args[1].slice(1)) : null
-      if (ent) return frameSelect(id, endpoint, args[1], ent)
+      if (ent) return frameSelect(id, endpoint, args[1], ent, o)
       const r = await sharedRun(id, endpoint, args, o)
       if (r?.success) {
         st.ctx = args[1] && args[1] !== 'main' ? args.slice(1) : null
@@ -570,7 +644,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         const tok = String(eq ? args[fi].slice(8) : (args[fi + 1] ?? ''))
         if (!/^@?e\d+$/.test(tok)) return failR('--frame 에는 칸 머리 줄(- frame …)의 ref(@eN)만 쓸 수 있습니다. mab --tab <id> snapshot 으로 보고 고르세요')
         const rest = args.filter((_, i) => i !== fi && (eq || i !== fi + 1))
-        return frameView(id, endpoint, tok.startsWith('@') ? tok : '@' + tok, rest)
+        return frameView(id, endpoint, tok.startsWith('@') ? tok : '@' + tok, rest, o)
       }
     }
     const at = st.map ? refIndex(args) : -1

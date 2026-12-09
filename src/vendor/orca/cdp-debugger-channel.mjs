@@ -1,6 +1,6 @@
 // 출처: Orca (https://github.com/stablyai/orca) v1.4.291 커밋 98bb6c1 의 src/main/browser/cdp/debugger/cdp-debugger-channel.ts
 // 라이선스: MIT, Copyright (c) 2026 Lovecast Inc. — 전문은 licenses/orca-LICENSE.txt, 목록은 THIRD_PARTY_NOTICES.md
-// 바꾼 것: TypeScript → JavaScript(타입만 벗김). 손봄: 손님 탭 보정(sendGuestCdpCommand)·Orca 프레임 세션 거르기를 빼고 webContents.debugger 로 바로 보냄. M9-1: setAutoAttach 답보다 앞선 자식 세션 알림을 엔진의 다음 명령 뒤로 미룸(mab: 표시)
+// 바꾼 것: TypeScript → JavaScript(타입만 벗김). 손봄: 손님 탭 보정(sendGuestCdpCommand)·Orca 프레임 세션 거르기를 빼고 webContents.debugger 로 바로 보냄. M9-1: setAutoAttach 답보다 앞선 자식 세션 알림을 엔진의 다음 명령 뒤로 미룸(mab: 표시). M9-6: 연결 세대로 앞 연결의 늦은 답이 새 연결의 쥠 셈에 닿지 않게 함
 import { WebSocket } from "ws";
 import { acquireElectronDebugger } from "./electron-debugger-lease.mjs";
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from "./password-ax-mask.mjs";
@@ -35,6 +35,7 @@ class CdpDebuggerChannel {
   attached = false;
   // mab: 엔진의 Target.setAutoAttach 답이 나가기 전에 온 자식 세션(다른 출처 칸) 알림을 잠깐 쥐고 있다가, 엔진의 다음 명령이 온 뒤에 내보낸다.
   autoAttachPending = 0; // mab: 답을 기다리는 setAutoAttach 개수
+  clientEpoch = 0; // mab: 연결이 바뀌거나 닫힐 때마다 올린다. 앞 연결의 늦은 답이 새 연결의 쥠 셈을 깎지 않게 한다(M9-6)
   heldAttachEvents = []; // mab: 쥔 알림 { msg, client }, 받은 순서
   releaseOnNextClientMessage = false; // mab: 답이 나갔으니 엔진의 다음 명령 때 내보낸다
   heldFlushTimer = null; // mab: 엔진이 다음 명령을 안 보내도 알림이 영영 갇히지 않게 하는 안전 시계
@@ -133,6 +134,7 @@ class CdpDebuggerChannel {
     const sessionId = this.sessions.resolveDebuggerSessionId(msgSessionId);
     let screencastHold = null;
     let isAutoAttach = false; // mab
+    const epoch = this.clientEpoch; // mab: 이 명령을 보낸 연결의 세대
     try {
       screencastHold = this.trackScreencast(method, msgSessionId);
       isAutoAttach = method === "Target.setAutoAttach";
@@ -152,9 +154,9 @@ class CdpDebuggerChannel {
         if (this.responder.isActiveClient(client)) {
           this.responder.sendResult(clientId, result, client);
         }
-        if (isAutoAttach) this.autoAttachAnswered(); // mab: 답이 나갔다
+        if (isAutoAttach) this.autoAttachAnswered(epoch); // mab: 답이 나갔다
       }).catch((err) => {
-        if (isAutoAttach) this.autoAttachAnswered(); // mab
+        if (isAutoAttach) this.autoAttachAnswered(epoch); // mab
         this.releaseFailedStartHold(screencastHold);
         if (this.responder.isActiveClient(client)) {
           this.responder.sendError(
@@ -165,14 +167,15 @@ class CdpDebuggerChannel {
         }
       });
     } catch (err) {
-      if (isAutoAttach) this.autoAttachAnswered(); // mab
+      if (isAutoAttach) this.autoAttachAnswered(epoch); // mab
       this.releaseFailedStartHold(screencastHold);
       this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client);
     }
   }
   // mab: setAutoAttach 하나의 답(또는 오류)이 나갔다. 더 기다리는 게 없고 쥔 알림이 있으면 엔진의 다음 명령 때 내보내도록 표시한다.
   //  답 바로 뒤에 붙여 보내면 엔진이 알림을 놓친다(T-07: 12회 중 3회만 이음). 엔진이 다음 명령을 보낸 뒤(= 답 처리를 끝낸 뒤)면 놓치지 않는다.
-  autoAttachAnswered() {
+  autoAttachAnswered(epoch) {
+    if (epoch !== this.clientEpoch) return; // mab(M9-6): 앞 연결의 늦은 답은 새 연결의 셈에 닿지 않는다(연결이 바뀔 때 셈은 이미 0 으로 비웠다)
     this.autoAttachPending = Math.max(0, this.autoAttachPending - 1);
     if (this.autoAttachPending > 0 || this.heldAttachEvents.length === 0) return;
     this.releaseOnNextClientMessage = true;
@@ -230,6 +233,7 @@ class CdpDebuggerChannel {
     return null;
   }
   clearClientState() {
+    this.clientEpoch += 1; // mab(M9-6)
     this.autoAttachPending = 0; // mab: 연결이 바뀌거나 닫히면 쥔 알림을 버린다
     this.heldAttachEvents = []; // mab
     this.releaseOnNextClientMessage = false; // mab

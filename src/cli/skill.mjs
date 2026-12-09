@@ -63,11 +63,11 @@ alert·confirm 이 뜬 탭은 dialog 말고 다른 명령을 곧바로 거절한
 
 ## 사람 차례 (로그인이 풀렸을 때)
 - 동작 답에 \`receipt.loggedOut\`(까닭 한 낱말)이 오거나 명령이 \`사람 차례입니다\` 로 거절되면(code \`human_turn\`, 종료 코드 1) 서버가 로그인을 잊은 것이다. 그 탭은 사람 차례: 앱 창에 띠가 뜨고 사람이 로그인한다. **AI 는 로그인하지 않는다**(비밀번호 칸 입력은 거절된다).
-- 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증을 기다리는 탭은 get url·title·text·count 만). 동작(hover·scroll·focus 포함)·eval·open·\`frame\` 은 거절.
+- 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증을 기다리는 탭은 get url·title·text·count·snapshot·screenshot 만). 동작(hover·scroll·focus 포함)·eval·open·\`frame\` 은 거절.
 - 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`(\`before\` 를 열어 이어 한다). 사람 차례가 아니면 \`{waited:false}\`, 한도(기본 30분) 뒤 종료 1.
 - 넘기기: \`mab --tab t3 handoff "메모"\`(\`await p.handoff("메모")\`)로 사람 차례를 열고 wait-human. \`takeover\`(\`p.takeover()\`)는 스스로 넘긴 탭만 되찾는다.
 
-## 한 줄 명령 (가볍게 하나만 볼 때)
+## 한 줄 명령
 \`\`\`
 mab tab list | tab create --url <주소> [--space s2] | tab close <id> | tab adopt <id> --space s2 | tab release <id>
 mab space create [이름] | space list | space finish s2 [--keep t5]

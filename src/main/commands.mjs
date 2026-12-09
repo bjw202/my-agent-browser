@@ -40,7 +40,7 @@ export function textSelector(args) {
   return m ? ['find', 'text', m[1].replace(/^"(.*)"$/s, '$1'), args[0], ...args.slice(2)] : args
 }
 
-// 로그인한 탭은 snapshot --frame 을 거절한다: 한 칸만 보는 길을 한 줄로 알려 준다(M9-3)
+// 로그인한 탭은 snapshot --frame 을 거절한다: 한 칸만 보는 길을 한 줄로 알려 준다(M9-3). 사람 차례인 탭은 그 길(frame)도 거절이라 안내하지 않는다(M9-6)
 const STRICT_FRAME_HINT = ' 한 칸만 보려면 mab --tab <id> frame @eN(칸 머리 줄의 ref) 뒤 snapshot, 돌아오기는 frame main'
 const STATE_MSG = '쿠키·저장소 값이 든 파일을 만드는 state save·show 는 쓰지 않습니다(로그인 값이 새기 때문). 이름이 필요하면 mab --tab <id> cookies get / storage local 로 이름만 보세요'
 const CLEAR_MSG_COOKIES = '쿠키 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 쿠키 하나만 없애려면 mab --tab <id> cookies set <이름> "" --expires 1 (과거 시각) 로 하세요'
@@ -363,6 +363,8 @@ export const engineCapMs = (args) => {
   const l = evalLimitMs(args)
   return l === null ? undefined : l + 5_000
 }
+// 명령 하나의 마감(M9-6, D-14): 요청이 앱에 닿은 때부터 이 시간 안에 탭 자물쇠 기다림과 칸 옮기기가 끝난다(남은 몇 초는 칸에서 나오는 정리용, 합쳐 60초 안).
+export const COMMAND_BUDGET_MS = 55_000
 export const NAV_DEFAULT_LIMIT_MS = 30_000
 const WAIT_URL_MAX_MS = 59_000
 const NAV_START_MS = 150 // 누른 뒤 이동이 시작되기를 기다리는 시간
@@ -536,7 +538,7 @@ export const humanTurnMessage = (id, reason) =>
 
 // realTabs: 진짜 탭 관리자(앱)와 함께 돌 때만 true(main.mjs 가 createAppHandler 로 넘김). 비밀번호 탐침 함수가 없거나 주입되지 않은 진짜 탭은 로그인한 탭으로 센다(D-18 정의 4, 조정자 조건 1).
 // 앱 없이 도는 가짜 탭(잠긴 시험)은 탐침 함수가 없으면 로그인 안 한 탭이다.
-export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS }) {
+export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS, commandBudgetMs = COMMAND_BUDGET_MS }) {
   // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   const receiptOf = async (id, args, urlBefore, noSettle = false) => {
@@ -1126,7 +1128,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       // D-18: 로그인한 탭은 허용 목록(strict.mjs 분류표의 allow 칸)만 엔진에 닿는다. 거절 차례는 옛 코드(secret_input·human_turn·secret_script·secret_unreadable)가 먼저다.
       if (strict) {
         const cls = classify(args, view)
-        if (cls.tier !== 'allow') return { ok: false, code: 'strict_tab', error: strictMessage(cls.why) + (view[0] === 'snapshot' && args.some((a) => a === '--frame' || String(a).startsWith('--frame=')) ? STRICT_FRAME_HINT : ''), tab: id }
+        if (cls.tier !== 'allow') return { ok: false, code: 'strict_tab', error: strictMessage(cls.why) + (view[0] === 'snapshot' && args.some((a) => a === '--frame' || String(a).startsWith('--frame=')) && !tabs.humanTurnOf?.(id) ? STRICT_FRAME_HINT : ''), tab: id }
         // value 속성에 기댄 읽기 선택자(성공·실패·개수가 숨은 칸의 값을 알려 준다)는 엔진에 닿기 전에 거절(M7-13 must 2)
         if (view[0] === 'get' && ['count', 'text', 'box', 'value'].includes(view[1]) && VALUE_ATTR_SELECTOR.test(String(view[2] ?? '')))
           return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 value 속성으로 칸을 고르는 읽기를 하지 않습니다. 보이는 칸은 snapshot 으로 읽으세요', tab: id }
@@ -1135,8 +1137,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           const no = { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 보이는 일반 칸인지 확인되지 않은 칸의 값을 읽지 않습니다. 화면에 보이는 칸은 snapshot 으로 읽으세요', tab: id }
           let vis, ty
           try {
-            vis = await engine.run(id, endpoint, ['is', 'visible', view[2]])
-            ty = await engine.run(id, endpoint, ['get', 'attr', view[2], 'type'])
+            vis = await engine.run(id, endpoint, ['is', 'visible', view[2]], { deadline: t0 + commandBudgetMs })
+            ty = await engine.run(id, endpoint, ['get', 'attr', view[2], 'type'], { deadline: t0 + commandBudgetMs })
           } catch {
             return no
           }
@@ -1204,7 +1206,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         if (kind === 'target') {
           let ty
           try {
-            ty = await engine.run(id, endpoint, ['get', 'attr', view[1], 'type'])
+            ty = await engine.run(id, endpoint, ['get', 'attr', view[1], 'type'], { deadline: t0 + commandBudgetMs })
           } catch {
             return unconfirmed
           }
@@ -1238,7 +1240,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         // 같은 탭에 download 를 겹쳐 걸면 뒤 것이 앞 약속을 덮어 파일이 뒤바뀐다(Codex 리뷰): 앞 것이 끝날 때까지 거절한다
         if (tabs.get(id)?.pendingDownload) return { ok: false, error: `탭 ${id} 에서 앞 download 가 아직 기다리는 중입니다. 끝난 뒤 다시 하세요`, tab: id }
         const waiting = tabs.armDownload(id, savePath, timeout)
-        r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd }))
+        r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs }))
         // 누르자 대화 상자가 뜨면 내려받기는 시작되지 않는다: 걸어 둔 경로를 풀고 곧바로 알린다
         if (r.success && r.data?.dialogOpened) r = { success: false, error: dialogMessage(id, tabs.dialogOf(id) ?? { type: 'alert', message: '' }) }
         if (!r.success) tabs.disarmDownload?.(id)
@@ -1273,7 +1275,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           navJobs.set(id, mine)
         }
         try {
-          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => frameLink.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args), recheck: () => recheckFrameSend(id, view, helperAllowed(req, id)) }))), navStart))
+          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => frameLink.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args), deadline: t0 + commandBudgetMs, recheck: () => recheckFrameSend(id, view, helperAllowed(req, id)) }))), navStart))
         } finally {
           if (mine && navJobs.get(id) === mine) navJobs.delete(id)
         }
@@ -1286,8 +1288,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         if (mine?.superseded && !r.success) r = { success: false, data: null, error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
-          await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd }))
-          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd }))
+          await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs }))
+          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs }))
         }
       }
       // eval 은 임의 코드라 글로 판정하지 못한다. 앞뒤로 비밀번호 칸 값을 견주어, 바뀌었으면 앞 값으로 되돌리고 거절한다(M4-4 리뷰 must 2).
