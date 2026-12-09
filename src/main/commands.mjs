@@ -654,10 +654,12 @@ export class HumanTurns {
 }
 
 // 사람 차례인 탭에서도 되는 읽기 명령(가림을 거친다). dialog 는 대화 상자 때문에 멈춘 탭을 풀 길이라 열어 둔다.
-const CHOOSER_WATCH = new Set(['click', 'dblclick', 'press', 'key', 'keydown', 'keyup', 'keyboard', 'find', 'check', 'uncheck', 'focus', 'drag', 'mouse', 'eval', 'select', 'hover', 'download'])
+// M11-3-fix: 뒤집었다 — 쪽에 닿는 에이전트 명령은 모두 가로채기를 켠 채 돈다. 켜지 않아도 되는 읽기만 여기 이름 붙이고, 모르는(새) 명령은 켜는 쪽(닫힌 채 시작).
+// 시험(tests/m11-3-fix-all-commands)이 KNOWN_COMMANDS 전체를 돌려 이 목록 밖 명령이 엔진에 갈 때 켜져 있는지 본다.
+export const CHOOSER_SKIP = new Set(['get', 'is', 'snapshot', 'screenshot', 'pdf', 'dialog', 'tab', 'frame', 'close', 'console', 'errors', 'requests', 'har', 'doctor', 'skills', 'session'])
 const HUMAN_TURN_OK = new Set(['snapshot', 'screenshot', 'get', 'is', 'dialog'])
 // 엔진이 아는 명령 첫 낱말(엔진 --help 기준) + 앱이 직접 받는 낱말. 사람 차례 탭에서 이 밖의 낱말은 사람 차례 문구 대신 쓰는 법 오류로 답한다.
-const KNOWN_COMMANDS = new Set([
+export const KNOWN_COMMANDS = new Set([
   'open', 'read', 'click', 'dblclick', 'type', 'fill', 'press', 'key', 'keydown', 'keyup', 'keyboard', 'hover', 'focus', 'check', 'uncheck', 'select', 'drag', 'upload', 'pick', 'download',
   'scroll', 'scrollintoview', 'wait', 'screenshot', 'pdf', 'snapshot', 'eval', 'connect', 'close', 'back', 'forward', 'reload', 'get', 'is', 'find', 'mouse', 'set', 'network',
   'route', 'unroute', 'requests', 'har', 'cookies', 'storage', 'state', 'tab', 'diff', 'trace', 'profiler', 'record', 'console', 'errors', 'highlight', 'inspect', 'clipboard',
@@ -937,7 +939,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // M11-3(G9): 쪽의 input 을 열 수 있는 에이전트 명령은 도는 동안 파일 고르기를 가로챈다. 줄 파일이 없는데 고르기 창이 열리려 하면 창은 뜨지 않고(가로챈 채 취소) 바른 꼴 오류로 답한다.
   // 사람이 앱 창에서 직접 누르는 것은 명령 밖이라 그대로 운영체제 창이 뜬다. 파일을 넣는 길은 pick 하나.
   const withChooser = async (id, view, fn) => {
-    if (!CHOOSER_WATCH.has(view[0]) || typeof tabs.chooserBegin !== 'function') return fn()
+    if (CHOOSER_SKIP.has(view[0]) || typeof tabs.chooserBegin !== 'function') return fn()
     let tok
     try { tok = await tabs.chooserBegin(id) } catch { return { success: false, data: null, mabCode: 'chooser_unavailable', error: `탭 ${id} 에서 파일 고르기를 가로챌 수 없어 명령을 보내지 않았습니다. 잠시 뒤 다시 하세요` } }
     let r

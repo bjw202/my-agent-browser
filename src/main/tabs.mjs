@@ -1074,9 +1074,12 @@ export class TabManager extends EventEmitter {
   }
 
   // ── 파일 고르기 가로채기(M11-3, G9) ──
-  // 에이전트 명령이 도는 동안만 탭 디버거의 Page.setInterceptFileChooserDialog 를 켠다(운영체제 파일 창이 뜨지 않고 Page.fileChooserOpened 만 온다).
+  // 쪽에 닿는 에이전트 명령이 도는 동안 탭 디버거의 Page.setInterceptFileChooserDialog 를 켠다(운영체제 파일 창이 뜨지 않고 Page.fileChooserOpened 만 온다).
   // 명령이 끝나 겹친 명령이 없으면 끈다: 사람이 앱 창에서 직접 누르는 올리기 단추는 평소처럼 운영체제 창이 뜬다.
+  // 겹친 명령이 동시에 begin 해도 켜기 약속(promise) 하나를 나눠 쓴다(켜기·리스너가 두 번 붙지 않게).
   // 켤 수 없으면 던진다(창이 뜰 수 있는 채로 에이전트 명령을 보내지 않으려고).
+  // 한계(M11-3-fix, 못 한 것): 명령이 끝난 뒤 쪽이 setTimeout 으로 늦게 input.click() 하는 경우를 위해 끝난 뒤 5초 더 켜 두면(사람 입력이 오면 끄는 꼴),
+  // 켠 채 문서 이동(open·링크 click)이 일어난 탭에서 이동 뒤 읽기(비밀번호 칸 훑기·영수증)가 끝내 안 돌아오는 멈춤이 났다(tests/logout-detect 의 open). 원인을 못 찾아 켜 두기는 하지 않는다.
   async chooserBegin(id) {
     const tab = this.#tabs.get(id)
     const wc = tab?.view.webContents
@@ -1084,34 +1087,49 @@ export class TabManager extends EventEmitter {
     const dbg = wc.debugger
     let st = tab.chooser
     if (!st) {
-      st = tab.chooser = { n: 0, events: [], on: null }
+      st = tab.chooser = { n: 0, events: [], on: null, enabled: false, enabling: null }
       st.on = (_e, method, params) => {
-        if (method === 'Page.fileChooserOpened' && Number.isInteger(params?.backendNodeId)) st.events.push({ backendNodeId: params.backendNodeId, mode: String(params.mode ?? '') })
+        if (method === 'Page.fileChooserOpened' && Number.isInteger(params?.backendNodeId)) st.events.push({ backendNodeId: params.backendNodeId, mode: String(params.mode ?? ''), claimed: false })
       }
     }
-    if (st.n === 0) {
-      await Promise.race([dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true }), new Promise((_r, rej) => setTimeout(() => rej(new Error('intercept timeout')), 3000))])
-      dbg.on('message', st.on)
+    st.n++ // 켜기를 기다리는 동안에도 셈에 넣는다
+    try {
+      if (!st.enabled) {
+        if (!st.enabling) {
+          st.enabling = (async () => {
+            await Promise.race([dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true }), new Promise((_r, rej) => setTimeout(() => rej(new Error('intercept timeout')), 3000))])
+            dbg.on('message', st.on)
+            st.enabled = true
+          })().finally(() => { st.enabling = null })
+        }
+        await st.enabling
+      }
+    } catch (e) {
+      st.n = Math.max(0, st.n - 1)
+      throw e
     }
-    st.n++
     return { mark: st.events.length }
   }
 
-  // 겹친 명령이 모두 끝나면 끈다. 막 누른 뒤 신호가 늦게 오는 것을 잠깐(80ms) 기다려, 이 명령 동안 열린 고르기 목록을 돌려준다.
+  // 겹친 명령이 모두 끝나면 끈다. 막 누른 뒤 신호가 늦게 오는 것을 잠깐(80ms) 기다려, 이 명령 동안 열린 고르기 목록(pick 이 가져간 것 빼고)을 돌려준다.
   async chooserEnd(id, tok, settleMs = 80) {
     const tab = this.#tabs.get(id)
     const st = tab?.chooser
     if (!st || !tok) return []
     if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs))
-    const opened = st.events.slice(tok.mark)
+    const opened = st.events.slice(tok.mark).filter((e) => !e.claimed)
     if (--st.n <= 0) {
       st.n = 0
       st.events.length = 0
-      const wc = tab.view.webContents
-      if (!wc.isDestroyed()) {
-        wc.debugger.removeListener('message', st.on)
-        // 끄기는 답을 기다리지 않는다(쪽이 멈춰 있어도 명령 마감을 늦추지 않음). 디버거는 보낸 순서대로 처리하므로 다음 켜기보다 먼저 간다.
-        if (wc.debugger.isAttached()) wc.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {})
+      if (st.enabling) await st.enabling.catch(() => {}) // 켜는 중이면 끝난 뒤 끈다(켠 채 남지 않게)
+      if (st.enabled && st.n === 0) {
+        st.enabled = false
+        const wc = tab.view.webContents
+        if (!wc.isDestroyed()) {
+          wc.debugger.removeListener('message', st.on)
+          // 끄기는 답을 기다리지 않는다(쪽이 멈춰 있어도 명령 마감을 늦추지 않음). 디버거는 보낸 순서대로 처리하므로 다음 켜기보다 먼저 간다.
+          if (wc.debugger.isAttached()) wc.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {})
+        }
       }
     }
     return opened
@@ -1123,8 +1141,8 @@ export class TabManager extends EventEmitter {
     if (!st || !tok) return null
     const end = Date.now() + ms
     while (Date.now() < end) {
-      const e = st.events.slice(tok.mark)
-      if (e.length) return e[e.length - 1]
+      const e = st.events.slice(tok.mark).filter((x) => !x.claimed)
+      if (e.length) { e[e.length - 1].claimed = true; return e[e.length - 1] } // pick 이 가져간 신호는 겹친 다른 명령이 no_file 로 오인하지 않는다
       await new Promise((r) => setTimeout(r, 30))
     }
     return null
