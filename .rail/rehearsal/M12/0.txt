@@ -1,0 +1,10 @@
+# 항목 0
+앱 출력:
+[mab] 키체인: 흉내
+[mab] 준비됨. 소켓: /tmp/mabr12.5ce6/home/mab.sock
+앱 출력 파일 수정 시각: 06:45 (준비됨 줄에는 시각이 없음)
+현재 시각: 06:45
+git log -1: 33dc22e
+시작 전 앞 앱: Orca
+tab list:
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":true,"owner":null,"openedBy":"human"}]}

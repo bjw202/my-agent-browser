@@ -1,0 +1,8 @@
+# 항목 10 뒷정리
+앱: 항목마다 pid 로 닫음(1454, 3400, 3542 닫힘 확인; 항목 6 은 s14-run stop 이 닫음, 남은 앱·감독 프로세스 0, 남은 데몬 0)
+끝에 ps: Electron 0, intranet-sim 0, 상주 실행 0, agent-browser 0 (내 임시 자리 기준)
+흉내 사이트 pid 닫음, 상주 실행 r1 은 --stop 으로 닫음
+앞 앱 이름: 시작 전 Orca, 항목 6 뒤 Orca, 끝 Orca
+주인 앱 자리(~/Library/Application Support/my-agent-browser/)는 건드리지 않음(MAB_HOME 임시 자리만 씀). 단 맨 처음 mab skill 한 번을 환경 변수 없이 불렀음: 읽기 전용 안내 출력이었고 앱 소켓 연결 없이 끝남(앱은 그때 꺼져 있었음)
+운영체제 창: 보지 못함(창 세기는 하지 않음), 단추를 누른 일 없음
+임시 자리: 지움

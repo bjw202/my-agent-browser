@@ -1,0 +1,46 @@
+# 항목 3: MAB_SPACE_IDLE_MS=3000 앱(pid 3542)
+== 시작 탭
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":true,"owner":null,"openedBy":"human"}]}
+
+== A 만들기 (--session A)
+{"space":"s1","name":"작업 A","tab":"t2"}
+exit 0
+{"id":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","active":true,"owner":"작업 A","openedBy":"agent","space":"s1"}
+exit 0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t2","title":"about:blank","url":"about:blank","active":false,"owner":"작업 A","openedBy":"agent","space":"s1"},{"id":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","active":true,"owner":"작업 A","openedBy":"agent","space":"s1"}]}
+
+== A: space finish s1 --keep t3
+{"space":"s1","closed":["t2"],"kept":["t3"]}
+exit 0
+== 직후 reclaim 목록
+{"reclaimable":[{"tab":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","space":"s1","reason":"끝냄"}]}
+exit 0
+== 5초 뒤 reclaim 목록(첫 번째)
+{"reclaimable":[{"tab":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","space":"s1","reason":"끝냄"}]}
+exit 0
+== 한 번 더(두 번째)
+{"reclaimable":[{"tab":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","space":"s1","reason":"끝냄"}]}
+exit 0
+== 대조: 탭 목록(t1 은 사람이 연 탭)
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","active":true,"owner":null,"openedBy":"human"}]}
+
+== B 만들기
+{"space":"s2","name":"작업 B","tab":"t4"}
+exit 0
+== reclaim t3 --into s2
+{"into":"s2","tabs":["t3"]}
+exit 0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","active":false,"owner":"작업 B","openedBy":"human","space":"s2"},{"id":"t4","title":"about:blank","url":"about:blank","active":true,"owner":"작업 B","openedBy":"agent","space":"s2"}]}
+
+== 되찾은 뒤 목록(B 가 가진 동안)
+{"reclaimable":[]}
+exit 0
+== B: finish s2 --keep t3
+{"space":"s2","closed":["t4"],"kept":["t3"]}
+exit 0
+== 목록 다시(M12-8 고침 확인)
+{"reclaimable":[{"tab":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","space":"s2","reason":"끝냄"}]}
+exit 0
+== 대조: 사람 탭 t1 은 목록에 없음 (위 목록에 t1 없음)
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","active":true,"owner":null,"openedBy":"human"}]}
+

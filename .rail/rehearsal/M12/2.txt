@@ -1,0 +1,17 @@
+# 항목 2: MAB_SPACE_MAX_TABS=3 앱(pid 3400)
+{"space":"s1","name":"한도 시험","tab":"t2"}
+exit 0
+{"tabs":[{"id":"t1","title":"about:blank","url":"about:blank","active":false,"owner":null,"openedBy":"human"},{"id":"t2","title":"about:blank","url":"about:blank","active":true,"owner":"한도 시험","openedBy":"agent","space":"s1"}]}
+
+== tab create 1
+{"id":"t3","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","active":true,"owner":"한도 시험","openedBy":"agent","space":"s1"}
+exit 0
+== tab create 2
+{"id":"t4","title":"FAST","url":"http://127.0.0.1:53598/slow/fast","active":true,"owner":"한도 시험","openedBy":"agent","space":"s1"}
+exit 0
+== tab create 3
+mab: 작업 공간 s1 는 탭이 한도 3개에 닿아 새 탭을 만들 수 없습니다. 닫을 만한 탭: t2 "about:blank", t3 "FAST", t4 "FAST" (mab tab close <id>) [tab_limit]
+exit 1
+== 넷째
+mab: 작업 공간 s1 는 탭이 한도 3개에 닿아 새 탭을 만들 수 없습니다. 닫을 만한 탭: t2 "about:blank", t3 "FAST", t4 "FAST" (mab tab close <id>) [tab_limit]
+exit 1

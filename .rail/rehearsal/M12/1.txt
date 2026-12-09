@@ -1,0 +1,21 @@
+# 항목 1 대조: sites 폴더 비어 있음
+total 0
+drwx------@ 2 <사용자>  wheel   64 Dec 10 06:45 .
+drwx------@ 6 <사용자>  wheel  192 Dec 10 06:45 ..
+mab skill | grep -c '사이트 안내' = 0
+# 항목 1 (안내 파일은 임시 MAB_HOME/sites/sim.md 에만 만듦, 주소·계정 없음)
+파일 바이트 수:      345
+== mab skill 끝 3줄
+
+사진은 꼭 필요할 때만. 로그인·제출은 안 한다.
+사이트 안내: mab skill sim
+== mab skill 전체 바이트:     8128
+== mab skill | grep '사이트 안내'
+사이트 안내: mab skill sim
+== mab skill sim 첫 두 줄
+# 사내 흉내 사이트 안내
+- 첫 화면의 "목록" 링크를 누르면 항목 열 개의 표가 열린다.
+== mab skill sim 바이트:      346
+== git ls-files | grep -c sites/ : 0
+== 레포 안 sites 폴더 find:
+== 대조: 빈 sites 폴더일 때 '사이트 안내' 줄 수 = 0 (위 1 대조 기록 앞부분에서 확인)

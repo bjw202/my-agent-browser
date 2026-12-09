@@ -1,0 +1,27 @@
+# 항목 5 (옵션 이름은 --resident 가 아니라 --keep <이름>: 'mab js --keep r1 -e …')
+== 첫 호출
+exit 0
+== 둘째 호출 n + i
+exit 0
+3
+exit 0
+== --list
+{"residents":[{"name":"r1","space":"s2","pid":2462}]}
+exit 0
+== 엄격 탭(t3, 작업 공간 s1)에 묶기 시도: --space s1
+mab js: 작업 공간 s1 에 로그인한 탭이 있어 상주 실행을 묶지 못합니다. 로그인한 탭은 한 줄 명령(mab --tab …)으로 하세요 [strict_tab]
+exit 1
+== 엄격 탭 안에서 tab('t3') 쓰기 시도(r1)
+mab js: [t3] 탭 t3 는 묶인 작업 공간(s2) 밖입니다 [bind_outside]
+exit 1
+== --list
+{"residents":[{"name":"r1","space":"s2","pid":2462}]}
+== --stop r1
+{"stopped":"r1"}
+exit 0
+== --stop r2
+mab js: 상주 실행 r2 이 없습니다 (mab js --list) [usage]
+exit 2
+== --list 뒤
+{"residents":[]}
+== resident.mjs 프로세스 수: 0

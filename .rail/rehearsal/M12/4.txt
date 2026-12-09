@@ -1,0 +1,15 @@
+# 항목 4
+== 평범한 탭 t2: click #b --label '목록 열기' → {"clicked":"#b"} exit 0  (사진 4.png: 창 오른쪽 위에 't2 · 목록 열기' 설명 글 보임, 탭 제목 FAST-clicked)
+== 엄격 탭 t3(로그인 쪽, strict:true, 같은 호스트 127.0.0.1) 에서 같은 --label:
+mab: [t3] 사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab t3 wait-human 으로 기다리세요 [human_turn reason=newPasswordField]
+exit 1
+== label 없이 같은 click:
+mab: [t3] 사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab t3 wait-human 으로 기다리세요 [human_turn reason=newPasswordField]
+exit 1
+== (시험 도우미로 t3 로그인·'다 했음' 뒤: strict:true, 사람 차례 풀림)
+== 엄격 탭 t3 에서 click 'a' --label '목록 열기':
+mab: [t3] 로그인한 탭에서는 --label(동작 설명)을 쓰지 않습니다. 설명 없이 같은 명령을 하세요 [strict_tab]
+exit 1
+== 대조: label 없는 평범한 click 'a' (엄격 탭도 click 은 허용):
+{"clicked":"a","receipt":{"url":"http://127.0.0.1:53598/list"}}
+exit 0
