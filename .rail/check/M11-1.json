@@ -1,1 +1,23 @@
-{"must":[{"what":"빠진 인자에 바른 꼴(쓰는 법)이 안 붙는 길이 남아 있다: --timeout·--new-tab 이 낀 click/open/fill/select (예: `mab --tab t1 click --timeout 5000` 은 argShapeError 가 --timeout 을 위치 인자로 세어 통과, 엔진의 'Element not found: --timeout' [engine_error] 종료 1), 그리고 hover·press·get·check·type 의 빠진 인자는 영어 'Missing arguments for: …' [engine_error] 종료 1 로 나가 쓰는 법 줄이 없고 종료 코드 2 도 아님","repro":".rail/check/M11-1/missing-arg-bypass.test.mjs (node --test '.rail/check/M11-1/*.test.mjs', 지금 10개 모두 실패)"}],"nice":[{"what":"`mab --tab t1 open <주소> --timeout`(값 없음)은 아무 오류 없이 통과한다. 또 `--timeout abc` 오류는 사용자 인자를 40자까지 그대로 되울린다(관문 밖, 비밀을 잘못 넣은 경우 새는 길)."},{"what":"줄바꿈 든 대화 상자 문구는 첫 줄에서 잘려 '… (confirm \"줄1 [dialog_open dialog=confirm]' 처럼 따옴표가 열린 채 끝나고 뒤의 'dialog accept/dismiss 하세요' 안내가 사라진다(옛 동작 그대로지만 S13 목표에는 안내가 필요)."},{"what":"skill.mjs 가 8KB 에 맞추려 'p.waitHuman()'·'매 호출은 새 프로세스' 안내를 지웠다(8084바이트, 여유 약 100바이트). 스크립트 API 는 남아 있는데 설명이 사라짐."},{"what":"`fill '#x' '--json'` 처럼 글이 옵션 이름과 같으면 engineView 가 옵션으로 보아 usage 로 거절한다(드문 경계)."}]}
+{
+ "must": [
+  {
+   "what": "빠진 인자에 바른 꼴(쓰는 법)이 안 붙는 길이 남아 있다: --timeout·--new-tab 이 낀 click/open/fill/select (예: `mab --tab t1 click --timeout 5000` 은 argShapeError 가 --timeout 을 위치 인자로 세어 통과, 엔진의 'Element not found: --timeout' [engine_error] 종료 1), 그리고 hover·press·get·check·type 의 빠진 인자는 영어 'Missing arguments for: …' [engine_error] 종료 1 로 나가 쓰는 법 줄이 없고 종료 코드 2 도 아님",
+   "repro": ".rail/check/M11-1/missing-arg-bypass.test.mjs (node --test '.rail/check/M11-1/*.test.mjs', 지금 10개 모두 실패)",
+   "fixed": "M11-1-fix 110f472"
+  }
+ ],
+ "nice": [
+  {
+   "what": "`mab --tab t1 open <주소> --timeout`(값 없음)은 아무 오류 없이 통과한다. 또 `--timeout abc` 오류는 사용자 인자를 40자까지 그대로 되울린다(관문 밖, 비밀을 잘못 넣은 경우 새는 길)."
+  },
+  {
+   "what": "줄바꿈 든 대화 상자 문구는 첫 줄에서 잘려 '… (confirm \"줄1 [dialog_open dialog=confirm]' 처럼 따옴표가 열린 채 끝나고 뒤의 'dialog accept/dismiss 하세요' 안내가 사라진다(옛 동작 그대로지만 S13 목표에는 안내가 필요)."
+  },
+  {
+   "what": "skill.mjs 가 8KB 에 맞추려 'p.waitHuman()'·'매 호출은 새 프로세스' 안내를 지웠다(8084바이트, 여유 약 100바이트). 스크립트 API 는 남아 있는데 설명이 사라짐."
+  },
+  {
+   "what": "`fill '#x' '--json'` 처럼 글이 옵션 이름과 같으면 engineView 가 옵션으로 보아 usage 로 거절한다(드문 경계)."
+  }
+ ]
+}
