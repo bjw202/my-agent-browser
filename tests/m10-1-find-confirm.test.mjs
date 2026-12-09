@@ -137,26 +137,28 @@ for (const [name, args] of [['placeholder', ['find', 'placeholder', 'latepw', 'f
     for (const v of Object.values(st.vals)) assert.ok(v.every((x) => !x.includes('SYNTHETIC')), '칸 값에 글자가 있음')
   })
 }
-test('실제 앱: 일반 칸 find fill 은 성공하고 그 칸에만 들어간다(엄격 탭)', async () => {
+test('실제 앱: 일반 칸 find fill 은 거절되고 칸 값은 그대로, 같은 쪽 CSS fill 은 성공한다(엄격 탭, 판정 다)', async () => {
   const { r, st } = await lateFind(['find', 'placeholder', 'plainpw', 'fill', 'plainwords'], true)
-  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200))
-  assert.equal(st.vals.py?.at(-1), 'plainwords')
-  assert.deepEqual(anyTyped(st).map(([k]) => k).filter((k) => k !== 'ANY-py'), [], '다른 칸에도 들어감')
+  assert.equal(r.ok, false, JSON.stringify(r).slice(0, 200))
+  assert.ok(/ref/.test(r.error) && /CSS/.test(r.error), '안내에 ref·CSS 가 있어야 함: ' + r.error)
+  assert.ok(!(st.vals.py ?? []).includes('plainwords'), '#py 에 글자가 들어감')
+  assert.deepEqual(anyTyped(st), [], '어느 칸에든 글자가 들어감')
+  const { r: r2, st: st2 } = await lateFind(['fill', '#py', 'plainwords'], true)
+  assert.equal(r2.ok, true, JSON.stringify(r2).slice(0, 200))
+  assert.equal(st2.vals.py?.at(-1), 'plainwords')
 })
 
-// 판정 단위(가짜 탭): 초점 확인이 안 되면 원래 find fill 은 엔진에 0번, 확인되면 1번
+// 판정 단위(가짜 탭): 엄격 탭의 find fill 은 초점이 어떻든 원래 명령(fill)도 확인용 click 도 엔진에 0번, 거절
 const EP = `ws://127.0.0.1:49230/${'d'.repeat(64)}`
-const mkTabs = (focusOk, strictFocusSeen) => ({ get: () => ({}), endpointOf: () => EP, list: () => [], dialogOf: () => null, urlOf: () => 'http://x/', passwordInfo: async () => ({ count: 0, values: [], focused: false }), sawPasswordOf: () => true, focusPlainOf: async (id, ms, req) => { strictFocusSeen.push(req); return focusOk } })
+const mkTabs = (focusOk) => ({ get: () => ({}), endpointOf: () => EP, list: () => [], dialogOf: () => null, urlOf: () => 'http://x/', passwordInfo: async () => ({ count: 0, values: [], focused: false }), sawPasswordOf: () => true, focusPlainOf: async () => focusOk })
 const mkEngine = (clickOk = true) => { const calls = []; return { calls, run: async (id, ep, args) => { calls.push(args); return args.includes('click') || args.length === 3 ? { success: clickOk, data: {} } : { success: true, data: {} } } } }
-for (const [label, focusOk, clickOk, want] of [['초점이 일반 칸', true, true, 1], ['초점이 일반 칸 아님', false, true, 0], ['초점 옮기기 실패', true, false, 0]]) {
-  test(`가짜 탭: find fill ${label} → 원래 명령 엔진에 ${want}번`, async () => {
-    const seen = []
+for (const [label, focusOk, clickOk] of [['초점이 일반 칸', true, true], ['초점이 일반 칸 아님', false, true], ['초점 옮기기 실패', true, false]]) {
+  test(`가짜 탭: find fill ${label} → 원래 명령·click 모두 엔진에 0번, 거절`, async () => {
     const engine = mkEngine(clickOk)
-    const r = await createHandler({ tabs: mkTabs(focusOk, seen), engine, settleMs: 0 })({ op: 'run', tab: 't1', args: ['find', 'placeholder', 'x', 'fill', SYNTH] })
-    assert.equal(engine.calls.filter((a) => a.includes('fill')).length, want)
-    assert.equal(engine.calls.every((a) => !a.slice(0, 4).includes(SYNTH)), true)
-    if (!want) assert.equal(r.code, 'secret_unreadable')
-    else assert.equal(r.ok, true)
-    if (clickOk) assert.deepEqual(seen, [true], '초점이 실제 있어야 하는 확인(requireFocus)을 씀')
+    const r = await createHandler({ tabs: mkTabs(focusOk), engine, settleMs: 0 })({ op: 'run', tab: 't1', args: ['find', 'placeholder', 'x', 'fill', SYNTH] })
+    assert.equal(engine.calls.filter((a) => a.includes('fill')).length, 0)
+    assert.equal(engine.calls.filter((a) => a.includes('click')).length, 0)
+    assert.equal(r.ok, false)
+    assert.ok(['secret_input', 'secret_unreadable'].includes(r.code), r.code)
   })
 }

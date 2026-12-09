@@ -124,6 +124,7 @@ export function isLocalOrigin(url) {
 }
 export const HELPER_ORIGIN_MSG = '시험 도우미 입력은 127.0.0.1·localhost 쪽에서만 됩니다. 비밀번호는 사람이 직접 넣습니다'
 export const SECRET_INPUT_MSG = '비밀번호는 사람이 직접 넣습니다. 사람에게 앱 창에서 직접 로그인해 달라고 말하고, 끝났다는 답을 받은 뒤 이어서 하세요'
+export const FIND_FILL_REFUSED_MSG = '비밀번호 칸이 있었던 쪽에서는 find 로 칸을 찾아 채우지 않습니다. snapshot 의 ref 나 CSS 선택자로 fill 하세요'
 export const INPUT_UNCONFIRMED_MSG = '비밀번호 칸이 있었던 쪽에서는 글자를 넣을 칸이 비밀번호 칸이 아님을 확인한 때만 입력합니다. 지금은 확인하지 못했습니다. 칸을 click 이나 focus 로 고르고 snapshot 으로 확인한 뒤 다시 하거나, 사람에게 앱 창에서 직접 넣어 달라고 하세요'
 export const SECRET_SCRIPT_MSG = '비밀번호 칸이 있거나 사람 차례인 쪽에서는 쪽 안 스크립트(eval·wait --fn)를 돌리지 않습니다. 읽기는 snapshot·get 으로 하고, 로그인은 사람에게 앱 창에서 직접 해 달라고 한 뒤 mab --tab <id> wait-human 으로 기다리세요'
 // 쪽 안에서 임의 스크립트를 돌리는 엔진 명령(엔진 도움말 0.43.0): eval(-b·--stdin 포함), wait --fn, 옵션 --restore-check-fn, webmcp invoke(쪽이 내놓은 도구 실행).
@@ -1217,19 +1218,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           if (!ty?.success) return unconfirmed
           if (/password/i.test(JSON.stringify(ty.data ?? ''))) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG, tab: id }
         } else if (kind === 'find') {
-          // M10-1(둘째 고침): 엔진의 find 채우기는 찾은 칸에 표지를 붙였다가 지금 그 칸이 채울 수 없으면 쪽의 다른 초점 칸에 글자를 넣고도 성공을 낸다(진단: tests/m10-1-find-confirm).
-          // 그래서 같은 찾기에서 채우기 뒤 인자를 뗀 find(기본 동작 click)로 그 칸에 초점을 옮기고, 초점이 실제 있는 일반 칸일 때만 원래 명령을 보낸다. 확인 못 하면 거절.
-          const ai = view[1] === 'nth' ? 4 : 3
-          if ((view[ai] !== 'fill' && view[ai] !== 'type') || typeof tabs.focusPlainOf !== 'function') return unconfirmed
-          const focusFind = [...view.slice(0, ai), ...view.slice(ai + 2)]
-          let fr
-          try {
-            fr = await engine.run(id, endpoint, focusFind, { deadline: t0 + commandBudgetMs, user: view })
-          } catch {
-            return unconfirmed
-          }
-          if (!fr?.success) return unconfirmed
-          if (!(await tabs.focusPlainOf(id, undefined, true))) return unconfirmed
+          // M10-1(셋째 고침, 판정 다): 엔진의 find 채우기는 어느 칸에 들어갈지 앱이 넣는 순간 확인할 수 없다(표지 붙인 칸이 채울 수 없으면 쪽의 다른 초점 칸에 들어감). 모르면 막는다: 엔진에 아무것도 보내지 않고 거절.
+          return { ok: false, code: 'secret_input', error: FIND_FILL_REFUSED_MSG, tab: id }
         } else if (kind === 'focus' && typeof tabs.focusPlainOf === 'function') {
           if (!(await tabs.focusPlainOf(id))) return unconfirmed
         }
