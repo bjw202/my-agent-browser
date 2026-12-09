@@ -32,6 +32,8 @@ export function parseArgs(argv, env = process.env) {
   let tab = null
   let session = env.MAB_SESSION?.trim() || null
   let url = null
+  let label
+  let labelMissing = false
   // mab 자기 옵션(--tab, --session)은 명령 이름 앞과 명령 끝 쪽 꼬리에서만 읽는다. 명령 인자 가운데의 글자(예: fill 에 넣을 "--tab")는 건드리지 않는다.
   const own = (a) => a === '--tab' || a === '--session' || a.startsWith('--tab=') || a.startsWith('--session=')
   const take = (a, next) => {
@@ -47,10 +49,16 @@ export function parseArgs(argv, env = process.env) {
   let end = body.length
   for (;;) {
     if (end >= 2 && (body[end - 2] === '--tab' || body[end - 2] === '--session')) take(body[end - 2], body[end - 1]), (end -= 2)
+    // --label(동작 설명)도 --tab 처럼 꼬리에서만 읽는다. 맨 끝이 값 없는 --label 이면 값이 빠진 것.
+    else if (end >= 2 && body[end - 2] === '--label') (label = body[end - 1]), (end -= 2)
+    else if (end >= 1 && body[end - 1].startsWith('--label=')) (label = body[end - 1].slice(8)), (end -= 1)
+    else if (end >= 1 && body[end - 1] === '--label') (labelMissing = true), (end -= 1)
     else if (end >= 1 && /^--(tab|session)=/.test(body[end - 1])) take(body[end - 1]), (end -= 1)
     else break
   }
   rest.push(...body.slice(0, end))
+  if (labelMissing || (label !== undefined && !label.trim())) return { error: '--label 에 값이 없습니다. 쓰는 법: --label "<짧은 설명>" (예: mab --tab t1 click "#b" --label "제출 단추 누름")' }
+  if (label !== undefined && (['js', 'skill', 'login', 'space', 'wait-human', 'handoff', 'takeover'].includes(rest[0]) || rest[0] === 'tab' && ['list', 'create', 'close', 'show', 'adopt', 'release'].includes(rest[1]))) return { error: '--label 은 탭 동작 명령(click·fill …)에만 붙입니다. 쓰는 법: mab --tab <id> click "<선택자>" --label "<짧은 설명>"' }
   if (rest.length === 0 && tab !== null) return { error: `탭 ${tab || ''} 에 보낼 명령을 적으세요 (예: mab --tab ${tab || 't1'} get title)` }
   if (rest.length === 0 || rest[0] === '--help' || rest[0] === '-h' || rest[0] === 'help') return { help: true }
   // mab js: 스크립트 한 번에 여러 동작(D-05 B). 탭은 스크립트 안에서 tab("t3") 로 적는다.
@@ -156,7 +164,7 @@ export function parseArgs(argv, env = process.env) {
   if (args[0] === 'upload' && !engineView(args).slice(2).length) return { error: USE_UPLOAD }
   if (args[0] === 'upload' && args.slice(2).some((f) => f === '')) return { error: '올릴 파일 이름이 빈 문자열입니다: mab --tab <id> upload <칸> <파일>' }
   if (args[0] === 'upload') for (let i = 3; i < args.length && !args[i].startsWith('-'); i++) args[i] = path.resolve(args[i]) // 올릴 파일 여럿
-  return { req: { op: 'run', tab, args, session, cwd: process.cwd() } }
+  return { req: { op: 'run', tab, args, session, cwd: process.cwd(), ...(label !== undefined ? { label } : {}) } }
 }
 
 export function send(req, { sock = socketPath(), timeoutMs = 120_000 } = {}) {

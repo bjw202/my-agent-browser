@@ -25,11 +25,14 @@
   #band .auth { display: none; gap: 6px; align-items: center; }
   #band.authing .auth { display: flex; }
   #band.authing #pass { display: none; }
+  #label { display: none; position: fixed; top: 4px; right: 8px; z-index: 5; max-width: 46%; padding: 3px 10px; border-radius: 10px; background: var(--tag); color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  #label.show { display: block; }
   .x { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 13px; }
 </style>
 </head>
 <body>
 <div id="tabs"></div>
+<div id="label" aria-live="polite"></div>
 <div id="band"><span class="msg"></span><span class="auth"><input id="mab-basic-user" type="text" placeholder="아이디" autocomplete="off" spellcheck="false"><input id="mab-basic-pass" type="password" placeholder="비밀번호" autocomplete="off"><button id="auth-go">넣기</button><button id="auth-cancel">취소</button></span><button id="done">다 했음</button><button id="pass" title="로그인 칸이 원래 있는 쪽이라면 그대로 넘깁니다">그대로 넘기기</button></div>
 <script src="tabbar.js"></script>
 </body>

@@ -52,3 +52,13 @@ window.mabTabs.onTabs((tabs) => {
     })
   )
 })
+// 동작 설명(M12-3): 앱 창 탭 줄 위에 잠깐(4초) 덧그린다. 글은 textContent 로만, 쪽 DOM 과 상관없다. 그렸다고 앱에 알려 시험 모드 상태로 남긴다.
+const labelEl = document.getElementById('label')
+let labelTimer = null
+window.mabTabs.onLabel(({ id, text }) => {
+  labelEl.textContent = `${id} · ${text}`
+  labelEl.classList.add('show')
+  clearTimeout(labelTimer)
+  labelTimer = setTimeout(() => labelEl.classList.remove('show'), 4000)
+  window.mabTabs.labelShown(id, labelEl.textContent)
+})

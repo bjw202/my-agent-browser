@@ -83,5 +83,7 @@ mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "
 - 키 \`ControlOrMeta+a\` · \`select <sel> --index 2\`(없는 값이면 목록) · \`screenshot --clip x,y,w,h /절대.png\`
 - 올리기 단추: \`pick "<단추>" a.txt\`(파일 없이 누르면 \`no_file\`).
 
-사진은 꼭 필요할 때만. 로그인·실제 제출은 안 한다.
+- 설명: 동작 끝에 \`--label "글"\`(80자)이면 앱 창에 4초. 로그인한 탭은 \`strict_tab\`.
+
+사진은 꼭 필요할 때만. 로그인·제출은 안 한다.
 `

@@ -720,7 +720,12 @@ const PROMPT_TEXT_UNKNOWN_MSG = '이 쪽에 비밀번호 칸이 없다고 확인
 const FINISH_GRACE_MS = 3_000 // 명령 마감 뒤 답을 가리는 끝맺음에 더 주는 시간(마감 55초 + 이것 < 60초)
 // realTabs: 진짜 탭 관리자(앱)와 함께 돌 때만 true(main.mjs 가 createAppHandler 로 넘김). 비밀번호 탐침 함수가 없거나 주입되지 않은 진짜 탭은 로그인한 탭으로 센다(D-18 정의 4, 조정자 조건 1).
 // 앱 없이 도는 가짜 탭(잠긴 시험)은 탐침 함수가 없으면 로그인 안 한 탭이다.
-export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS, commandBudgetMs = COMMAND_BUDGET_MS }) {
+// M12-3(G37): 동작 설명(--label). 쪽 DOM·엔진에 가지 않고 앱 창 탭 줄에만 잠깐 보인다.
+export const LABEL_CMDS = new Set(['click', 'dblclick', 'hover', 'focus', 'fill', 'type', 'press', 'key', 'select', 'check', 'uncheck', 'drag', 'pick', 'upload'])
+export const LABEL_MAX = 80
+export const LABEL_USAGE = `--label 은 동작 명령(${[...LABEL_CMDS].join('·')})에만 붙입니다. 쓰는 법: mab --tab <id> click "<선택자>" --label "<짧은 설명>"`
+export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS, commandBudgetMs = COMMAND_BUDGET_MS, labelShown = () => null }) {
+  let lastLabel = null // 마지막으로 띄우라고 알린 설명(관문 지난 글). 시험 모드 label-state 로만 읽힌다
   // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
   // M12-2: 탭 수 한도 안내 한 줄 + 닫을 만한 탭(id·제목). 제목은 표만 하고(clipMark) 맨 끝 관문이 가린 뒤 자른다.
@@ -1438,7 +1443,13 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       await tabs.close(req.tab) // 데몬 close 는 tabs.beforeClose 에서 기다려 끝낸다(사람이 × 로 닫을 때도 같은 길)
       return { ok: true, data: { closed: req.tab } }
     }
+    if (op === 'label-state') {
+      if (!testMode) return { ok: false, code: 'usage', error: `모르는 요청입니다: ${String(op).slice(0, 40)}` }
+      return { ok: true, data: await maskAll({ last: lastLabel, shown: labelShown() }) }
+    }
     if (op === 'run') {
+      if (req.label !== undefined && (typeof req.label !== 'string' || !req.label.trim())) return { ok: false, code: 'usage', error: '--label 에 값이 없습니다. 쓰는 법: --label "<짧은 설명>" (예: mab --tab t1 click "#b" --label "제출 단추 누름")' }
+      if (req.label !== undefined && !LABEL_CMDS.has(req.args?.[0])) return { ok: false, code: 'usage', error: LABEL_USAGE }
       const t0 = Date.now() // 이동 한도는 요청이 앱에 닿은 때부터 잰다
       if (!Array.isArray(req.args) || req.args.length === 0 || req.args.some((a) => typeof a !== 'string'))
         return { ok: false, code: 'usage', error: '명령이 비었습니다 (예: mab --tab t1 get title)' }
@@ -1562,6 +1573,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       }
       if (classify(args, view).tier === 'all') return { ok: false, code: 'usage', error: allTabsMessage('--restore-check-fn'), tab: id }
       // D-18: 로그인한 탭은 허용 목록(strict.mjs 분류표의 allow 칸)만 엔진에 닿는다. 거절 차례는 옛 코드(secret_input·human_turn·secret_script·secret_unreadable)가 먼저다.
+      if (strict && req.label !== undefined) return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 --label(동작 설명)을 쓰지 않습니다. 설명 없이 같은 명령을 하세요', tab: id }
       if (strict && view[0] === 'pick') return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 파일 고르기 가로채기(pick)를 쓰지 않습니다. 파일은 사람이 앱 창에서 고르거나, input[type=file] 에 upload <칸> <파일> 로 넣으세요', tab: id }
       if (strict) {
         const cls = classify(args, view)
@@ -1903,7 +1915,17 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     } finally {
       for (const e of ends) e()
     }
-    return gate(res, { id: typeof req?.tab === 'string' ? req.tab.trim() : null })
+    const gated = await gate(res, { id: typeof req?.tab === 'string' ? req.tab.trim() : null })
+    // 동작 설명: 성공한 동작 명령만, 그 탭이 (그사이) 로그인한 탭·사람 차례가 되지 않았을 때만 띄운다. 글은 관문을 지난 뒤에만 보낸다.
+    if (res?.ok && req?.op === 'run' && typeof req.label === 'string' && req.label.trim() && LABEL_CMDS.has(req.args?.[0]) && typeof req.tab === 'string') {
+      const id = req.tab.trim()
+      if (!tabs.strictOf?.(id) && !tabs.humanTurnOf?.(id) && !localStrict.has(id)) {
+        const text = await gate(clipMark(oneLine(req.label), LABEL_MAX), { id, endpoint: tabs.endpointOf?.(id), secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
+        lastLabel = { tab: id, text, at: Date.now() }
+        try { tabs.emit?.('label', { id, text }) } catch {}
+      }
+    }
+    return gated
   }
 }
 

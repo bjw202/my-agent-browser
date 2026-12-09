@@ -54,6 +54,7 @@ app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling')
 const mockKeychain = needsMockKeychain()
 if (mockKeychain) app.commandLine.appendSwitch('use-mock-keychain')
 
+export const labelShown = { last: null }
 export async function startApp() {
   await app.whenReady()
   // 조용하면 숨긴 채 만들어 포커스를 가져가지 않는 showInactive 로만 보인다(앞 앱이 그대로 앞에 남는다)
@@ -77,6 +78,13 @@ export async function startApp() {
   ipcMain.on('mab:human-done', (e, id, force) => e.sender === bar.webContents && void tabs.humanDone(String(id), { force: force === true }))
   // 기본 인증 글자(M6-4): 탭 줄 화면에서만 받아 잡아 둔 콜백으로만 넘긴다. 어디에도 적지 않는다.
   tabs.setBar(bar.webContents)
+  // 동작 설명(M12-3): commands 가 관문을 지난 글을 알리면 탭 줄 화면에만 덧그린다(창을 앞으로 올리지 않음, 쪽에는 가지 않음). 그렸다는 알림은 시험 모드 상태용.
+  tabs.on('label', (l) => {
+    if (!bar.webContents.isDestroyed()) bar.webContents.send('mab:label', { id: String(l.id), text: String(l.text) })
+  })
+  ipcMain.on('mab:label-shown', (e, id, text) => {
+    if (e.sender === bar.webContents) labelShown.last = { tab: String(id).slice(0, 16), text: String(text).slice(0, 200), at: Date.now() }
+  })
   ipcMain.on('mab:basic-auth', (e, id, u, p) => e.sender === bar.webContents && tabs.basicAuthSubmit(String(id), String(u).slice(0, 512), String(p).slice(0, 512)))
   ipcMain.on('mab:basic-auth-cancel', (e, id) => e.sender === bar.webContents && tabs.basicAuthCancel(String(id)))
   ipcMain.on('mab:close', (e, id) => e.sender === bar.webContents && void tabs.close(id))
@@ -112,7 +120,7 @@ export async function startService(tabs, env = process.env) {
   else if (env.MAB_TEST_MODE === '1' || env.MAB_QUIET === '1') console.log('[mab] 키체인: 진짜(기본 앱 자리라 표지를 따르지 않음)')
   const testMode = isTestProfile(env)
   if (env.MAB_TEST_MODE === '1' && !testMode) console.log('[mab] 시험 모드를 켜지 않음: 기본 앱 자리')
-  const server = await startServer(createAppHandler({ tabs, engine, loginKeep, testMode }), { socketPath: socketPath(env) })
+  const server = await startServer(createAppHandler({ tabs, engine, loginKeep, testMode, labelShown: () => labelShown.last }), { socketPath: socketPath(env) })
   const closeAll = async () => {
     await loginKeep.flush().catch(() => {}) // 끄기 전에 로그인부터 남긴다
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
