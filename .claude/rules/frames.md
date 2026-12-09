@@ -6,6 +6,8 @@ paths:
   - "src/vendor/orca/cdp-debugger-channel.mjs"
   - "tests/m9-*"
   - "tests/m10-*"
+  - "tests/m11-*"
+  - "src/main/tab-preload.cjs"
 ---
 # 칸(프레임) 잇기·화면 안 자르기·엔진 직전 확인 규칙 (M9·M10, D-15·D-16·D-19)
 
@@ -21,5 +23,6 @@ paths:
 - 탭별 읽기·쓰기 자물쇠. 명령 하나 55초 마감(자물쇠 기다림·초점 탐침 포함, 넘으면 `command_timeout`). 시험: tests/m9-6-command-limit, m10-7-9-*
 - 엔진에 보내기 직전 한 자리(D-19): 모든 엔진 호출은 `rawRun` 을 지나고 commands 가 넘긴 `gateFor`(사람 차례·대화 상자)로 늘 다시 본다. 엔진을 직접 부르지 않는다. 칸에서 나오는 정리 `frame main` 만 확인 없이. 시험: tests/m9-8-*, .rail/check/M9-6/must5-*
 - 넣기 한 자리(M10, 주인 결정): 글자를 넣는 모든 명령(commands 의 `inputKind` 가 null 이 아닌 것)은 탭 독점 자물쇠 안에서 rawRun 의 `verifyInput` 이 세대와 상관없이 대상·초점 칸을 확인하고, 모르면 보내지 않는다. 넣기 명령을 더하면 `inputKind` 와 `INPUT_COMMAND_SAMPLES` 를 같이 고친다. 확인과 엔진 입력 사이 몇 ms 의 쪽 스크립트 움직임은 알려진 한계. 판정 B: 세대는 본 문서(`mainDocGenOf`)만 견준다. 시험: tests/m10-7-input-single-place, m10-1-gen-*, m10-7-8-*
+- M11-7: 탭 독점은 frames 의 `exclusive`·`tryExclusive(id, fn, ms)` 로, AsyncLocalStorage 로 같은 일 안 재진입을 허용한다(pick 의 click~chooserFill 을 한 구간으로). prompt 글 넣기(`dialog accept <글>`)는 inputKind 밖이지만 같은 원칙(모르면 거절)으로 commands 에서 dialogProbeOf·독점 재확인을 거친다(엔진 규칙 engine.md 의 M11 줄). 관문 앞 자르기 금지는 새 출력(prompt 문구·기본값·select 항목 글·clip 오류 경로)에도: 탭은 원본(상한 5000·2000·100000)을 들고 commands 가 `clipMark`→관문→`resolveClips`.
 - 다른 출처 칸은 다리가 `Target.setAutoAttach` 답보다 앞선 자식 세션 알림을 엔진의 다음 명령 뒤로 미뤄(연결 세대별 셈) 엔진에 잇는다. 쥔 알림 순서 둘은 아직 nice(`.rail/check/M9-1/hold-order.test.mjs`). 시험: tests/m9-1-*, m9-6-bridge-epoch
 - 엄격 탭 감지 줄(tabs 의 passwordInfo·#pierceCount·markStrict, strict.mjs)은 이 모듈이 부르기만 한다. 다른 출처 칸이 있는 쪽은 탐침이 못 읽어 엄격이 된다(그대로).
