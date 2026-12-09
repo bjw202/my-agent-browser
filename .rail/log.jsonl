@@ -1099,3 +1099,6 @@
 {"t":"2026-12-09T07:12:00.277Z","event":"hook_passed","stage":"milestone","milestone":"M10","hook":"stop-check","reason":"worker-busy","workers":["M10-7-repro"]}
 {"t":"2026-12-09T07:16:09.208Z","event":"worker_done","stage":"milestone","milestone":"M10","step":"M10-7-repro","result":"ok","dispatch":"ctx_fcfc5d88dfc2","state":"succeeded","via":"worker done"}
 {"t":"2026-12-09T07:16:09.209Z","event":"worker_closed","stage":"milestone","milestone":"M10","step":"M10-7-repro","terminal":"structworker_5251cfef-b0f0-458d-bd60-a5ef4139700b","dispatch":"ctx_fcfc5d88dfc2"}
+{"t":"2026-12-09T07:17:37.209Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"step-start","step":"M10-7"}
+{"t":"2026-12-09T07:17:37.212Z","event":"step_start","stage":"milestone","milestone":"M10","step":"M10-7","role":"고침"}
+{"t":"2026-12-09T07:17:39.618Z","event":"worker_start","stage":"milestone","milestone":"M10","step":"M10-7","agent":"claude","role":"fix","terminal":"structworker_0cb94f58-1139-4999-876b-47f2b272add1","dispatch":"ctx_28bf11d4489d","name":"M10-7 마지막 리뷰 must 고침 (화면 안·칸·loc·관문 앞 자르기·모든 넣기…","spec":".orchestration/M10-7-spec.md","via":"orca-agent"}
