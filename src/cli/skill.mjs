@@ -16,7 +16,6 @@ console.log(s.id, p.id, await p.eval(() => [...document.querySelectorAll("h3 a")
 EOF
 \`\`\`
 - 스크립트는 Node(ESM, 꼭대기 await)에서 돈다. 페이지 안 코드는 \`p.eval(fn, arg)\` 안에만(바깥 변수 못 읽음, arg 는 JSON 하나).
-- 매 호출은 새 프로세스: 변수는 사라지고 탭·공간 id 는 남는다.
 - \`mab js -e '<코드>'\`, \`mab js 파일.mjs\` 도 된다. 시간 한도 \`--timeout-ms 60000\`(넘기면 종료 코드 1, 연 탭은 남음).
 - 막힌 것(모든 탭): 쿠키·저장소 전체 지우기, 없는 파일 \`upload\`, \`state save|load\`·\`--restore\`·\`auth\`·\`--headers\` 같은 상태·자격 증명 기능.
 - 쿠키·저장소 값은 \`<쿠키 값 가림>\`·\`<저장소 값 가림>\`, 주소의 ticket·token 값은 \`<표 가림>\` 으로 가려진다. 로그인은 사람이 앱 창에서 한다.
@@ -64,7 +63,7 @@ snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [re
 ## 사람 차례 (로그인이 풀렸을 때)
 - 동작 답에 \`receipt.loggedOut\`이 오거나 명령이 \`사람 차례입니다\` 로 거절되면(code \`human_turn\`, 종료 코드 1) 서버가 로그인을 잊은 것이다. 그 탭은 사람 차례: 앱 창에 띠가 뜨고 사람이 로그인한다. **AI 는 로그인하지 않는다**.
 - 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증을 기다리는 탭은 get url·title·text·count·snapshot·screenshot 만). 동작(hover·scroll·focus 포함)·eval·open·\`frame\` 은 거절.
-- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`. 아니면 \`{waited:false}\`, 30분 뒤 종료 1.
+- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`. 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`. 아니면 \`{waited:false}\`, 30분 뒤 종료 1.
 - 넘기기: \`mab --tab t3 handoff "메모"\`(\`p.handoff("메모")\`)로 사람 차례를 열고 wait-human. \`takeover\`는 스스로 넘긴 탭만 되찾는다.
 
 ## 한 줄 명령
@@ -74,7 +73,7 @@ mab space create [이름] | space list | space finish s2 [--keep t5]
 mab --tab t3 get title | snapshot -i -c | click "<sel>" | fill "<sel>" "글" | open <주소>
 mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "<sel>" a.txt | eval "document.title"
 \`\`\`
---tab 없는 탭 명령은 거절(종료 코드 2). 답은 JSON 한 줄, 실패는 오류 한 줄(종료 코드 1).
+--tab 없는 탭 명령은 거절(종료 코드 2). 답은 JSON 한 줄, 실패는 오류 한 줄 끝에 \`[code url=… committed=…]\`(종료 코드 1). 인자가 틀리면 종료 코드 2 에 '쓰는 법: mab …' 이 같은 줄에 붙음.
 - 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 멈추고 실패 줄에 \`committed\`(true 면 새 쪽 일부)·\`stopped\`·지금 주소.
 - 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 는 \`leave_blocked\`, 링크 click 은 \`receipt.leaveBlocked\`.
 - 이동 중인 탭에 명령하면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\`. \`wait --load\` 로 더 기다린다. eval 10초 넘으면 \`eval_timeout\`.

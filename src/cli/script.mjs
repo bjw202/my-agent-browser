@@ -16,9 +16,13 @@ export class MabError extends Error {
     if (typeof res.committed === 'boolean') this.committed = res.committed
     if (typeof res.stopped === 'boolean') this.stopped = res.stopped
     if (typeof res.url === 'string') this.url = res.url
+    if (typeof res.reason === 'string') this.reason = res.reason
+    if (res.late === true) this.late = true
+    if (res.dialog && typeof res.dialog.type === 'string') this.dialog = res.dialog.type
   }
 }
 
+const stateOf = (e) => Object.fromEntries(['url', 'committed', 'stopped', 'dialog', 'reason', 'late'].filter((k) => e?.[k] !== undefined).map((k) => [k, e[k]]))
 const abs = (p) => path.resolve(String(p))
 const src = (fnOrCode, arg) => (typeof fnOrCode === 'function' ? `(${fnOrCode})(${arg === undefined ? '' : JSON.stringify(arg)})` : String(fnOrCode))
 
@@ -223,7 +227,7 @@ if (!isMainThread && workerData?.mabScript) {
     const value = await evalCode(workerData.code, { send, session: workerData.session })
     parentPort.postMessage({ type: 'done', text: show(value) })
   } catch (e) {
-    parentPort.postMessage({ type: 'fail', message: String(e?.message ?? e), code: e?.code ?? null, receipt: e?.receipt ?? null })
+    parentPort.postMessage({ type: 'fail', message: String(e?.message ?? e), code: e?.code ?? null, receipt: e?.receipt ?? null, state: stateOf(e) })
   }
 }
 
@@ -250,7 +254,7 @@ export async function runScript(code, { send, session, out = process.stdout, tim
           const res = await send(m.req)
           if (!stopped) worker.postMessage({ type: 'res', id: m.id, res })
         } else if (m.type === 'done') resolve(m.text)
-        else if (m.type === 'fail') reject(Object.assign(new Error(m.message), { code: m.code, ...(m.receipt ? { receipt: m.receipt } : {}) }))
+        else if (m.type === 'fail') reject(Object.assign(new Error(m.message), { code: m.code, ...(m.receipt ? { receipt: m.receipt } : {}), ...(m.state ?? {}) }))
       })
       worker.on('error', (e) => !stopped && reject(e))
       worker.on('exit', () => !stopped && reject(new Error('스크립트가 답 없이 끝났습니다')))

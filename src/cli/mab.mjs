@@ -2,7 +2,7 @@
 // 종료 코드: 0 성공, 1 명령 실패, 2 쓰는 법 잘못, 3 앱이 꺼져 있음.
 import net from 'node:net'
 import path from 'node:path'
-import { MAX_TIMER_MS, NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView } from '../main/commands.mjs'
+import { MAX_TIMER_MS, NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView, errorTail } from '../main/commands.mjs'
 import { socketPath } from '../main/paths.mjs'
 
 export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요). 자세한 안내: mab skill
@@ -162,7 +162,7 @@ export function send(req, { sock = socketPath(), timeoutMs = 120_000 } = {}) {
     let buf = ''
     const timer = setTimeout(() => {
       c.destroy()
-      resolve({ ok: false, error: `앱이 ${timeoutMs / 1000}초 안에 답하지 않았습니다` })
+      resolve({ ok: false, code: 'app_timeout', error: `앱이 ${timeoutMs / 1000}초 안에 답하지 않았습니다` })
     }, timeoutMs)
     c.setEncoding('utf8')
     c.on('connect', () => c.write(JSON.stringify(req) + '\n'))
@@ -172,7 +172,7 @@ export function send(req, { sock = socketPath(), timeoutMs = 120_000 } = {}) {
       try {
         resolve(JSON.parse(buf))
       } catch {
-        resolve({ ok: false, error: '앱의 답을 읽지 못했습니다' })
+        resolve({ ok: false, code: 'bad_reply', error: '앱의 답을 읽지 못했습니다' })
       }
     })
     c.on('error', (e) => {
@@ -189,14 +189,14 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     const { SKILL } = await import('./skill.mjs')
     return out.write(SKILL), 0
   }
-  if (p.error) return err.write(`mab: ${p.error}\n`), 2
+  if (p.error) return err.write(`mab: ${p.error.split('\n')[0]} ${errorTail({ code: p.error === NEED_TAB ? 'need_tab' : 'usage' })}\n`), 2
   if (p.script) {
     const { readScript, runScript } = await import('./script.mjs')
     let code
     try {
       code = readScript(p.script)
     } catch (e) {
-      return err.write(`mab js: 스크립트를 읽지 못했습니다 (${e.message})\n`), 2
+      return err.write(`mab js: 스크립트를 읽지 못했습니다 (${e.message}) [script_unreadable]\n`), 2
     }
     try {
       // 사람을 기다리는 걸음은 소켓 시간 한도를 그 기다림에 맞춘다
@@ -204,18 +204,18 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
       await runScript(code, { send: stepSend, session: p.session, out, timeoutMs: p.timeoutMs })
       return 0
     } catch (e) {
-      err.write(`mab js: ${String(e?.message ?? e).split('\n')[0]}\n`)
+      err.write(`mab js: ${String(e?.message ?? e).split('\n')[0]} ${errorTail({ code: e?.code ?? 'script_error', url: e?.url, committed: e?.committed, stopped: e?.stopped, dialog: e?.dialog, reason: e?.reason, late: e?.late })}\n`)
       if (e?.receipt) err.write(`receipt ${JSON.stringify(e.receipt)}\n`)
       return e?.code === 'app_down' ? 3 : e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1
     }
   }
   const res = await send(p.req, p.sendTimeoutMs ? { timeoutMs: p.sendTimeoutMs } : undefined)
   if (res.down) {
-    err.write('mab: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요.\n')
+    err.write('mab: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요. [app_down]\n')
     return 3
   }
   if (!res.ok) {
-    err.write(`mab: ${res.tab ? `[${res.tab}] ` : ''}${String(res.error ?? '알 수 없는 오류').split('\n')[0]}\n`)
+    err.write(`mab: ${res.tab ? `[${res.tab}] ` : ''}${String(res.error ?? '알 수 없는 오류').split('\n')[0]} ${errorTail(res)}\n`)
     return res.code === 'usage' || res.code === 'need_tab' ? 2 : 1
   }
   out.write(JSON.stringify(res.data ?? null) + '\n')

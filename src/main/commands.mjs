@@ -114,6 +114,48 @@ export function engineView(args) {
   }
   return out
 }
+// M11-1(G47): 잘못된 인자에 붙이는 바른 꼴(자주 틀리는 명령만, 엔진 도움말은 베끼지 않는다)
+const FORMS = {
+  click: '<선택자|@ref>',
+  fill: '<선택자|@ref> <글>',
+  select: '<선택자|@ref> <값>',
+  wait: '<선택자|ms> | --url <무늬> | --text <글> | --load',
+  open: '<주소>',
+  dialog: 'accept [글] | dismiss | status',
+}
+const MIN_VIEW = { click: 2, fill: 3, select: 3, wait: 2, open: 2 }
+export function argShapeError(id, view) {
+  const cmd = view[0]
+  if (cmd === 'dialog' && !['accept', 'dismiss', 'status'].includes(view[1])) return `dialog 에 하위 명령이 없거나 틀렸습니다. 쓰는 법: mab --tab ${id} dialog ${FORMS.dialog}`
+  if (MIN_VIEW[cmd] && view.length < MIN_VIEW[cmd]) return `${cmd} 에 빠진 인자가 있습니다. 쓰는 법: mab --tab ${id} ${cmd} ${FORMS[cmd]}`
+  return null
+}
+// 실패 답 마무리: code 가 없으면 engine_error 한 낱말, 대화 상자·사람 차례 상태 필드를 싣는다. 값은 바깥 관문(gate)을 지난 뒤 나간다.
+export const failShapeWith = (tabs) => (res) => {
+  if (!res || res.ok !== false) return res
+  const out = { ...res }
+  if (typeof out.code !== 'string' || !out.code) out.code = 'engine_error'
+  if (out.code === 'dialog_open' && out.dialog === undefined && out.tab) {
+    const d = tabs.dialogOf?.(out.tab)
+    if (d) out.dialog = { type: String(d.type ?? ''), ...(d.message ? { message: clipMark(String(d.message), 80) } : {}) }
+  }
+  if (out.code === 'human_turn' && out.reason === undefined && out.tab) {
+    const why = tabs.humanTurnOf?.(out.tab)?.reason
+    if (why) out.reason = String(why)
+  }
+  return out
+}
+// 명령줄·mab js 가 실패 줄 끝에 덧붙이는 `[code 상태…]` (한 줄, 앱이 관문을 지나 보낸 값만 읽는다)
+export function errorTail(res) {
+  const parts = [typeof res?.code === 'string' && res.code ? res.code : 'engine_error']
+  for (const k of ['url', 'committed', 'stopped', 'dialog', 'reason', 'late']) {
+    let v = res?.[k]
+    if (k === 'dialog' && v && typeof v === 'object') v = v.type
+    if (v === undefined || v === null || typeof v === 'object') continue
+    parts.push(`${k}=${String(v).replace(/\s+/g, ' ').slice(0, 200)}`)
+  }
+  return `[${parts.join(' ')}]`
+}
 // 이 명령들은 하위 명령·선택자 자리에 모르는 옵션이 끼면 앱이 무엇을 읽을지 알 수 없어 거절한다
 const GUARDED_COMMANDS = new Set(['cookies', 'storage', 'get', 'fill', 'type', 'find', 'keyboard', 'clipboard', 'upload'])
 
@@ -1075,7 +1117,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       const ms = Math.min(Number(req.timeoutMs) > 0 ? Number(req.timeoutMs) : WAIT_HUMAN_DEFAULT_MS, MAX_TIMER_MS)
       const r = await tabs.waitHuman(id, ms)
       if (r.status === 'timeout') return { ok: false, code: 'wait_timeout', error: `${Math.round(ms / 1000)}초 안에 사람이 "다 했음"을 누르지 않았습니다. 다시 기다리려면 mab --tab ${id} wait-human`, tab: id }
-      if (r.status === 'gone') return { ok: false, error: `탭 ${id} 가 닫혔습니다`, tab: id }
+      if (r.status === 'gone') return { ok: false, code: 'no_tab', error: `탭 ${id} 가 닫혔습니다`, tab: id }
       if (r.status === 'none') return { ok: true, data: { waited: false } }
       return { ok: true, data: await maskAll({ waited: true, before: r.before, now: tabs.urlOf?.(id) ?? '' }) }
     }
@@ -1089,7 +1131,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       const miss = tabOrError(id)
       if (miss) return miss
       if (!helperAllowed(req, id)) return { ok: false, code: 'secret_input', error: HELPER_ORIGIN_MSG, tab: id }
-      if (typeof tabs.humanDone !== 'function') return { ok: false, error: '사람 차례를 지원하지 않는 탭 관리입니다', tab: id }
+      if (typeof tabs.humanDone !== 'function') return { ok: false, code: 'unsupported', error: '사람 차례를 지원하지 않는 탭 관리입니다', tab: id }
       return { ok: true, data: await tabs.humanDone(id, { force: req.passOn === true }), tab: id }
     }
     if (op === 'tab-list') {
@@ -1108,12 +1150,12 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     }
     // 사람이 남긴 로그인을 지운다(M5-2). 열린 탭의 쿠키는 건드리지 않는다. 답에는 쿠키 정보가 없다.
     if (op === 'login-forget') {
-      if (typeof loginKeep?.forget !== 'function') return { ok: false, error: '로그인 유지가 켜져 있지 않아 지울 수 없습니다' }
+      if (typeof loginKeep?.forget !== 'function') return { ok: false, code: 'login_keep_off', error: '로그인 유지가 켜져 있지 않아 지울 수 없습니다' }
       let had
       try {
         had = await loginKeep.forget()
       } catch {
-        return { ok: false, error: '남긴 로그인을 지우지 못했습니다. 이번 실행 동안은 남기지 않습니다. 파일 권한을 확인한 뒤 다시 시도하세요' }
+        return { ok: false, code: 'login_forget_failed', error: '남긴 로그인을 지우지 못했습니다. 이번 실행 동안은 남기지 않습니다. 파일 권한을 확인한 뒤 다시 시도하세요' }
       }
       const tail = '이번 실행 동안은 다시 남기지 않습니다. 열린 탭의 로그인은 그대로입니다. 끝내려면 사이트에서 로그아웃하세요'
       return { ok: true, data: { forgot: !!had, message: had ? `남긴 로그인을 지웠습니다. ${tail}` : `남긴 로그인이 없습니다. ${tail.replace('다시 남기지', '남기지')}` } }
@@ -1144,7 +1186,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(id)
       if (miss) return miss
-      if (typeof tabs.humanHandoff !== 'function') return { ok: false, error: '사람 차례를 지원하지 않는 탭 관리입니다', tab: id }
+      if (typeof tabs.humanHandoff !== 'function') return { ok: false, code: 'unsupported', error: '사람 차례를 지원하지 않는 탭 관리입니다', tab: id }
       if (req.note !== undefined && typeof req.note !== 'string') return { ok: false, code: 'usage', error: '메모는 글이어야 합니다: mab --tab <id> handoff [메모]', tab: id }
       // 메모: 줄바꿈은 빈칸으로, 200자까지만(띠 글자 넘침 막기)
       const note = typeof req.note === 'string' && req.note.trim() ? req.note.replace(/[\r\n]+/g, ' ').trim().slice(0, HANDOFF_NOTE_MAX) : null
@@ -1200,6 +1242,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (miss) return miss
       // loc= 는 주 문서 줄에서만 나간다(칸 안 줄에는 붙이지 않음). 칸을 고른 상태에서 쓰면 다른 문서의 같은 선택자를 누르게 되므로, 그 칸에서 같은 요소임을 확인할 길이 없어 거절한다(M10-7 must 3).
       if (loc && framed.has(id)) return { ok: false, code: 'usage', error: LOC_IN_FRAME_MSG, tab: id }
+      const shape = argShapeError(id, engineView(req.args))
+      if (shape) return { ok: false, code: 'usage', error: shape, tab: id }
       if (tabs.whenReady) await tabs.whenReady(id) // 새 창으로 막 생긴 탭: 적재 끝이나 대화 상자가 뜰 때까지
       if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
       const endpoint = tabs.endpointOf(id)
@@ -1207,12 +1251,12 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       const view = engineView(args) // 판정은 엔진이 읽는 꼴(공통 옵션을 뺀 명령과 위치 인자)로 한다
       const dialog = tabs.dialogOf?.(id)
       if (dialog && args[0] !== 'dialog') return { ok: false, code: 'dialog_open', error: await maskAll(dialogMessage(id, dialog)), tab: id }
-      if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
+      if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, code: 'no_dialog', error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
       // 시험 모드에서 시험 도우미(사람 몫)만: 비밀번호를 엔진 인자로 보내지 않고 탭 디버거로 넣는다
       if (testMode && req.helper === true && args[0] === 'fill' && args.length === 3 && tabs.helperFill) {
         if (!helperAllowed(req, id, args[1])) return { ok: false, code: 'secret_input', error: HELPER_ORIGIN_MSG, tab: id }
         const done = await tabs.helperFill(id, args[1], args[2])
-        return done ? { ok: true, data: { filled: true }, tab: id } : { ok: false, error: `시험 도우미: ${args[1]} 칸을 찾지 못했습니다`, tab: id }
+        return done ? { ok: true, data: { filled: true }, tab: id } : { ok: false, code: 'not_found', error: `시험 도우미: ${args[1]} 칸을 찾지 못했습니다`, tab: id }
       }
       // 없는 파일 올리기: 엔진을 부르기 전에 어느 파일인지 알려 거절한다(G8). 상대 경로는 부른 쪽 폴더(cwd) 기준.
       if (args[0] === 'upload') {
@@ -1259,7 +1303,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
               fs.writeFileSync(file, png)
               return { ok: true, data: { path: file }, tab: id }
             } catch (e) {
-              return { ok: false, error: `사진을 저장하지 못했습니다: ${file}`, tab: id }
+              return { ok: false, code: 'save_failed', error: `사진을 저장하지 못했습니다: ${file}`, tab: id }
             }
           }
         }
@@ -1394,8 +1438,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         if (args[1] === 'status') r = { success: true, data: dialog ? { hasDialog: true, ...dialog } : { hasDialog: false } }
         else if (args[1] === 'accept' || args[1] === 'dismiss') {
           const done = await tabs.handleDialog(id, args[1] === 'accept', args[1] === 'accept' ? args[2] : undefined)
-          r = done ? { success: true, data: { [args[1] === 'accept' ? 'accepted' : 'dismissed']: true } } : { success: false, error: `탭 ${id} 의 대화 상자를 풀지 못했습니다` }
-        } else r = { success: false, code: 'usage', error: '쓰는 법: mab --tab <id> dialog accept [글] | dismiss | status' }
+          r = done ? { success: true, data: { [args[1] === 'accept' ? 'accepted' : 'dismissed']: true } } : { success: false, mabCode: 'dialog_failed', error: `탭 ${id} 의 대화 상자를 풀지 못했습니다` }
+        } else r = { success: false, mabCode: 'usage', error: '쓰는 법: mab --tab <id> dialog accept [글] | dismiss | status' }
       } else if (args[0] === 'download') {
         // 엔진은 다리 연결에서 내려받기를 거절하므로 앱이 받는다(D-08 A): 경로를 걸어 두고 누른 뒤 끝날 때까지 기다린다.
         if (args.length < 3 || !tabs.armDownload) return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> download <누를 곳> <저장 경로>', tab: id }
@@ -1405,7 +1449,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         const savePath = path.resolve(req.cwd ?? '/', args[2])
         if (isDir(savePath)) return { ok: false, code: 'usage', error: `저장 경로는 파일 이름까지 적으세요 (폴더임: ${savePath})`, tab: id }
         // 같은 탭에 download 를 겹쳐 걸면 뒤 것이 앞 약속을 덮어 파일이 뒤바뀐다(Codex 리뷰): 앞 것이 끝날 때까지 거절한다
-        if (tabs.get(id)?.pendingDownload) return { ok: false, error: `탭 ${id} 에서 앞 download 가 아직 기다리는 중입니다. 끝난 뒤 다시 하세요`, tab: id }
+        if (tabs.get(id)?.pendingDownload) return { ok: false, code: 'download_pending', error: `탭 ${id} 에서 앞 download 가 아직 기다리는 중입니다. 끝난 뒤 다시 하세요`, tab: id }
         const waiting = tabs.armDownload(id, savePath, timeout)
         r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
         // 누르자 대화 상자가 뜨면 내려받기는 시작되지 않는다: 걸어 둔 경로를 풀고 곧바로 알린다
@@ -1426,7 +1470,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         while (Date.now() < end && !(match(tabs.urlOf(id)) && !tabs.isLoading(id)) && !tabs.dialogOf?.(id)) await sleep(50)
         const url = tabs.urlOf(id)
         const d = tabs.dialogOf?.(id)
-        r = match(url) ? { success: true, data: { url } } : d ? { success: false, error: dialogMessage(id, d) } : { success: false, error: `${timeout / 1000}초 동안 주소가 ${args[2]} 이 되지 않았습니다. 지금 탭 ${id}: ${url}` }
+        r = match(url) ? { success: true, data: { url } } : d ? { success: false, mabCode: 'dialog_open', error: dialogMessage(id, d) } : { success: false, mabCode: 'wait_url_timeout', error: `${timeout / 1000}초 동안 주소가 ${args[2]} 이 되지 않았습니다. 지금 탭 ${id}: ${url}` }
       } else {
         // 새 이동 명령이 왔는데 앞 이동 명령이 엔진 줄에 남아 있으면 앞 것을 끊는다(이동 멈춤 + 그 탭 데몬 끝내기, M8-1 길): 다시 불러오기가 앞 이동 뒤에 줄 서지 않게
         const leave0 = tabs.leaveBlockCountOf?.(id) ?? 0
@@ -1452,7 +1496,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         if (mine && !r.success && !r.timedOut && !r.nav && !mine.superseded && args[0] !== 'pushstate' && (tabs.leaveBlockCountOf?.(id) ?? 0) > leave0) {
           r = { success: false, data: null, leave: true, error: `이 쪽이 나가기 전 확인을 걸어 이동하지 않고 쪽에 남았습니다(지금 주소 ${tabs.urlOf?.(id) ?? ''}). 입력을 저장·취소 단추로 끝내거나 사람에게 물어보세요.` }
         }
-        if (mine?.superseded && !r.success) r = { success: false, data: null, error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
+        if (mine?.superseded && !r.success) r = { success: false, data: null, mabCode: 'superseded', error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
           await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
@@ -1476,7 +1520,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (!r.success && r.timedOut) {
         // 엔진이 스스로 시간 초과로 끊긴 경우도 같은 꼴로: 멈추고 지금 어느 문서인지와 다음에 할 일을 알려 준다.
         const d = tabs.dialogOf?.(id)
-        if (d) r.error = dialogMessage(id, d)
+        if (d) { r.error = dialogMessage(id, d); r.mabCode = 'dialog_open' }
         else {
           // 옛 문구는 그대로 두고(잠긴 시험) committed·stopped 만 덧붙인다
           r.nav = navCut(id, r.timedOut, navStart)
@@ -1508,7 +1552,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           const nav = r.nav ? { code: 'nav_timeout', committed: r.nav.committed, stopped: r.nav.stopped, url: await out(r.nav.url) } : {}
           const leave = r.leave ? { code: 'leave_blocked', url: await out(tabs.urlOf?.(id) ?? '') } : {}
           const cut = r.evalCut ? { code: 'eval_timeout', late: true } : {}
-          return { ok: false, ...(r.mabCode ? { code: r.mabCode } : {}), ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+          return { ok: false, ...(r.mabCode ?? r.code ? { code: r.mabCode ?? r.code } : {}), ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
         }
         const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
         // M10-3(G11): 스냅숏 첫 줄 머리말 — 탭 id·작업 공간·탭 수(따로 tab list 를 부르지 않게). 아래 out(관문)을 지나 나간다.
@@ -1523,8 +1567,9 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   }
   // 마지막 거름망(M7-1): 어떤 길로 나가든(run·탭 목록·사람 차례·오류·영수증) 쿠키 값과 로그인 표 꼴 값을 가린다.
   // 쿠키 값은 모든 탭이 닿는 것을 모아 본다(한 탭의 값이 다른 탭 답에 섞여 나오는 경우까지).
+  const failShape = failShapeWith(tabs)
   return async function handle(req) {
-    const res = await inner(req)
+    const res = failShape(await inner(req))
     return gate(res, { id: typeof req?.tab === 'string' ? req.tab.trim() : null })
   }
 }
