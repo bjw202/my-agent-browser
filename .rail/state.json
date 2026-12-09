@@ -3,8 +3,12 @@
   "stage": "decide",
   "milestone": "M10",
   "step": null,
-  "waiting_for": "none",
-  "human_ask": null,
+  "waiting_for": "human",
+  "human_ask": {
+    "q": "D-16 는 A/B/C 중 무엇으로 할까요? (추천대로도 됩니다)",
+    "kind": "decide",
+    "at": "2026-12-09T03:01:46.098Z"
+  },
   "interview": {
     "asked": 4
   },
@@ -415,7 +419,7 @@
     "M8",
     "M9"
   ],
-  "updated": "2026-12-09T03:01:07.346Z",
+  "updated": "2026-12-09T03:01:46.098Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
     "at": "2026-12-09T03:01:07.346Z",

@@ -959,3 +959,4 @@
 {"t":"2026-12-09T02:53:59.772Z","event":"worker_start","stage":"decide","milestone":"M10","step":"M9-audit","agent":"codex","role":"audit","terminal":"structworker_77c0053e-10ae-4221-a819-e34ffe1031f3","dispatch":"ctx_594fffdecc52","name":"M9-audit 레일 감사 (M8·M9, 읽기 전용)","spec":".orchestration/M9-audit-spec.md","via":"orca-agent"}
 {"t":"2026-12-09T03:01:08.182Z","event":"worker_done","stage":"decide","milestone":"M10","step":"M9-audit","result":"ok","dispatch":"ctx_594fffdecc52","state":"succeeded","via":"worker done"}
 {"t":"2026-12-09T03:01:08.182Z","event":"worker_closed","stage":"decide","milestone":"M10","step":"M9-audit","terminal":"structworker_77c0053e-10ae-4221-a819-e34ffe1031f3","dispatch":"ctx_594fffdecc52"}
+{"t":"2026-12-09T03:01:46.098Z","event":"human_ask","stage":"decide","milestone":"M10","q":"D-16 는 A/B/C 중 무엇으로 할까요? (추천대로도 됩니다)","kind":"decide"}
