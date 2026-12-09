@@ -67,3 +67,22 @@ export const resolveControlOrMeta = (key, platform = process.platform) =>
   String(key).replace(/(^|\+)ControlOrMeta(?=\+|$)/gi, (_, lead) => lead + controlOrMetaKey(platform))
 // 맥 Chromium 은 CDP 로 보낸 Meta+a 키 이벤트에 편집 명령(selectAll)이 따라오지 않으면 전체 선택을 하지 않는다(M11-2 실제 앱에서 확인). 그때만 앱이 초점 칸에 selectAll 을 한 번 더 건다. 판정은 여기 한 곳.
 export const needsSelectAllAssist = (key, platform = process.platform) => platform === 'darwin' && /^Meta\+(a|KeyA)$/i.test(String(key))
+// 사이트 안내(M12-5, D-17 A): <앱 자리>/sites/<이름>.md. 폴더 0700·파일 0600 이 바른 권한이다. 안내는 레포에 두지 않는다.
+export const sitesDir = (env = process.env) => path.join(mabHome(env), 'sites')
+// 안내 이름: 글자·숫자·-·_ 만, 첫 글자는 글자나 숫자(숨은 파일·경로 나가기 거절), 32자까지.
+export const SITE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
+export const isSiteName = (name) => typeof name === 'string' && SITE_NAME_RE.test(name)
+// 안내 이름 목록: 이름 꼴이 맞는 보통 파일(링크 제외)만, 폴더 자체가 링크면 없음. 글은 읽지 않으므로 관문이 필요 없다.
+export function siteNames(dir = sitesDir()) {
+  try {
+    if (!fs.lstatSync(dir).isDirectory()) return []
+    return fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.md') && isSiteName(f.slice(0, -3)))
+      .filter((f) => { try { return fs.lstatSync(path.join(dir, f)).isFile() } catch { return false } })
+      .map((f) => f.slice(0, -3))
+      .sort()
+  } catch {
+    return []
+  }
+}

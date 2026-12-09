@@ -3,7 +3,7 @@
 import net from 'node:net'
 import path from 'node:path'
 import { MAX_TIMER_MS, NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView, errorTail } from '../main/commands.mjs'
-import { socketPath } from '../main/paths.mjs'
+import { isSiteName, siteNames, sitesDir, socketPath } from '../main/paths.mjs'
 
 export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요). 자세한 안내: mab skill
 
@@ -95,7 +95,11 @@ export function parseArgs(argv, env = process.env) {
     }
     return { script: args, session, timeoutMs }
   }
-  if (rest[0] === 'skill') return { skill: true }
+  if (rest[0] === 'skill') {
+    if (rest.length === 1) return { skill: true }
+    if (rest.length > 2 || !isSiteName(rest[1])) return { error: '쓰는 법: mab skill [<사이트 이름>] (이름은 글자·숫자·-·_ 만, 첫 글자는 글자나 숫자, 32자까지)' }
+    return { req: { op: 'site-guide', name: rest[1] }, plainText: true }
+  }
   if (rest[0] === 'login') {
     if (rest.length === 2 && rest[1] === 'forget') return { req: { op: 'login-forget' } }
     return { error: '쓰는 법: mab login forget (앱이 남긴 내 로그인을 지웁니다)' }
@@ -218,8 +222,8 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
   const p = parseArgs(argv)
   if (p.help) return out.write(HELP + '\n'), 0
   if (p.skill) {
-    const { SKILL } = await import('./skill.mjs')
-    return out.write(SKILL), 0
+    const { SKILL, siteListLine } = await import('./skill.mjs')
+    return out.write(SKILL + siteListLine(siteNames(sitesDir()))), 0
   }
   if (p.error) return err.write(`mab: ${p.error.split('\n')[0]} ${errorTail({ code: p.error === NEED_TAB ? 'need_tab' : 'usage' })}\n`), 2
   if (p.resident) {
@@ -263,6 +267,7 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     err.write(`mab: ${res.tab ? `[${res.tab}] ` : ''}${String(res.error ?? '알 수 없는 오류').split('\n')[0]} ${errorTail(res)}\n`)
     return res.code === 'usage' || res.code === 'need_tab' ? 2 : 1
   }
+  if (p.plainText) return out.write(`${String(res.data?.text ?? '')}\n${res.data?.warn ? `${res.data.warn}\n` : ''}`), 0
   out.write(JSON.stringify(res.data ?? null) + '\n')
   return 0
 }

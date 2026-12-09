@@ -88,3 +88,17 @@ mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "
 
 사진은 꼭 필요할 때만. 로그인·제출은 안 한다.
 `
+
+// `mab skill` 끝의 사이트 안내 이름 한 줄(M12-5). 기본 글과 합쳐 8192바이트를 넘지 않게 남은 바이트 안에서만 이름을 싣는다. 이름이 없으면 줄 없음.
+export function siteListLine(names, budgetBytes = 8192 - Buffer.byteLength(SKILL)) {
+  let line = '사이트 안내: mab skill'
+  let shown = 0
+  for (const n of names) {
+    const next = `${line}${shown ? ' ·' : ''} ${n}`
+    if (Buffer.byteLength(next) + 4 > budgetBytes) break // 줄 끝 줄바꿈·생략 표시 몫
+    line = next
+    shown++
+  }
+  if (!shown) return ''
+  return `${line}${shown < names.length ? ' …' : ''}\n`
+}

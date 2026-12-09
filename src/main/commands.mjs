@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { clipMark, createFrameLink, DEADLINE_MSG, resolveClips } from './frames.mjs'
 import { HUMAN_TAB, Spaces, spaceMaxTabs } from './spaces.mjs'
-import { needsSelectAllAssist, resolveControlOrMeta } from './paths.mjs'
+import { isSiteName, needsSelectAllAssist, resolveControlOrMeta, siteNames, sitesDir as defaultSitesDir } from './paths.mjs'
 import { allTabsMessage, classify, strictMessage, unknownMessage } from './strict.mjs'
 
 const isDir = (p) => {
@@ -724,7 +724,10 @@ const FINISH_GRACE_MS = 3_000 // 명령 마감 뒤 답을 가리는 끝맺음에
 export const LABEL_CMDS = new Set(['click', 'dblclick', 'hover', 'focus', 'fill', 'type', 'press', 'key', 'select', 'check', 'uncheck', 'drag', 'pick', 'upload'])
 export const LABEL_MAX = 80
 export const LABEL_USAGE = `--label 은 동작 명령(${[...LABEL_CMDS].join('·')})에만 붙입니다. 쓰는 법: mab --tab <id> click "<선택자>" --label "<짧은 설명>"`
-export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS, commandBudgetMs = COMMAND_BUDGET_MS, labelShown = () => null }) {
+// 사이트 안내 글: 관문 뒤 앞 SITE_CLIP_CHARS 자(한글 3바이트라도 32KB 안), 파일은 앞 1MB 까지만 읽는다.
+const SITE_CLIP_CHARS = 10000
+const SITE_READ_MAX = 1024 * 1024
+export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS, commandBudgetMs = COMMAND_BUDGET_MS, labelShown = () => null, sitesDir = defaultSitesDir }) {
   let lastLabel = null // 마지막으로 띄우라고 알린 설명(관문 지난 글). 시험 모드 label-state 로만 읽힌다
   // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
@@ -1360,6 +1363,50 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       return { ok: true, data: await maskAll(await withLoggedOut(info)) }
     }
     // 사람이 남긴 로그인을 지운다(M5-2). 열린 탭의 쿠키는 건드리지 않는다. 답에는 쿠키 정보가 없다.
+    // M12-5(G36, D-17 A): 사이트 안내. 글은 앱이 읽어 관문을 지난 뒤에만 돌려준다(명령줄이 파일을 직접 읽지 않음). 글 한도는 관문 뒤에 자른다.
+    if (op === 'site-guide') {
+      const name = req.name
+      if (!isSiteName(name)) return { ok: false, code: 'usage', error: '사이트 이름은 글자·숫자·-·_ 만 쓰고 첫 글자는 글자나 숫자여야 합니다(32자까지)' }
+      const dir = sitesDir()
+      const file = path.join(dir, `${name}.md`)
+      const names = () => siteNames(dir)
+      const notFound = () => ({ ok: false, code: 'site_not_found', error: `사이트 안내 ${name} 가 없습니다. ${names().length ? `있는 안내: ${names().join(' · ')}` : `안내가 하나도 없습니다(${dir} 에 <이름>.md 를 둡니다)`}` })
+      let dst
+      try {
+        dst = fs.lstatSync(dir)
+      } catch {
+        try {
+          fs.mkdirSync(dir, { recursive: true, mode: 0o700 }) // 앱이 만들 때는 0700
+          fs.chmodSync(dir, 0o700)
+        } catch {}
+        return notFound()
+      }
+      if (!dst.isDirectory()) return { ok: false, code: 'site_bad', error: 'sites 자리가 폴더가 아니거나 링크라 읽지 않았습니다' }
+      let fd
+      try {
+        fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW) // 링크 따라가기 거절
+      } catch (e) {
+        return e?.code === 'ENOENT' ? notFound() : { ok: false, code: 'site_bad', error: `사이트 안내 ${name} 는 보통 파일이 아니거나(링크 등) 읽을 수 없어 읽지 않았습니다` }
+      }
+      try {
+        const st = fs.fstatSync(fd)
+        if (!st.isFile()) return { ok: false, code: 'site_bad', error: `사이트 안내 ${name} 는 보통 파일이 아니라 읽지 않았습니다` }
+        const buf = Buffer.alloc(Math.min(st.size, SITE_READ_MAX))
+        fs.readSync(fd, buf, 0, buf.length, 0)
+        let text = buf.toString('utf8')
+        if (text.endsWith('\uFFFD') && st.size > buf.length) text = text.slice(0, -1) // 읽기 한도에서 잘린 글자
+        const more = st.size > buf.length || [...text].length > SITE_CLIP_CHARS
+        const loose = []
+        if (dst.mode & 0o077) loose.push('폴더')
+        if (st.mode & 0o077) loose.push('파일')
+        const warn = loose.length ? `주의: sites ${loose.join('·')} 권한이 느슨합니다(0700·0600 이어야 함). 고치기: chmod 700 '${dir}'; chmod 600 '${file}'` : ''
+        // 글 → 표지로 싸서 관문 → 표지 풀며 자르기(관문 뒤 자르기). 더 있음 줄도 같은 관문을 지난다.
+        const masked = await maskAll(clipMark(text, SITE_CLIP_CHARS))
+        return { ok: true, data: { text: `${masked}${more ? `\n… 더 있음(앞 ${SITE_CLIP_CHARS}자만 보임)` : ''}`, ...(warn ? { warn: await maskAll(warn) } : {}) } }
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
     if (op === 'login-forget') {
       if (typeof loginKeep?.forget !== 'function') return { ok: false, code: 'login_keep_off', error: '로그인 유지가 켜져 있지 않아 지울 수 없습니다' }
       let had
