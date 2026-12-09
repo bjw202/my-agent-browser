@@ -443,11 +443,11 @@
     "M8",
     "M9"
   ],
-  "updated": "2026-12-09T03:05:36.874Z",
+  "updated": "2026-12-09T03:09:41.623Z",
   "busy": {
-    "who": "claude:270c7f0f-d393-4174-9a45-e1bd9ed38d97",
-    "at": "2026-12-09T03:05:36.869Z",
-    "cmd": "status"
+    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
+    "at": "2026-12-09T03:09:41.623Z",
+    "cmd": "worker done M10-1-check"
   },
-  "leader_session": "270c7f0f-d393-4174-9a45-e1bd9ed38d97"
+  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }

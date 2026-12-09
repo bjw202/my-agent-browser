@@ -968,3 +968,5 @@
 {"t":"2026-12-09T03:05:13.185Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"step-start","step":"M10-1"}
 {"t":"2026-12-09T03:05:13.187Z","event":"step_start","stage":"milestone","milestone":"M10","step":"M10-1","role":"고침"}
 {"t":"2026-12-09T03:05:38.468Z","event":"worker_start","stage":"milestone","milestone":"M10","step":"M10-1-check","agent":"claude","role":"check","terminal":"structworker_967be8ee-1878-4098-a613-df5580bb8411","dispatch":"ctx_c5f400fa0e9c","name":"M10-1-check M9 레일 감사 must 의 재현 시험 쓰기","spec":".orchestration/M10-1-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T03:09:47.801Z","event":"worker_done","stage":"milestone","milestone":"M10","step":"M10-1-check","result":"ok","dispatch":"ctx_c5f400fa0e9c","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T03:09:47.802Z","event":"worker_closed","stage":"milestone","milestone":"M10","step":"M10-1-check","terminal":"structworker_967be8ee-1878-4098-a613-df5580bb8411","dispatch":"ctx_c5f400fa0e9c"}

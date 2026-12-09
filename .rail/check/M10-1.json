@@ -1,0 +1,6 @@
+{"must":[
+{"what":"#1 같은 칸 안 이름 같은 단추 둘의 DOM 순서만 바뀌면 옛 ref click 이 다른 단추를 누른다","repro":".rail/check/M10-1/must1-same-frame-reorder.test.mjs","before":"실제 앱: 옛 첫 ref click ok=true 인데 눌린 것=\"B\"(다른 단추); 대조(순서 그대로 A 다음 B)는 통과"},
+{"what":"#2 55초 마감이 자물쇠를 안/짧게 기다린 공유 길에서 빠져 만료돼도 엔진에 가고 긴 엔진 한도가 그대로 쓰인다","repro":".rail/check/M10-1/must2-deadline-all-paths.test.mjs (+ 실제 앱 긴 시험 must2-real-wait-61s.test.mjs)","before":"만료 deadline 인데 엔진 호출 1회(timeoutMs 70000)·command_timeout 아님; 마감 1.5초 핸들러 wait 가 4006ms 뒤 ok; 실제 앱 wait 61000 --timeout 70000 은 60초 넘겨 성공"},
+{"what":"#3 이은 snapshot 이 자식 칸 snapshot 직후 대화 상자로 끝나면 frame main 이 막혀 엔진이 자식 칸에 남고 다음 get 이 거기서 돈다","repro":".rail/check/M10-1/must3-stitch-return-main.test.mjs","before":"대화 상자 끝맺음: 다음 get 이 자식 칸 ctx=\"0\" 에서 돎(기대 ''). 사람 차례 끝맺음·정상 끝맺음은 통과(대조)"},
+{"what":"#4 자물쇠를 기다린 뒤 엔진 직전에 엄격 표지·문서 세대를 다시 보지 않아 옛 판정으로 명령이 나간다","repro":".rail/check/M10-1/must4-recheck-after-lock.test.mjs","before":"엄격 표지·문서 세대 변경 둘 다 get attr 이 엔진에 1회 감(기대 0회, strict_tab/doc_changed); 변경 없음 대조는 통과"}
+],"nice":[]}
