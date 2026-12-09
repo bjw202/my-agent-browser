@@ -1170,3 +1170,6 @@
 {"t":"2026-12-09T09:44:21.398Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-start","step":"M11-3"}
 {"t":"2026-12-09T09:44:21.401Z","event":"step_start","stage":"milestone","milestone":"M11","step":"M11-3","role":"기능"}
 {"t":"2026-12-09T09:44:24.038Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-3","agent":"claude","role":"feature","terminal":"structworker_28243176-cc20-47ab-b7dc-a7c2ca9add2f","dispatch":"ctx_47329a930d5e","name":"M11-3 파일 고르기 가로채기(G9) — 운영체제 창 없이 정한 파일 넣기","spec":".orchestration/M11-3-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T10:01:59.757Z","event":"worker_done","stage":"milestone","milestone":"M11","step":"M11-3","result":"ok","dispatch":"ctx_47329a930d5e","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T10:01:59.758Z","event":"worker_closed","stage":"milestone","milestone":"M11","step":"M11-3","terminal":"structworker_28243176-cc20-47ab-b7dc-a7c2ca9add2f","dispatch":"ctx_47329a930d5e"}
+{"t":"2026-12-09T10:02:02.121Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-3-check","agent":"claude","role":"check","terminal":"structworker_fcfad64e-773b-4ff7-b410-09513c23c8b0","dispatch":"ctx_ab3ab8e372cf","name":"M11-3-check 파일 고르기 가로채기(G9, pick) 확인","spec":".orchestration/M11-3-check-spec.md","via":"orca-agent"}
