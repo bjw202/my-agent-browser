@@ -1002,3 +1002,6 @@
 {"t":"2026-12-09T04:07:26.677Z","event":"worker_closed","stage":"milestone","milestone":"M10","step":"M10-1","terminal":"structworker_e537b507-b388-4b46-8136-48828f777694","dispatch":"ctx_eb64ec5a0dfe"}
 {"t":"2026-12-09T04:07:26.795Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"step-done","step":"M10-1"}
 {"t":"2026-12-09T04:07:26.796Z","event":"step_done","stage":"milestone","milestone":"M10","step":"M10-1","role":"고침","note":"감사 must 4 고침(d3c910c)·find 채우기 거짓 성공 닫음(판정 다, 660f95c). 리더 직접: 잠긴 재현 58/59(실패 1 = retired 옛 late-password-find (다), 판정 다로 뜻이 바뀜), node --test 535/535, verify T-03~T-07 5/5, 실제 앱 긴 시험 56.5초 command_timeout, 앞 앱 Orca 그대로, 남은 데몬 0","commit":"660f95c"}
+{"t":"2026-12-09T04:07:44.970Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"step-start","step":"M10-2"}
+{"t":"2026-12-09T04:07:44.973Z","event":"step_start","stage":"milestone","milestone":"M10","step":"M10-2","role":"기능"}
+{"t":"2026-12-09T04:08:16.945Z","event":"worker_start","stage":"milestone","milestone":"M10","step":"M10-2","agent":"claude","role":"feature","terminal":"structworker_4091d648-5974-466c-b0cd-0a3066c22bef","dispatch":"ctx_3858726fa3f2","name":"M10-2 과제 T14·T15·T16·T22 와 M9 끝 바이트 기준 재기","spec":".orchestration/M10-2-spec.md","via":"orca-agent"}
