@@ -711,6 +711,7 @@ export const INPUT_COMMAND_SAMPLES = [
 ]
 // 글 넣기가 탭 독점을 기다리는 시간. 앞 일(대화 상자를 연 click 등)은 이 대화 상자가 풀려야 끝나므로 오래 기다리면 서로 기다린다: 이 시간 뒤에는 자물쇠 없이 같은 확인(send 안)만 하고 보낸다
 const DIALOG_LOCK_WAIT_MS = 800
+const DIALOG_CHANGED_TEXT = '글을 넣으려 확인한 대화 상자가 넣기 직전에 바뀌어(다른 상자가 떴거나 닫힘) 글을 넣지 않았습니다. mab dialog status 로 지금 상자를 보고 다시 하세요'
 // dialog 가 가로채기를 켜는 데 기다리는 시간. 대화 상자가 뜬 쪽은 켜기 답이 가끔 3초 가까이 안 와(T-05 alert 꼴이 0.5초를 넘음), 짧게 기다려 못 켜면 켜지 않은 채 푼다
 const DIALOG_CHOOSER_WAIT_MS = 150
 const DIALOG_LOCK_BUSY_MSG = '이 탭에서 다른 명령이 아직 끝나지 않아 대화 상자에 글을 넣지 않았습니다. 글 없이 dialog accept 로 수락하거나 dialog dismiss 로 거절하고, 끝난 뒤 다시 하세요'
@@ -1657,6 +1658,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
               const h = tabs.humanTurnOf?.(id)
               if (tabs.strictOf?.(id) || localStrict.has(id) || (h && h.reason !== 'handoff' && !helperAllowed(req, id))) return { stop: { code: 'strict_tab', error: PROMPT_TEXT_STRICT_MSG } }
               if (docGen(id) !== genNow) return { stop: { code: 'doc_changed', error: DOC_CHANGED_TEXT } }
+              // M12-1: 확인한 대화 상자와 글 넣는 순간의 상자가 같은 것인지(독점 정상 길·800ms 예외 길 모두 이 한 자리)
+              if (tabs.dialogOf?.(id) !== dialog) return { stop: { code: 'dialog_changed', error: DIALOG_CHANGED_TEXT } }
             }
             return { done: await tabs.handleDialog(id, args[1] === 'accept', args[1] === 'accept' ? args[2] : undefined) }
           }
@@ -1685,7 +1688,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
               const h = tabs.humanTurnOf?.(id)
               if (!ev) pr = { success: false, data: null, mabCode: 'no_chooser', error: `누른 곳이 파일 고르기 창을 열지 않았습니다(${files.length}개 파일은 넣지 않음). 누를 곳이 올리기 단추인지 snapshot 으로 보세요. input[type=file] 자체에는 upload <칸> <파일> 을 씁니다` }
               else if (!strict && (tabs.strictOf?.(id) || localStrict.has(id))) pr = { success: false, data: null, mabCode: 'strict_tab', error: '누르는 사이 이 탭이 로그인한 탭이 되어 파일을 넣지 않았습니다' }
-              else if (!helperAllowed(req, id) && h && h.reason !== 'handoff') pr = { success: false, data: null, mabCode: 'human_turn', error: humanTurnMessage(id, h.reason) }
+              else if (!helperAllowed(req, id) && h) pr = { success: false, data: null, mabCode: 'human_turn', error: humanTurnMessage(id, h.reason) }
               else if (docGen(id) !== genNow) pr = { success: false, data: null, mabCode: 'doc_changed', error: DOC_CHANGED_TEXT }
               else if (ev.mode !== 'selectMultiple' && files.length > 1) pr = { success: false, data: null, mabCode: 'usage', error: `이 고르기는 파일 하나만 받습니다(${files.length}개를 줌). ${USE_PICK}` }
               else if (!(await tabs.chooserFill(id, ev, files))) pr = { success: false, data: null, mabCode: 'pick_failed', error: '파일을 넣지 못했습니다(고르기 대상이 사라졌을 수 있음). 다시 시도하세요' }
@@ -1778,8 +1781,10 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         if (mine?.superseded && !r.success) r = { success: false, data: null, mabCode: 'superseded', error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
-          await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
-          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => withChooser(id, view, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx })))
+          // M12-1: 재시도의 scrollintoview 도 파일 고르기 가로채기 안에서(열렸으면 창 없이 취소하고 no_file)
+          const sc = await runUntilDialog(id, () => withChooser(id, view, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx })))
+          if (sc?.mabCode === 'no_file' || sc?.mabCode === 'chooser_unavailable') r = sc
+          else if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => withChooser(id, view, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx })))
         }
       }
       // M11-2(G24): 맥에서 엔진의 Meta+a 는 전체 선택이 안 되므로(편집 명령 없음) 엔진이 성공한 뒤 앱이 같은 탭에 selectAll 을 건다. 이미 입력 확인(넣기 한 자리)을 지난 명령에만.
