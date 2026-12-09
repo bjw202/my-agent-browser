@@ -1328,3 +1328,6 @@
 {"t":"2026-12-09T15:50:21.977Z","event":"worker_closed","stage":"milestone","milestone":"M12","step":"M12-2","terminal":"structworker_9a7f51bb-8c97-4c34-9a9c-af44dea7d68e","dispatch":"ctx_657e8bba57e4"}
 {"t":"2026-12-09T16:06:38.677Z","event":"gate_passed","stage":"milestone","milestone":"M12","target":"step-done","step":"M12-2"}
 {"t":"2026-12-09T16:06:38.678Z","event":"gate_blocked","stage":"milestone","milestone":"M12","target":"feature-check","step":"M12-2","problems":["M12-2 의 확인 기록 .rail/check/M12-2.json 이 없습니다 (확인 작업자 M12-2-check 가 씁니다)"]}
+{"t":"2026-12-09T16:07:10.223Z","event":"worker_start","stage":"milestone","milestone":"M12","step":"M12-2-check","agent":"claude","role":"check","terminal":"structworker_e7dba073-3efd-477c-b69f-a6e61d90ad7e","dispatch":"ctx_b76b3e1290e8","name":"M12-2-check 끝낸·주인 없는 작업 공간 되찾기와 탭 수 한도 확인","spec":".orchestration/M12-2-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T16:08:18.579Z","event":"worker_done","stage":"milestone","milestone":"M12","step":"M12-2-check","result":"ok","dispatch":"ctx_b76b3e1290e8","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T16:08:18.580Z","event":"worker_closed","stage":"milestone","milestone":"M12","step":"M12-2-check","terminal":"structworker_e7dba073-3efd-477c-b69f-a6e61d90ad7e","dispatch":"ctx_b76b3e1290e8"}
