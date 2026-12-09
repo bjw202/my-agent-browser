@@ -3,27 +3,32 @@
     {
       "what": "이전 스냅숏 ref가 다른 칸의 같은 이름 단추를 누른다. name 자체가 바뀌거나 같은 src 칸끼리 순서가 바뀌어도 저장한 key·nth·total이 일치한다. 삭제와 삽입을 막은 M9-2 고침이 칸 정체를 보장하지 못한다.",
       "where": "src/main/frames.mjs:139,201,430",
-      "repro": "로컬 시험 앱에서 같은 이름의 단추를 둔 두 iframe을 스냅숏으로 보고, 바깥 단추로 두 iframe의 name만 맞바꾼 뒤 첫 칸 단추의 기존 ref를 click하면 ok=true이고 두 번째 칸 글이 CLICKED B로 바뀐다. 같은 src 칸 순서 바꾸기도 모형에서 다른 칸을 눌렀다."
+      "repro": "로컬 시험 앱에서 같은 이름의 단추를 둔 두 iframe을 스냅숏으로 보고, 바깥 단추로 두 iframe의 name만 맞바꾼 뒤 첫 칸 단추의 기존 ref를 click하면 ok=true이고 두 번째 칸 글이 CLICKED B로 바뀐다. 같은 src 칸 순서 바꾸기도 모형에서 다른 칸을 눌렀다.",
+      "fixed": "M9-6 4ffb737"
     },
     {
       "what": "이은 스냅숏이 maskPolicy를 두 번 지난다. 칸만 보기에도 같은 경로가 적용된다. D-15가 요구한 한 번을 어기며 두 번째 호출은 비밀 목록을 다시 읽는다.",
       "where": "src/main/commands.mjs:1329–1349",
-      "repro": "tests/m9-2-frame-link.test.mjs의 모형에서 heading을 포함한 maskPolicy.apply 호출만 세고 snapshot을 한 번 부르면 2회다."
+      "repro": "tests/m9-2-frame-link.test.mjs의 모형에서 heading을 포함한 maskPolicy.apply 호출만 세고 snapshot을 한 번 부르면 2회다.",
+      "deferred": "재현 안 됨: 칸 없는 쪽을 포함한 모든 명령이 원래 두 겹(실행 안 + 마지막 거름망)으로 거르고 칸이 더하는 관문 호출은 0 — 회귀 시험 .rail/check/M9-6/must2-gate-once.test.mjs 로 지킴"
     },
     {
       "what": "연결 교체 뒤 이전 setAutoAttach의 늦은 완료가 새 연결의 대기 카운트를 줄여, 엔진이 놓치는 시점에 새 연결의 칸 알림을 보낸다. 전달 대상이 바뀌는 누출은 확인되지 않았고, 연결 교체 시 다른 출처 칸이 다시 보이지 않을 수 있다.",
       "where": "src/vendor/orca/cdp-debugger-channel.mjs:152–186,230",
-      "repro": "node --test '.rail/check/M9-1/*.test.mjs'의 세 번째 시험에서 새 연결의 setAutoAttach 응답 전에 attach가 도착한다."
+      "repro": "node --test '.rail/check/M9-1/*.test.mjs'의 세 번째 시험에서 새 연결의 setAutoAttach 응답 전에 attach가 도착한다.",
+      "fixed": "M9-6 4ffb737"
     },
     {
       "what": "새 탭별 잠금은 대기 시간이 제한되지 않는다. 대기 뒤 칸 이동·스냅숏의 개별 엔진 한도가 다시 시작되고, 20초 기준은 칸 진입 시작 전 한 번만 본다. 따라서 명령 전체에 대한 D-14 60초 한도가 없다.",
       "where": "src/main/frames.mjs:64–99,228–301,321–365,494–541",
-      "repro": "makeLock 대기와 frameView의 walkTo를 소스에서 추적하면 대기 종료 뒤에 각각 10초 한도의 엔진 호출 여러 개를 시작하며, 요청 시점부터의 마감이나 큐 취소가 없다."
+      "repro": "makeLock 대기와 frameView의 walkTo를 소스에서 추적하면 대기 종료 뒤에 각각 10초 한도의 엔진 호출 여러 개를 시작하며, 요청 시점부터의 마감이나 큐 취소가 없다.",
+      "fixed": "M9-6 4ffb737"
     },
     {
       "what": "설계 결정 거리(주인 질문). 일반 공유 실행과 frameSelect는 잠금을 얻은 뒤 사람 차례를 다시 확인하지 않는다. lazyRun의 마지막 recheck만으로는 새 대기 구간에서 바뀐 사람 차례를 전체 명령에 적용할 수 없다. 비밀번호 입력·읽기가 새로 성공한 증거는 없다.",
       "where": "src/main/commands.mjs:1197,1276 및 src/main/frames.mjs:114,467,524–540",
-      "repro": "소스 검토에서 잠금 뒤 실행 경로의 사람 차례 확인 누락을 확인했다. 별도 동적 우회 재현은 수행하지 않았다."
+      "repro": "소스 검토에서 잠금 뒤 실행 경로의 사람 차례 확인 누락을 확인했다. 별도 동적 우회 재현은 수행하지 않았다.",
+      "deferred": "주인 질문 중(조정자가 올림 2026-12-09: 보기 가 엔진에 보내기 직전 한 자리에서 사람 차례·대화 상자를 늘 확인(추천) / 나 자물쇠 뒤에만). 재현 .rail/check/M9-6/must5-human-turn-after-lock.test.mjs 잠금(지금 3 실패), 답 뒤 고침 step"
     }
   ],
   "nice": [
