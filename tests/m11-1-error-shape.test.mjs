@@ -8,7 +8,8 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createHandler, errorTail } from '../src/main/commands.mjs'
+import { SKILL } from '../src/cli/skill.mjs'
+import { argShapeError, createHandler, engineView, errorTail } from '../src/main/commands.mjs'
 import { main } from '../src/cli/mab.mjs'
 import { startServer } from '../src/main/server.mjs'
 
@@ -145,6 +146,8 @@ const WRONG = [
   { argv: ['--tab', 't1', 'dialog', 'bogus'], want: /쓰는 법: mab --tab t1 dialog accept/ },
   { argv: ['--tab', 't1', 'wait'], want: /쓰는 법: mab --tab t1 wait / },
   { argv: ['--tab', 't1', 'select', '#s'], want: /쓰는 법: mab --tab t1 select / },
+  { argv: ['--tab', 't1', '--bogus', 'get', 'title'], want: /쓰는 법: mab --tab <id> <명령>/ },
+  { argv: ['--tab', 't1', 'open', 'http://x', '--timeout', 'abc'], want: /--timeout 값이 숫자가 아닙니다.*쓰는 법: --timeout/ },
   { argv: ['--tab', 't1', 'wait-human', '--bogus'], want: /쓰는 법: mab --tab <id> wait-human/ },
   { argv: ['--tab', 't1', 'takeover', 'x'], want: /쓰는 법: mab --tab <id> takeover/ },
   { argv: ['--tab', 't1', 'open', 'http://x', '--timeout', '0'], want: /쓰는 법: --timeout <1 이상의 밀리초>/ },
@@ -234,4 +237,24 @@ test('mab js: 실패 줄 끝에도 [code 상태] 가 붙고(종료 코드 1), �
   const t = await cli(n.handle, ['js', '-e', 'await tab("t1").run("open", "http://127.0.0.1:9/slow", "--timeout", "600")'])
   assert.equal(t.code, 1)
   assert.match(t.stderr.split('\n')[0], /\[nav_timeout url=http:\/\/127\.0\.0\.1:9\/fast committed=false stopped=true\]$/)
+})
+
+test('맞는 wait 꼴 전부는 바른 꼴 거절에 걸리지 않는다 (엔진 공통 옵션을 뺀 길이가 1 이어도)', () => {
+  for (const a of [['wait', '--text', '끝'], ['wait', '--load'], ['wait', '--load', 'networkidle'], ['wait', '--fn', '1'], ['wait', '--url', '**/x'], ['wait', '#a', '--timeout', '500'], ['wait', '500'], ['click', '#a', '--new-tab'], ['select', '#s', '--index', '2'], ['open', '--headed', 'http://x']])
+    assert.equal(argShapeError('t1', engineView(a)), null, a.join(' '))
+  assert.match(argShapeError('t1', engineView(['wait'])), /쓰는 법: mab --tab t1 wait /)
+})
+
+test('관문: 가짜 탭에 lastSecretsOf 가 없어도 dialog 필드의 비밀번호 칸 값은 그 자리에서 새로 읽어 가린다', async () => {
+  const { handle } = fake({ tabs: { list: () => [{ id: 't1' }], passwordInfo: async () => ({ count: 1, values: [PW], focused: false }), dialogOf: () => ({ type: 'alert', message: `비번 ${PW}` }) } })
+  const r = await run(handle, ['get', 'title'])
+  assert.equal(r.code, 'dialog_open')
+  clean(JSON.stringify(r), '소켓 답')
+  assert.match(r.dialog.message, /가림/)
+})
+
+test('mab skill 에 오류 꼴 한 줄이 있고 8192바이트 안', () => {
+  assert.ok(Buffer.byteLength(SKILL) <= 8192, `${Buffer.byteLength(SKILL)}바이트`)
+  assert.match(SKILL, /\[code url=… committed=…\]/)
+  assert.match(SKILL, /쓰는 법: mab …/)
 })

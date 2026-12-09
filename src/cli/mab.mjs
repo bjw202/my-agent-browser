@@ -145,7 +145,7 @@ export function parseArgs(argv, env = process.env) {
       if (Number.isFinite(n)) {
         if (n < 1) return { error: '쓰는 법: --timeout <1 이상의 밀리초> (예: mab --tab t1 open <주소> --timeout 5000)' }
         args[ti + 1] = String(Math.ceil(n))
-      }
+      } else if (!args[ti + 1].startsWith('-')) return { error: `--timeout 값이 숫자가 아닙니다: ${args[ti + 1].slice(0, 40)}. 쓰는 법: --timeout <1 이상의 밀리초> (예: mab --tab t1 open <주소> --timeout 5000)` }
     }
   }
   const at = PATH_ARG[args[0]]

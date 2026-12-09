@@ -131,17 +131,18 @@ export function argShapeError(id, view) {
   return null
 }
 // 실패 답 마무리: code 가 없으면 engine_error 한 낱말, 대화 상자·사람 차례 상태 필드를 싣는다. 값은 바깥 관문(gate)을 지난 뒤 나간다.
-export const failShapeWith = (tabs) => (res) => {
+export const failShapeWith = (tabs, mask = async (v) => v) => async (res) => {
   if (!res || res.ok !== false) return res
   const out = { ...res }
   if (typeof out.code !== 'string' || !out.code) out.code = 'engine_error'
   if (out.code === 'dialog_open' && out.dialog === undefined && out.tab) {
     const d = tabs.dialogOf?.(out.tab)
-    if (d) out.dialog = { type: String(d.type ?? ''), ...(d.message ? { message: clipMark(String(d.message), 80) } : {}) }
+    // 글은 기존 오류 글(dialogMessage)과 같은 길로: 모든 탭의 비밀번호 칸 값을 그 자리에서 새로 읽어 가린 뒤 자른다
+    if (d) out.dialog = await mask({ type: String(d.type ?? ''), ...(d.message ? { message: clipMark(String(d.message), 80) } : {}) })
   }
   if (out.code === 'human_turn' && out.reason === undefined && out.tab) {
     const why = tabs.humanTurnOf?.(out.tab)?.reason
-    if (why) out.reason = String(why)
+    if (why) out.reason = await mask(String(why))
   }
   return out
 }
@@ -668,7 +669,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       while (!stop && !tabs.dialogOf?.(id) && !tabs.basicAuthOf?.(id)) await sleep(50)
       if (stop) return null
       if (tabs.dialogOf?.(id)) return { success: true, data: { dialogOpened: true } }
-      return { success: false, error: '기본 인증을 기다리는 중 — 사람 차례입니다. 사람이 앱 창에서 넣을 때까지 이 탭은 열리지 않습니다. mab --tab ' + id + ' wait-human 으로 기다리세요' }
+      return { success: false, mabCode: 'human_turn', error: '기본 인증을 기다리는 중 — 사람 차례입니다. 사람이 앱 창에서 넣을 때까지 이 탭은 열리지 않습니다. mab --tab ' + id + ' wait-human 으로 기다리세요' }
     })()
     return (await Promise.race([job, seen])) ?? job
   }
@@ -1228,7 +1229,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       // 시험 도우미 표지는 시험 모드 앱만 받는다. 아니면 무엇이든 한 줄로 거절한다(M4-4 리뷰 must 4).
       if (req.helper !== undefined && !(testMode && req.helper === true)) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG }
       // 명령 이름보다 앞에 옵션을 두면(예: --json batch) 아래 검사가 명령 이름을 잘못 읽는다. 명령 이름을 먼저 쓰게 한다(M2-1 확인).
-      if (req.args[0].startsWith('-')) return { ok: false, code: 'usage', error: `명령 이름을 먼저 적으세요 (옵션은 명령 뒤에): ${req.args[0]} …` }
+      if (req.args[0].startsWith('-')) return { ok: false, code: 'usage', error: `명령 이름을 먼저 적으세요 (옵션은 명령 뒤에): ${req.args[0]} … 쓰는 법: mab --tab <id> <명령> [인자 …] [옵션]` }
       const loc = locSelector(req.args)
       if (loc?.error) return { ok: false, code: 'usage', error: loc.error }
       const nth = nthSelector(loc ? loc.args : req.args)
@@ -1453,11 +1454,11 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         const waiting = tabs.armDownload(id, savePath, timeout)
         r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
         // 누르자 대화 상자가 뜨면 내려받기는 시작되지 않는다: 걸어 둔 경로를 풀고 곧바로 알린다
-        if (r.success && r.data?.dialogOpened) r = { success: false, error: dialogMessage(id, tabs.dialogOf(id) ?? { type: 'alert', message: '' }) }
+        if (r.success && r.data?.dialogOpened) r = { success: false, mabCode: 'dialog_open', error: dialogMessage(id, tabs.dialogOf(id) ?? { type: 'alert', message: '' }) }
         if (!r.success) tabs.disarmDownload?.(id)
         if (r.success) {
           const rec = await waiting
-          r = rec && rec.state === 'completed' ? { success: true, data: rec } : { success: false, error: rec ? `내려받기가 끝나지 않았습니다 (${rec.state}${rec.error ? `: ${rec.error}` : ''})` : `${timeout / 1000}초 안에 내려받기가 시작되지 않았습니다. 누를 곳이 파일 링크인지 snapshot 으로 보세요` }
+          r = rec && rec.state === 'completed' ? { success: true, data: rec } : { success: false, mabCode: 'download_failed', error: rec ? `내려받기가 끝나지 않았습니다 (${rec.state}${rec.error ? `: ${rec.error}` : ''})` : `${timeout / 1000}초 안에 내려받기가 시작되지 않았습니다. 누를 곳이 파일 링크인지 snapshot 으로 보세요` }
         }
       } else if (args[0] === 'wait' && args[1] === '--url' && (!args[2] || args[2].startsWith('--'))) {
         return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> wait --url <주소 무늬> [--timeout ms]', tab: id }
@@ -1567,9 +1568,9 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   }
   // 마지막 거름망(M7-1): 어떤 길로 나가든(run·탭 목록·사람 차례·오류·영수증) 쿠키 값과 로그인 표 꼴 값을 가린다.
   // 쿠키 값은 모든 탭이 닿는 것을 모아 본다(한 탭의 값이 다른 탭 답에 섞여 나오는 경우까지).
-  const failShape = failShapeWith(tabs)
+  const failShape = failShapeWith(tabs, maskAll)
   return async function handle(req) {
-    const res = failShape(await inner(req))
+    const res = await failShape(await inner(req))
     return gate(res, { id: typeof req?.tab === 'string' ? req.tab.trim() : null })
   }
 }
