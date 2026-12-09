@@ -99,6 +99,62 @@ const candidatesCode = (selector) => `((sel) => {
   const pick = [...rows.filter((r) => r.vis && !r.pw), ...rows.filter((r) => !r.vis && !r.pw)].slice(0, 3).sort((a, b) => rows.indexOf(a) - rows.indexOf(b))
   return { total: rows.length, vis: rows.filter((r) => r.vis).length, items: pick.map((r) => ({ n: r.n, tag: r.tag, vis: r.vis, text: r.vis ? label(r.e) : '' })) }
 })(${JSON.stringify(String(selector))})`
+// M10-5-fix: find role|text|label 이 엔진에서 고르는 요소와 같은 뜻으로 센다(읽기만, 쪽 DOM 불변). 엔진 0.43.0 을 직접 눌러 본 맞춤(2026-12-09):
+//  text  = 쪽 모든 요소 중 자식 요소가 없는 것(leaf)의 textContent 에 글이 들어 있는 첫 요소(--exact 가 아니면 대소문자 무시 부분 일치). 숨은 것이 첫째면 엔진이 not visible 로 실패, 보이는 것이 둘 이상이면 첫째를 누른다.
+//  role  = 역할(속성 role 의 첫 유효 토큰, 없으면 태그의 기본 역할)이 같고 이름이 맞는 보이는 요소(--exact 면 이름이 같음, 아니면 대소문자 무시 부분 일치). 숨은 것은 건너뛴다.
+//  label = 라벨 글이 맞는 칸. 엔진의 맞춤은 확인하지 못해 라벨·aria-label 어느 쪽이든 맞으면 센다(넉넉하게 세어 애매하면 거절 쪽).
+// 이름 후보는 aria-labelledby·aria-label·value(버튼 입력)·라벨·title·alt·글 중 어느 하나라도 맞으면 센다(엔진이 고를 후보를 넉넉하게: 엉뚱한 곳 누르기가 헛거절보다 나쁘다).
+// 보이는 것은 느슨하게(자리가 있고 visibility 가 hidden 이 아님) 센다. 돌려주는 것은 개수와 태그뿐이고 쪽의 글은 읽어 내보내지 않는다.
+const semanticCode = (spec) => `((spec) => {
+  const norm = (s) => String(s == null ? '' : s).replace(/\\s+/g, ' ').trim()
+  const lax = (e) => { try { const r = e.getClientRects(); return r.length > 0 && getComputedStyle(e).visibility !== 'hidden' } catch { return false } }
+  const hiddenTree = (e) => { try { return !!e.closest('[aria-hidden="true"]') } catch { return false } }
+  const want = String(spec.value ?? '')
+  const ex = !!spec.exact
+  const hit = (s) => { if (s == null) return false; const t = String(s); return ex ? t === want || norm(t) === norm(want) : norm(t).toLowerCase().includes(norm(want).toLowerCase()) }
+  const all = []
+  const walk = (root) => { for (const e of root.querySelectorAll('*')) { all.push(e); if (e.shadowRoot) walk(e.shadowRoot) } }
+  try { walk(document) } catch { return null }
+  const VALID = new Set(['alert','alertdialog','application','article','banner','blockquote','button','caption','cell','checkbox','code','columnheader','combobox','complementary','contentinfo','definition','deletion','dialog','directory','document','emphasis','feed','figure','form','generic','grid','gridcell','group','heading','img','insertion','link','list','listbox','listitem','log','main','mark','marquee','math','meter','menu','menubar','menuitem','menuitemcheckbox','menuitemradio','navigation','none','note','option','paragraph','presentation','progressbar','radio','radiogroup','region','row','rowgroup','rowheader','scrollbar','search','searchbox','separator','slider','spinbutton','status','strong','subscript','superscript','switch','tab','table','tablist','tabpanel','term','textbox','time','timer','toolbar','tooltip','tree','treegrid','treeitem'])
+  const roleOf = (e) => {
+    const tok = (e.getAttribute('role') || '').trim().toLowerCase().split(/\\s+/).find((t) => VALID.has(t))
+    if (tok) return tok
+    const t = e.tagName.toLowerCase(); const ty = String(e.getAttribute('type') || 'text').toLowerCase()
+    if (t === 'button') return 'button'
+    if (t === 'a' || t === 'area') return e.hasAttribute('href') ? 'link' : 'generic'
+    if (/^h[1-6]$/.test(t)) return 'heading'
+    if (t === 'input') return ['button', 'submit', 'reset', 'image'].includes(ty) ? 'button' : ty === 'checkbox' ? 'checkbox' : ty === 'radio' ? 'radio' : ty === 'range' ? 'slider' : ty === 'number' ? 'spinbutton' : ty === 'search' ? (e.hasAttribute('list') ? 'combobox' : 'searchbox') : ['hidden', 'file', 'color', 'date', 'datetime-local', 'month', 'time', 'week'].includes(ty) ? 'generic' : e.hasAttribute('list') ? 'combobox' : 'textbox'
+    if (t === 'textarea') return 'textbox'
+    if (t === 'select') return e.multiple || Number(e.size) > 1 ? 'listbox' : 'combobox'
+    return ({ img: 'img', li: 'listitem', ul: 'list', ol: 'list', nav: 'navigation', main: 'main', table: 'table', tr: 'row', td: 'cell', th: 'columnheader', form: 'form', section: 'region', article: 'article', aside: 'complementary', header: 'banner', footer: 'contentinfo', dialog: 'dialog', option: 'option', progress: 'progressbar', hr: 'separator', summary: 'button', fieldset: 'group', details: 'group', meter: 'meter', output: 'status', p: 'paragraph' })[t] || 'generic'
+  }
+  const names = (e) => {
+    const out = []
+    const lb = e.getAttribute('aria-labelledby')
+    if (lb) out.push(lb.split(/\\s+/).map((id) => { const r = e.getRootNode().getElementById ? e.getRootNode().getElementById(id) : null; return r ? r.textContent : '' }).join(' '))
+    out.push(e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('alt'), e.getAttribute('placeholder'))
+    const t = e.tagName.toLowerCase(); const ty = String(e.getAttribute('type') || '').toLowerCase()
+    if (t === 'input' && ['button', 'submit', 'reset'].includes(ty)) out.push(e.value, e.getAttribute('value'))
+    try { if (e.labels) for (const l of e.labels) out.push(l.textContent) } catch {}
+    out.push(e.textContent)
+    return out
+  }
+  const pwOf = (e) => e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'password'
+  let rows = []
+  if (spec.kind === 'text') {
+    rows = all.filter((e) => e.children.length === 0 && hit(e.textContent) && !/^(SCRIPT|STYLE|TITLE|META|LINK|HEAD)$/.test(e.tagName)).map((e) => ({ e, vis: lax(e) }))
+  } else if (spec.kind === 'role') {
+    const rl = String(spec.role || '').toLowerCase()
+    rows = all.filter((e) => roleOf(e) === rl && (!spec.hasName || names(e).some(hit))).map((e) => ({ e, vis: lax(e) && !hiddenTree(e) }))
+  } else if (spec.kind === 'label') {
+    const set = new Set()
+    for (const e of all) { if (e.tagName === 'LABEL' && hit(e.textContent)) { try { if (e.control) set.add(e.control) } catch {} } else if (hit(e.getAttribute('aria-label'))) set.add(e) }
+    rows = [...set].map((e) => ({ e, vis: lax(e) && !hiddenTree(e) }))
+  } else return null
+  const shownRows = rows.filter((r) => r.vis)
+  const pick = shownRows.filter((r) => !pwOf(r.e)).slice(0, 3)
+  return { total: rows.length, vis: shownRows.length, items: pick.map((r) => ({ n: null, tag: r.e.tagName.toLowerCase(), vis: true, text: '' })) }
+})(${JSON.stringify(spec)})`
 // 엉뚱한 칸 채우기 확인(M10-5): 엔진 find 는 찾은 요소에 표지(data-agent-browser-located)를 붙였다가 채운 뒤 지운다. 그래서 동작 직전에 격리된 세계(쪽 스크립트가 못 보는 곳)에 관찰자를 걸어
 // 표지가 붙는 요소를 기억해 두었다가(fillWatchCode), 동작 뒤 그 요소에 글자가 들어갔는지 읽는다(fillCheckCode). 쪽 DOM 은 바꾸지 않고 관찰자는 읽고 나면 끊는다. 글자는 쪽 안에서만 견주고 밖으로 내지 않는다.
 const fillWatchCode = `(() => { try { globalThis.__mabFw?.obs.disconnect() } catch {} const fw = { nodes: [], obs: null }; fw.obs = new MutationObserver((recs) => { for (const r of recs) if (r.oldValue === null && r.target) fw.nodes.push(r.target) }); fw.obs.observe(document, { attributes: true, attributeFilter: ['data-agent-browser-located'], attributeOldValue: true, subtree: true }); globalThis.__mabFw = fw; return true })()`
@@ -391,6 +447,20 @@ export class TabManager extends EventEmitter {
     const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
     const run = Promise.resolve()
       .then(() => wc.executeJavaScriptInIsolatedWorld(QUIET_WORLD, [{ code: candidatesCode(selector) }]))
+      .catch(() => null)
+    const r = await Promise.race([run, limit]).finally(() => clearTimeout(timer))
+    return r && typeof r === 'object' && typeof r.total === 'number' && Array.isArray(r.items) ? r : null
+  }
+
+  // M10-5-fix: find role|text|label 이 가리킬 요소 수(읽기만). spec = { kind, value, role?, hasName?, exact? }. 못 읽으면 null.
+  async semanticCandidatesOf(id, spec, { timeoutMs = 1000 } = {}) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog || tab.basicAuth) return null
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = Promise.resolve()
+      .then(() => wc.executeJavaScriptInIsolatedWorld(QUIET_WORLD, [{ code: semanticCode(spec) }]))
       .catch(() => null)
     const r = await Promise.race([run, limit]).finally(() => clearTimeout(timer))
     return r && typeof r === 'object' && typeof r.total === 'number' && Array.isArray(r.items) ? r : null

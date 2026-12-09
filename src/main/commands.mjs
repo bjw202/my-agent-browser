@@ -813,7 +813,45 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 여러 개 걸림(M10-5, G15): 동작 하나가 CSS 선택자 하나에 요소 여럿이 걸리면 엔진에 보내지 않고(첫 일치를 말없이 누르지 않게) 곧바로 거절한다.
   // 개수·후보는 탭 디버거 쪽 읽기(엔진 물음 0번, 쪽 DOM 불변)로 한 번 읽고, 글은 마지막 출력 관문을 지난다. --timeout 을 줘도 곧바로 거절한다(기다린다고 하나가 되지 않는다).
   const MULTI_ACTIONS = new Set(['click', 'dblclick', 'hover', 'focus', 'check', 'uncheck', 'fill', 'type', 'select'])
+  // find role|text|label|placeholder|alt|title|testid <값> <동작>: 엔진은 여러 개가 걸려도 첫 일치를 말없이 누른다. text=·loc=role: 은 앞에서 이 꼴로 바뀌어 여기로 온다(M10-5-fix).
+  const FIND_KINDS = new Set(['role', 'text', 'label', 'placeholder', 'alt', 'title', 'testid'])
+  const FIND_MULTI_ACTIONS = new Set(['click', 'fill', 'check', 'hover'])
+  const findSpec = (view) => {
+    const kind = view[1]
+    if (view[0] !== 'find' || !FIND_KINDS.has(kind) || typeof view[2] !== 'string') return null
+    const rest = view.slice(3)
+    const flagAt = rest.findIndex((x) => x.startsWith('-'))
+    const act = (flagAt < 0 ? rest : rest.slice(0, flagAt))[0] ?? 'click'
+    if (!FIND_MULTI_ACTIONS.has(act)) return null
+    const ni = view.indexOf('--name')
+    const name = ni >= 0 ? view[ni + 1] : undefined
+    return { kind, value: view[2], act, name, exact: view.includes('--exact') }
+  }
+  const findGuard = async (id, endpoint, view, strict) => {
+    const f = findSpec(view)
+    if (!f) return null
+    let c = null
+    const at = (v) => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    if (f.kind === 'text' || f.kind === 'label' || f.kind === 'role') {
+      if (typeof tabs.semanticCandidatesOf !== 'function') return null
+      const spec = f.kind === 'role' ? { kind: 'role', role: f.value, value: f.name ?? '', hasName: f.name !== undefined, exact: f.exact } : { kind: f.kind, value: f.value, exact: f.exact }
+      c = await tabs.semanticCandidatesOf(id, spec)
+      if (!c || c.vis <= 1) return null
+    } else {
+      if (typeof tabs.candidatesOf !== 'function') return null
+      const v = at(f.value)
+      const op = f.kind === 'testid' || f.exact ? '=' : '*='
+      const sel = f.kind === 'testid' ? `[data-testid="${v}"]` : f.kind === 'title' ? `[title${op}"${v}"]` : f.kind === 'alt' ? `img[alt${op}"${v}"], [alt${op}"${v}"]` : `input[placeholder${op}"${v}"], textarea[placeholder${op}"${v}"]`
+      c = await tabs.candidatesOf(id, sel)
+      if (!c || c.total <= 1) return null
+    }
+    const items = c.items.map((it) => `<${it.tag}>${it.vis ? '' : ' (숨김)'}`)
+    const shown = f.kind === 'role' ? `role ${f.value.slice(0, 40)}${f.name !== undefined ? ` 이름 "${f.name.slice(0, 60)}"` : ''}` : `${f.kind} "${f.value.slice(0, 80)}"`
+    const error = `find ${shown} 가 ${f.kind === 'text' || f.kind === 'role' || f.kind === 'label' ? c.vis : c.total}개에 걸려 아무것도 하지 않았습니다(엔진은 여러 개 중 첫째를 말없이 고릅니다). 후보: ${items.join(' · ')}${c.items.length < (c.vis ?? c.total) ? ` … 외 ${(c.vis ?? c.total) - c.items.length}개` : ''}. 고치려면 mab --tab ${id} snapshot 의 @ref 를 쓰거나, 더 좁은 CSS 선택자를 쓰거나, "선택자 >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요`
+    return { ok: false, code: 'ambiguous', error: await gate(error, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true }), tab: id }
+  }
   const multiGuard = async (id, endpoint, args, view, strict) => {
+    if (view[0] === 'find' && !framed.has(id) && !args.includes('--frame')) return findGuard(id, endpoint, view, strict)
     if (typeof tabs.candidatesOf !== 'function' || framed.has(id) || args.includes('--frame') || !MULTI_ACTIONS.has(view[0])) return null
     const sel = view[1]
     if (typeof sel !== 'string' || sel === '' || sel.startsWith('-') || sel.startsWith('@') || /^e\d+$/.test(sel) || sel.includes(' >> ')) return null
@@ -1392,6 +1430,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         const wrong = await wrongFillMessage(id, view)
         if (wrong) r = { success: false, data: null, error: wrong, mabCode: 'wrong_field' }
       }
+      else if (!r.success && view[0] === 'find' && inputKind(view) === 'find' && typeof tabs.fillCheckOf === 'function') await tabs.fillCheckOf(id, '').catch(() => null) // 실패한 find fill 뒤 관찰자를 쪽에 남기지 않는다(M10-5-fix)
       // eval 은 임의 코드라 글로 판정하지 못한다. 앞뒤로 비밀번호 칸 값을 견주어, 바뀌었으면 앞 값으로 되돌리고 거절한다(M4-4 리뷰 must 2).
       if (view[0] === 'eval' && info?.frames && typeof tabs.passwordInfo === 'function') {
         const after = await tabs.passwordInfo(id)
