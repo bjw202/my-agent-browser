@@ -122,9 +122,9 @@ test('종료 코드: 성공 0, 앱 꺼짐 3 (덧붙인 code 가 종료 코드를
 })
 
 test('code 가 없던 길은 채운다: 엔진이 글만 주면 engine_error, 닫힌 탭은 no_tab, 대화 상자 없음은 no_dialog', async () => {
-  const { handle } = fake({ engine: { run: async () => ({ success: false, error: 'Element not found: #x' }) } })
+  const { handle } = fake({ engine: { run: async () => ({ success: false, error: 'Some engine failure' }) } })
   const r = await run(handle, ['get', 'title'])
-  assert.deepEqual([r.ok, r.code, r.error], [false, 'engine_error', 'Element not found: #x'])
+  assert.deepEqual([r.ok, r.code, r.error], [false, 'engine_error', 'Some engine failure'])
   assert.equal((await run(handle, ['get', 'title'], 't9')).code, 'no_tab')
   const d = fake()
   const nd = await run(d.handle, ['dialog', 'accept'])

@@ -57,13 +57,15 @@ test('작가를 보낸 응답은 0.5초 넘게 걸린다(기다리기가 뜻을 
   } finally { await sim.close() }
 })
 
-test('T18 이 과제 목록에 있고, 공개 사이트 주소를 담지 않으며, 결과를 따로 fetch 로 읽어 견주고 G25 두 길(글·순번)을 쓴다', () => {
+test('T18 이 과제 목록에 있고, 공개 사이트 주소를 담지 않으며, 결과를 따로 fetch 로 읽어 견주고 G25 두 길(글·목록에서 읽은 값)을 쓴다', () => {
   assert.equal(typeof TASKS.T18, 'function')
   const src = fs.readFileSync(new URL('../scripts/tasks.mjs', import.meta.url), 'utf8')
   const t18 = /async T18\(d\) \{[\s\S]*?\n  \},\n/.exec(src)?.[0] ?? ''
   assert.ok(t18.length > 500)
   assert.doesNotMatch(t18, /toscrape\.com/)
-  assert.match(t18, /'--index'/)
+  assert.doesNotMatch(t18, /'--index'/)
+  assert.match(t18, /'select', '#tag', val\]/)
+  assert.match(t18, /const val = m\?\.\[1\] \?\? m\?\.\[2\]/)
   assert.match(t18, /'select', '#author', 'Ada Fixture'/)
   assert.match(t18, /fetch\(url/)
 })
