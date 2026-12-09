@@ -51,7 +51,13 @@ test('끊긴 에이전트의 탭을 새 에이전트가 되찾아 쓰고, 사람
   const b = (await send({ op: 'tab-create', url: `${base}/pw`, space: s1.space })).data.id
   await sleep(700)
   assert.equal((await run(b, ['get', 'title'])).ok, true)
-  assert.equal((await send({ op: 'handoff', tab: s1.tab, note: '시험' })).ok, true)
+  // 비밀번호 칸 탭은 풀림 꼴 사람 차례(newPasswordField)가 걸려 그동안 s1 도 살아 있다. 사람이 "그대로 넘기기"를 누른 것을 시험 도우미로 흉내 낸다(풀린 때부터 조용한 시간을 다시 센다). 로그인한 탭 표지(strict)는 그대로 남는다.
+  assert.equal((await send({ op: 'human-done', tab: b, helper: true, passOn: true })).data?.released, true)
+  // 풀린 것을 처음 본 때부터 조용한 시간을 다시 센다(d4067e2): 풀린 직후 한 번 불러 기준을 잡고, 아래에서 2.5초 넘게 기다린다.
+  assert.deepEqual((await send({ op: 'space-reclaim' })).data.reclaimable, [])
+  // 사람 차례를 기다리는 탭이 있는 작업 공간은 살아 있다(M12-2 확인 must 1): 따로 두고 되찾기 목록에 없음을 본다
+  const sh = (await send({ op: 'space-create', name: '사람 기다림', url: `${base}/plain` })).data
+  assert.equal((await send({ op: 'handoff', tab: sh.tab, note: '시험' })).ok, true)
   // 사람이 연 탭(표지 없음)
   const human = (await send({ op: 'tab-list' })).data.tabs.find((t) => t.openedBy === 'human')
   // 끊김: 마지막 활동 뒤 2.5초가 지나기를 기다린다
@@ -62,9 +68,10 @@ test('끊긴 에이전트의 탭을 새 에이전트가 되찾아 쓰고, 사람
   assert.deepEqual(list.map((c) => c.tab).sort(), [s1.tab, b].sort())
   assert.ok(list.every((c) => c.space === s1.space && c.reason === '주인 없음'))
   assert.ok(list.find((c) => c.tab === b).title.includes('로그인 쪽'))
+  assert.ok(!list.some((c) => c.tab === sh.tab), '사람 차례 기다리는 탭의 작업 공간은 되찾기 목록에 없다')
   assert.ok(!list.some((c) => c.tab === s3.tab || c.tab === s2.tab || c.tab === human?.id))
   // 남의 살아 있는 탭·사람 탭은 받기 거절
-  for (const id of [s3.tab, ...(human ? [human.id] : [])]) {
+  for (const id of [s3.tab, sh.tab, ...(human ? [human.id] : [])]) {
     const r = await send({ op: 'space-reclaim', ids: [id], into: s2.space })
     assert.deepEqual([r.ok, r.code], [false, 'not_reclaimable'], id)
   }
@@ -73,12 +80,13 @@ test('끊긴 에이전트의 탭을 새 에이전트가 되찾아 쓰고, 사람
   assert.equal(got.ok, true, got.error)
   const after = (await send({ op: 'tab-list' })).data.tabs
   assert.equal(after.filter((t) => t.space === s2.space).length, 3)
+  assert.ok((await send({ op: 'space-list' })).data.spaces.some((s) => s.id === sh.space))
   assert.ok(!(await send({ op: 'space-list' })).data.spaces.some((s) => s.id === s1.space))
   // 받은 탭에 명령이 간다
   const title = await run(b, ['get', 'title'])
   assert.equal(title.ok, true)
   // 사람 차례·로그인한 탭 상태는 이어져 기존 거절 그대로
-  const click = await run(s1.tab, ['click', 'body'])
+  const click = await run(sh.tab, ['click', 'body'])
   assert.deepEqual([click.ok, click.code], [false, 'human_turn'])
   const ev = await run(b, ['eval', 'document.title'])
   assert.equal(ev.ok, false)
