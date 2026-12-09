@@ -74,7 +74,7 @@ test('mab 요청이 앱 쪽에 그대로 닿고 답을 JSON 한 줄로 찍는다
 
   const f = await mab(['--tab', 't7', 'boom'], env)
   assert.equal(f.code, 1)
-  assert.equal(f.stderr, 'mab: [t7] Element not found: #x\n')
+  assert.equal(f.stderr, 'mab: [t7] Element not found: #x [engine_error]\n')
 
   const u = await mab(['tab', 'close'], env)
   assert.equal(u.code, 2)

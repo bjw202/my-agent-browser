@@ -33,7 +33,7 @@ test('CLI: --tab 없는 명령은 앱에 닿기 전에 종료 코드 2 와 한 �
     const r = await new Promise((res) =>
       execFile(process.execPath, [BIN, ...argv], { env: { ...process.env, MAB_HOME: home } }, (e, stdout, stderr) => res({ code: e?.code ?? 0, stdout, stderr })))
     assert.equal(r.code, 2, argv.join(' '))
-    assert.equal(r.stderr, `mab: ${LINE}\n`)
+    assert.equal(r.stderr, `mab: ${LINE} [need_tab]\n`)
   }
 })
 
@@ -44,5 +44,5 @@ test('CLI: 앱이 need_tab 으로 답해도 종료 코드 2 와 같은 한 줄',
   const r = await new Promise((res) =>
     execFile(process.execPath, [BIN, '--tab', 't1', 'get', 'title'], { env: { ...process.env, MAB_HOME: home } }, (e, stdout, stderr) => res({ code: e?.code ?? 0, stderr })))
   assert.equal(r.code, 2)
-  assert.equal(r.stderr, `mab: ${LINE}\n`)
+  assert.equal(r.stderr, `mab: ${LINE} [need_tab]\n`)
 })
