@@ -1,5 +1,26 @@
-{"must":[{"what":"start 가 띄우는 도중(감독이 앱을 띄운 뒤 stop 핸들러 등록 전)에 감독이 SIGTERM 을 받으면(start 의 50초 시간 초과 kill·그 사이 stop) SIGTERM 처리기가 없어 감독만 죽고 앱(Electron)·엔진이 고아로 남는다. '띄운 것을 모두 닫음(남은 앱 0)' 위반","repro":".rail/check/M12-6/s14-orphan.test.mjs (지금 실패: 감독 죽은 뒤 Electron 살아 있음)"}],
-"nice":[{"what":"start --items abc 처럼 숫자가 아닌 값이 NaN 으로 흘러 일 글 '문서 NaN개'·끝 판정 불가가 된다(범위 검사 없음); --session-sec 도 같음"},
-{"what":"start 실패(앱 안 뜸·시간 초과) 뒤 /tmp/s14s-* 소켓 폴더와 임시 자리, 포인터 파일이 지워지지 않고 남는다"},
-{"what":"일 글이 wait-human 쓰는 법을 직접 알려 줘 'mab skill 만 읽고 해냄(S14)'을 약하게 한다 — 안내·skill 이 알려야 할 몫"},
-{"what":"parseWrapArgs 가 값 있는 옵션(--timeout-ms 60000 등)의 값을 위치 인자로 읽어, 옵션 앞 위치의 명령은 같은 거절 되풀이 묶음 키가 어긋날 수 있다"}]}
+{
+  "must": [
+    {
+      "what": "start 가 띄우는 도중(감독이 앱을 띄운 뒤 stop 핸들러 등록 전)에 감독이 SIGTERM 을 받으면(start 의 50초 시간 초과 kill·그 사이 stop) SIGTERM 처리기가 없어 감독만 죽고 앱(Electron)·엔진이 고아로 남는다. '띄운 것을 모두 닫음(남은 앱 0)' 위반",
+      "repro": ".rail/check/M12-6/s14-orphan.test.mjs (지금 실패: 감독 죽은 뒤 Electron 살아 있음)",
+      "fixed": "M12-6-fix 36dc163"
+    }
+  ],
+  "nice": [
+    {
+      "what": "start --items abc 처럼 숫자가 아닌 값이 NaN 으로 흘러 일 글 '문서 NaN개'·끝 판정 불가가 된다(범위 검사 없음); --session-sec 도 같음",
+      "fixed": "M12-6-fix 36dc163"
+    },
+    {
+      "what": "start 실패(앱 안 뜸·시간 초과) 뒤 /tmp/s14s-* 소켓 폴더와 임시 자리, 포인터 파일이 지워지지 않고 남는다",
+      "fixed": "M12-6-fix 36dc163"
+    },
+    {
+      "what": "일 글이 wait-human 쓰는 법을 직접 알려 줘 'mab skill 만 읽고 해냄(S14)'을 약하게 한다 — 안내·skill 이 알려야 할 몫"
+    },
+    {
+      "what": "parseWrapArgs 가 값 있는 옵션(--timeout-ms 60000 등)의 값을 위치 인자로 읽어, 옵션 앞 위치의 명령은 같은 거절 되풀이 묶음 키가 어긋날 수 있다",
+      "fixed": "M12-6-fix 36dc163"
+    }
+  ]
+}
