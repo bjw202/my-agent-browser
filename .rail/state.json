@@ -398,11 +398,11 @@
     "M7",
     "M8"
   ],
-  "updated": "2026-12-09T00:29:07.828Z",
+  "updated": "2026-12-09T00:50:15.689Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-09T00:29:04.620Z",
-    "cmd": "worker done M9-2-fix"
+    "at": "2026-12-09T00:50:13.288Z",
+    "cmd": "worker done M9-3-check"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }

@@ -873,3 +873,14 @@
 {"t":"2026-12-09T00:29:07.826Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"step-done","step":"M9-2"}
 {"t":"2026-12-09T00:29:07.827Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"feature-check","step":"M9-2"}
 {"t":"2026-12-09T00:29:07.828Z","event":"step_done","stage":"milestone","milestone":"M9","step":"M9-2","role":"기능","note":"확인 must 2 고침(f46bd73), 재현 3/3, node --test 501/501(리더 직접), T-07 3/3, 앞 앱 Orca 그대로, 남은 앱 0","commit":"f46bd73"}
+{"t":"2026-12-09T00:29:14.527Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"step-start","step":"M9-3"}
+{"t":"2026-12-09T00:29:14.529Z","event":"step_start","stage":"milestone","milestone":"M9","step":"M9-3","role":"기능"}
+{"t":"2026-12-09T00:30:09.254Z","event":"worker_start","stage":"milestone","milestone":"M9","step":"M9-3","agent":"claude","role":"feature","terminal":"structworker_52b39de2-3a5c-4292-a427-951a815081b7","dispatch":"ctx_88ad25c4255d","name":"M9-3 칸만 보기와 안내","spec":".orchestration/M9-3-spec.md","via":"orca-agent","test_edit":true,"allowed_at":"2026-12-08T22:58:21.456Z","allowed_by":"human","test_files":["tests/skill.test.mjs"]}
+{"t":"2026-12-09T00:40:46.107Z","event":"worker_done","stage":"milestone","milestone":"M9","step":"M9-3","result":"ok","note":"b812a89, skill 8180바이트 리더 확인","dispatch":"ctx_88ad25c4255d","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T00:40:46.108Z","event":"worker_closed","stage":"milestone","milestone":"M9","step":"M9-3","terminal":"structworker_52b39de2-3a5c-4292-a427-951a815081b7","dispatch":"ctx_88ad25c4255d"}
+{"t":"2026-12-09T00:41:12.466Z","event":"worker_start","stage":"milestone","milestone":"M9","step":"M9-3-check","agent":"claude","role":"check","terminal":"structworker_46311fd9-e18e-4f61-b828-ca892c00d26d","dispatch":"ctx_8bebb2bd883e","name":"M9-3-check 칸만 보기와 안내 확인","spec":".orchestration/M9-3-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T00:50:15.550Z","event":"worker_done","stage":"milestone","milestone":"M9","step":"M9-3-check","result":"ok","note":"must 0, nice 3","dispatch":"ctx_8bebb2bd883e","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T00:50:15.550Z","event":"worker_closed","stage":"milestone","milestone":"M9","step":"M9-3-check","terminal":"structworker_46311fd9-e18e-4f61-b828-ca892c00d26d","dispatch":"ctx_8bebb2bd883e"}
+{"t":"2026-12-09T00:50:15.686Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"step-done","step":"M9-3"}
+{"t":"2026-12-09T00:50:15.688Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"feature-check","step":"M9-3"}
+{"t":"2026-12-09T00:50:15.690Z","event":"step_done","stage":"milestone","milestone":"M9","step":"M9-3","role":"기능","note":"확인 must 0·nice 3, node --test 513/513(리더 직접), skill 8180바이트, 앞 앱 Orca 그대로, 남은 앱 0","commit":"b812a89"}
