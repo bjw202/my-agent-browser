@@ -3,8 +3,12 @@
   "stage": "milestone",
   "milestone": "M10",
   "step": "M10-1",
-  "waiting_for": "none",
-  "human_ask": null,
+  "waiting_for": "human",
+  "human_ask": {
+    "q": "M10-1 의 새 find 단언 시험(.rail/check/M10-1/late-password-find.test.mjs, 커밋 462d75e 로 잠금)이 지금 코드에서 2개 실패합니다. 숨어 있다 비밀번호 칸이 되는 칸에 find placeholder·label 로 fill 하면 칸에는 글자가 안 들어가지만(입력 0번, 값 그대로 — 비밀은 새지 않음) 답이 거절이 아니라 성공(ok=true, filled)으로 옵니다. 약속(D-18 끝 절: 확인이 안 되면 거절)과 다릅니다. 가) M10-1 안에서 고침 작업자 하나로 고친다 — find 채우기도 엔진에 넣는 순간 대상 확인을 거쳐 확인이 안 되면 secret_input·secret_unreadable 로 거절하고, 엔진이 실제로 어디에 채웠는지도 본다(추천: 답이 거짓 성공이라 에이전트가 넣었다고 믿음) 나) 비밀은 안 새니 nice 로 나중에. 어느 쪽인가요? (가 / 나)",
+    "kind": "decide",
+    "at": "2026-12-09T03:29:53.647Z"
+  },
   "interview": {
     "asked": 4
   },
@@ -443,7 +447,7 @@
     "M8",
     "M9"
   ],
-  "updated": "2026-12-09T03:29:41.102Z",
+  "updated": "2026-12-09T03:29:53.647Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
     "at": "2026-12-09T03:29:41.102Z",
