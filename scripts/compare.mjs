@@ -24,7 +24,11 @@ try {
 }
 const TASKS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T14', 'T15', 'T16'].filter((t) => !only || only.includes(t))
 // 고른 과제가 하나도 없거나 모르는 과제가 섞이면 0/0 성공으로 끝내지 않는다
-const unknown = (only ?? []).filter((t) => !CHECK_NAMES.includes(t))
+// (M11-5) T18 은 흉내 사이트(127.0.0.1)를 쓰는 과제라 run-tasks 로만 돌린다. ego 쪽이 흉내 사이트를 열게 되기 전까지 compare 는 이 이름을 알되 돌리지 않는다.
+const RUN_TASKS_ONLY = ['T18']
+const unknown = (only ?? []).filter((t) => !CHECK_NAMES.includes(t) && !RUN_TASKS_ONLY.includes(t))
+const skippedHere = (only ?? []).filter((t) => RUN_TASKS_ONLY.includes(t))
+if (skippedHere.length) console.error(`${skippedHere.join(',')}: compare 는 돌리지 않음(run-tasks 로만, 흉내 사이트 과제)`)
 if (!TASKS.length || unknown.length) {
   console.error(`--only 가 고른 과제가 없거나 모름(${unknown.join(',') || '빈 선택'})`)
   process.exit(2)

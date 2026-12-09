@@ -43,6 +43,35 @@ export const m10ListHtml = (n) => {
   const rows = Array.from({ length: n }, (_, k) => `<tr><td>${k + 1}</td><td>항목 ${k + 1}</td><td>${m10Value(k + 1)}</td></tr>`).join('')
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>M10 긴 목록</title></head><body><h1>긴 사내 목록</h1><table><thead><tr><th>번호</th><th>이름</th><th>값</th></tr></thead><tbody>${rows}</tbody></table></body></html>`
 }
+// (M11-5) 옛 검색 화면 흉내(quotes.toscrape.com /search.aspx 와 같은 꼴만, 글·작가는 이 서버가 지어낸 시험 값): 작가 목록을 고르면 서버로 보내(지연 0.6초) 태그 목록이 바뀌고,
+// 태그를 고르고 Search 를 누르면 결과. 숨은 상태 값(__VIEWSTATE 꼴, 서버 서명)을 매번 되돌려 보내야 하고, 어긋나면 오류 쪽. 로그인 없음, 127.0.0.1 안에서만.
+export const M11_SEARCH_DELAY_MS = 600
+export const M11_SEARCH_DATA = [
+  { author: 'Bram Sample', tags: { orbit: ['Sim-quote B1: the ladder we leaned on the wall was never the wall.'], change: ['Sim-quote B2: a map redrawn in pencil still points at the same hill.'] } },
+  { author: 'Ada Fixture', tags: { harvest: ['Sim-quote A1: the lantern we lit at noon taught us about the evening.'], change: ['Sim-quote A2: the bridge we drew on paper is the one we now cross.', 'Sim-quote A3: every door we painted twice opened a little easier.'] } },
+  { author: 'Cleo Probe', tags: { lantern: ['Sim-quote C1: a spare key is only a promise kept in metal.'] } },
+]
+const M11_SECRET = crypto.randomBytes(16).toString('hex')
+const m11Sign = (obj) => {
+  const body = Buffer.from(JSON.stringify(obj)).toString('base64url')
+  return `${body}.${crypto.createHmac('sha256', M11_SECRET).update(body).digest('base64url')}`
+}
+const m11Read = (state) => {
+  const [body, mac] = String(state ?? '').split('.')
+  if (!body || !mac || crypto.createHmac('sha256', M11_SECRET).update(body).digest('base64url') !== mac) return null
+  try { return JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) } catch { return null }
+}
+const m11SearchPage = ({ author = '', tag = '', results = null, error = null }) => {
+  const authors = ['<option value="">(작가 고르기)</option>', ...M11_SEARCH_DATA.map((a) => `<option value="${esc(a.author)}"${a.author === author ? ' selected' : ''}>${esc(a.author)}</option>`)].join('')
+  const rec = M11_SEARCH_DATA.find((a) => a.author === author)
+  const tagOpts = rec
+    ? ['<option value="">(태그 고르기)</option>', ...Object.keys(rec.tags).map((t) => `<option value="${esc(t)}"${t === tag ? ' selected' : ''}>${esc(t)}</option>`)].join('')
+    : '<option value="">(작가를 먼저 고르세요)</option>'
+  const state = m11Sign({ author })
+  const out = error ? `<p id="err" role="alert">${esc(error)}</p>` : results ? `<div id="results">${results.map((q) => `<p class="quote">${esc(q)}</p>`).join('')}</div>` : ''
+  return page('M11 검색', `<h1>Sim 명언 검색</h1><form id="f" method="post" action="/m11/search"><input type="hidden" name="__VIEWSTATE" value="${esc(state)}"><input type="hidden" name="__EVENTTARGET" id="et" value=""><label>작가 <select name="author" id="author" onchange="document.getElementById('et').value='author';document.getElementById('f').submit()">${authors}</select></label> <label>태그 <select name="tag" id="tag"${rec ? '' : ' disabled'}>${tagOpts}</select></label> <button type="submit" id="go" name="go" value="Search">Search</button></form>${out}`)
+}
+
 export const M9_PASSWORD = 'SYNTHPWm9x7q2k9'
 export const M9_COOKIE = 'SYNTHCOOKIEm9a1b2c3d4'
 export const M9_TICKET = 'SYNTHTICKETm9z8y7x6'
@@ -134,6 +163,21 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     if (path === '/m10/list') {
       const n = Math.min(1000, Math.max(1, Number(new URL(req.url, 'http://127.0.0.1').searchParams.get('n') ?? 200) || 200))
       return send(res, 200, m10ListHtml(n)), true
+    }
+    // (M11-5) /m11/search : 옛 검색 화면 흉내. GET 은 빈 화면, POST 는 작가 바꿈(__EVENTTARGET=author, 0.6초 뒤 태그 목록이 바뀐 화면) 또는 Search(결과·오류)
+    if (path === '/m11/search') {
+      if (req.method !== 'POST') return send(res, 200, m11SearchPage({})), true
+      readForm(req).then((f) => {
+        const st = m11Read(f.get('__VIEWSTATE'))
+        const author = f.get('author') ?? ''
+        const tag = f.get('tag') ?? ''
+        if (f.get('__EVENTTARGET') === 'author') return setTimeout(() => send(res, 200, m11SearchPage({ author: M11_SEARCH_DATA.some((a) => a.author === author) ? author : '' })), M11_SEARCH_DELAY_MS)
+        const rec = M11_SEARCH_DATA.find((a) => a.author === author)
+        if (!st || st.author !== author) return send(res, 400, m11SearchPage({ author, error: '상태 값이 맞지 않습니다. 작가를 다시 고르세요.' }))
+        if (!rec || !rec.tags[tag]) return send(res, 200, m11SearchPage({ author, error: '작가와 태그를 모두 고르세요.' }))
+        return send(res, 200, m11SearchPage({ author, tag, results: rec.tags[tag] }))
+      })
+      return true
     }
     // (M11-3) /m11/pick[?multi=1] : 올리기 단추 #b(숨은 input#f 를 엶), 겹눌러 여는 #d, 안 여는 단추 #n. 고른 파일 이름은 #r 에(제출 없음, 어디에도 올리지 않음)
     if (path === '/m11/pick') {

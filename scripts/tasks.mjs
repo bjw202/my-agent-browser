@@ -644,6 +644,37 @@ export const TASKS = {
     const clicked = sent
     return { pages: [p], note: `edit 링크 ${clicked[0]} → ${url}` }
   },
+  // T18(M11-5): 옛 검색 화면 흉내(127.0.0.1, quotes.toscrape.com /search.aspx 꼴): 작가를 글로 고름(G25) → 서버로 보내 태그 목록이 바뀔 때까지 기다림 → 태그는 없는 글로 한 번 골라
+  // 항목 목록을 받고 거기서 순번을 찾아 --index 로 고름(G25) → Search → 결과에 정한 글. 판정은 같은 화면을 따로 fetch 로 읽은 결과 글과 견줌. 공개 사이트는 열지 않음.
+  async T18(d) {
+    const sim = await startSim()
+    try {
+      const url = `${sim.app}/m11/search`
+      const p = await d.newPage(url)
+      await d.run(p, ['select', '#author', 'Ada Fixture'])
+      await d.run(p, ['wait', '--fn', `(() => { const t = document.querySelector('#tag'); return !!t && !t.disabled && t.options.length > 1 && document.querySelector('#author').value === 'Ada Fixture' })()`])
+      const miss = await d.run(p, ['select', '#tag', '없는-태그']).then(() => null, (e) => e.message)
+      must(miss !== null, '없는 태그 select 가 실패 답이 아님')
+      const idx = /\[(\d+)\] 값 change /.exec(miss)?.[1]
+      must(idx !== undefined, `항목 목록에 change 가 없음: ${String(miss).slice(0, 200)}`)
+      await d.run(p, ['select', '#tag', '--index', idx])
+      must((await d.run(p, ['get', 'value', '#tag'])).value === 'change', '태그가 change 로 안 골라짐')
+      await d.run(p, ['click', '#go'])
+      await d.run(p, ['wait', '--fn', `!!document.querySelector('#results, #err')`])
+      const got = String((await d.run(p, ['get', 'text', '#results'])).text ?? '')
+      // 따로 읽은 값: 같은 화면을 fetch 로 두 번(작가 고름 → 상태 값 받아 Search) 불러 결과 글을 뽑는다
+      const post = (body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) }).then((r) => r.text())
+      const first = await post({ __VIEWSTATE: '', __EVENTTARGET: 'author', author: 'Ada Fixture', tag: '' })
+      const state = /name="__VIEWSTATE" value="([^"]*)"/.exec(first)?.[1]
+      const second = await post({ __VIEWSTATE: state ?? '', __EVENTTARGET: '', author: 'Ada Fixture', tag: 'change', go: 'Search' })
+      const truth = [...second.matchAll(/<p class="quote">([^<]*)<\/p>/g)].map((m) => m[1])
+      must(truth.length > 0 && truth[0].startsWith('Sim-quote A2: the bridge we drew'), `따로 읽은 결과 ${truth[0]}`)
+      must(got.includes(truth[0]), `결과 글 ${JSON.stringify(got.slice(0, 120))} ≠ 따로 읽은 ${truth[0]}`)
+      return { pages: [p], note: `태그 순번 ${idx}(항목 목록에서) → 결과 "${truth[0].slice(0, 40)}…"` }
+    } finally {
+      await sim.close()
+    }
+  },
   // T22: 흉내 사이트 긴 목록(200행)에서 화면 밖 180번째 행의 값. M9 끝에는 쪽 전체가 한 번에 나온다. 안내 줄("아래에 더 있음 … --full")이 있으면 따라 `snapshot --full`, 없으면 그대로 찾는다.
   async T22(d) {
     const sim = await startSim()
