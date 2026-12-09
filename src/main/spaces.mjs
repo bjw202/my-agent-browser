@@ -8,15 +8,24 @@ export const HUMAN_TAB = (id) => `탭 ${id} 는 사람 탭입니다(사람이 �
 // M12-2: 작업 공간 탭 수 한도(기본 10, 환경 변수 MAB_SPACE_MAX_TABS)와 주인 없음 판정(마지막 활동에서 MAB_SPACE_IDLE_MS, 기본 15분). 부를 때마다 읽는다(시험이 바꿈).
 export const DEFAULT_SPACE_MAX_TABS = 10
 export const DEFAULT_SPACE_IDLE_MS = 15 * 60_000
-const posInt = (v, d) => { const n = Number(v); return Number.isInteger(n) && n >= 1 ? n : d }
-export const spaceMaxTabs = (env = process.env) => posInt(env.MAB_SPACE_MAX_TABS, DEFAULT_SPACE_MAX_TABS)
-export const spaceIdleMs = (env = process.env) => posInt(env.MAB_SPACE_IDLE_MS, DEFAULT_SPACE_IDLE_MS)
+const warned = new Set()
+// 잘못된 값(0·음수·글자)이면 기본값으로 돌아가고 같은 값은 한 번만 경고 한 줄(앱 기록)
+const posInt = (v, d, name) => {
+  if (v === undefined || v === '') return d
+  const n = Number(v)
+  if (Number.isInteger(n) && n >= 1) return n
+  if (name && !warned.has(`${name}=${v}`)) { warned.add(`${name}=${v}`); console.warn(`[mab] ${name} 값이 올바르지 않아 기본값 ${d} 를 씁니다(1 이상의 정수여야 함)`) }
+  return d
+}
+export const spaceMaxTabs = (env = process.env) => posInt(env.MAB_SPACE_MAX_TABS, DEFAULT_SPACE_MAX_TABS, 'MAB_SPACE_MAX_TABS')
+export const spaceIdleMs = (env = process.env) => posInt(env.MAB_SPACE_IDLE_MS, DEFAULT_SPACE_IDLE_MS, 'MAB_SPACE_IDLE_MS')
 
 export class Spaces {
   #next = 1
   #spaces = new Map()
   #last = new Map() // 작업 공간 id → 마지막 활동 시각
   #busy = new Map() // 작업 공간 id → 지금 돌고 있는 명령 수
+  #waiting = new Set() // 사람 차례·대화 상자를 기다리는 것으로 마지막에 본 작업 공간 id
   #left = new Map() // 탭 id → 끝낸 작업 공간 id(finish --keep 으로 남긴 에이전트 탭의 표지)
 
   constructor(tabs) {
@@ -37,9 +46,19 @@ export class Spaces {
     return { space: id, name: label, tab: tab.id }
   }
 
+  // 사람 차례(humanTurn)나 대화 상자(dialog)가 열린 탭이 있으면 사람을 기다리는 살아 있는 작업 공간이다.
+  // 기다림이 풀린 것을 처음 본 때를 마지막 활동으로 해 조용한 시간을 다시 센다. 읽기만 한다(tabs 가 주는 목록 필드).
+  #observe(id, now = Date.now()) {
+    const waiting = this.tabsOf(id).some((t) => t.humanTurn || t.dialog)
+    if (waiting) this.#waiting.add(id)
+    else if (this.#waiting.delete(id)) this.#last.set(id, now)
+    return waiting
+  }
+
   // 그 작업 공간에 닿는 명령이 시작되면 부르고, 끝나면 돌려준 함수를 부른다. 도는 동안은 늘 살아 있다.
   begin(id) {
     if (!this.#spaces.has(id)) return () => {}
+    this.#observe(id)
     this.#last.set(id, Date.now())
     this.#busy.set(id, (this.#busy.get(id) ?? 0) + 1)
     let done = false
@@ -52,7 +71,9 @@ export class Spaces {
   }
 
   abandoned(id, now = Date.now()) {
-    return this.#spaces.has(id) && !(this.#busy.get(id) > 0) && now - (this.#last.get(id) ?? 0) >= spaceIdleMs()
+    if (!this.#spaces.has(id)) return false
+    if (this.#observe(id, now)) return false
+    return !(this.#busy.get(id) > 0) && now - (this.#last.get(id) ?? 0) >= spaceIdleMs()
   }
 
   // 닫을 만한 탭(에이전트가 연 것만, 사람 탭은 넣지 않는다)
@@ -110,6 +131,7 @@ export class Spaces {
       if (this.closeCandidates(s).length) continue
       for (const t of this.tabsOf(s)) this.release(t.id)
       this.#spaces.delete(s)
+      this.#waiting.delete(s)
     }
     this.#last.set(intoId, Date.now())
     return { into: intoId, tabs: picked.map((p) => p.tab) }
@@ -166,6 +188,7 @@ export class Spaces {
     this.#spaces.delete(spaceId)
     this.#last.delete(spaceId)
     this.#busy.delete(spaceId)
+    this.#waiting.delete(spaceId)
     const seen = new Set()
     for (let t; (t = this.tabsOf(spaceId).find((x) => !seen.has(x.id))); ) {
       seen.add(t.id)
