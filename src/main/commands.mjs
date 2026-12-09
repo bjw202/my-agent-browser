@@ -1526,6 +1526,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     if (op === 'run') {
       if (req.label !== undefined && (typeof req.label !== 'string' || !req.label.trim())) return { ok: false, code: 'usage', error: '--label 에 값이 없습니다. 쓰는 법: --label "<짧은 설명>" (예: mab --tab t1 click "#b" --label "제출 단추 누름")' }
       if (req.label !== undefined && !LABEL_CMDS.has(req.args?.[0])) return { ok: false, code: 'usage', error: LABEL_USAGE }
+      const origLabelCmd = LABEL_CMDS.has(req.args?.[0]) // M12-audit must 2: text=·loc= 가 find 로 바뀌기 전, 사용자가 낸 원래 명령 기준
       const t0 = Date.now() // 이동 한도는 요청이 앱에 닿은 때부터 잰다
       if (!Array.isArray(req.args) || req.args.length === 0 || req.args.some((a) => typeof a !== 'string'))
         return { ok: false, code: 'usage', error: '명령이 비었습니다 (예: mab --tab t1 get title)' }
@@ -1732,7 +1733,10 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           if (docGen(id) !== genNow) return changed
         }
       }
-      const reqGate = { ...(req.bind !== undefined ? { bind: req.bind } : {}), ...(typeof req.label === 'string' && req.label.trim() && LABEL_CMDS.has(args[0]) ? { label: true } : {}) }
+      const reqGate = { ...(req.bind !== undefined ? { bind: req.bind } : {}), ...(typeof req.label === 'string' && req.label.trim() && origLabelCmd ? { label: true } : {}) } // M12-audit must 2: label 유무는 사용자가 낸 원래 명령(req.args) 기준 — 선택자가 find 로 바뀐 뒤 이름이 아니다
+      // M12-audit must 3: 앱이 엔진 없이 직접 쓰는 길(prompt 글·pick 파일 넣기)은 쓰는 바로 앞에서 상주 묶기를 다시 본다
+      const bindGone = () => req.bind !== undefined && tabs.get?.(id)?.space !== req.bind
+      const BIND_GONE = { code: 'bind_outside', error: `탭 ${id} 는 묶인 작업 공간(${req.bind}) 밖입니다` }
       let selectVerify = null
       const guarded0 = classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value') // M11-7 must 6: 허용 등급은 사용자가 낸 원래 명령 기준(select --index 를 값 select 로 바꾼 뒤에도 같다)
       // M11-2(G25): select 의 --index 풀기와 없는 항목 목록. 로그인한 탭은 위 분류표에서 이미 거절됐다(--index 는 표 밖 옵션). 항목은 <select> 요소의 option 만 읽는다.
@@ -1773,6 +1777,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         else if (args[1] === 'accept' || args[1] === 'dismiss') {
           // 글 넣기는 탭 독점 안에서, 보내기 직전 엄격 표지·사람 차례·문서 세대를 다시 본다(must 3: 모든 넣기를 한 자리에서)
           const send = async () => {
+            if (bindGone()) return { stop: BIND_GONE }
             if (dialogText) {
               const h = tabs.humanTurnOf?.(id)
               if (tabs.strictOf?.(id) || localStrict.has(id) || (h && h.reason !== 'handoff' && !helperAllowed(req, id))) return { stop: { code: 'strict_tab', error: PROMPT_TEXT_STRICT_MSG } }
@@ -1807,7 +1812,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
             if (pr.success) {
               const ev = await tabs.chooserWait(id, tok, 3000)
               const h = tabs.humanTurnOf?.(id)
-              if (!ev) pr = { success: false, data: null, mabCode: 'no_chooser', error: `누른 곳이 파일 고르기 창을 열지 않았습니다(${files.length}개 파일은 넣지 않음). 누를 곳이 올리기 단추인지 snapshot 으로 보세요. input[type=file] 자체에는 upload <칸> <파일> 을 씁니다` }
+              if (ev && bindGone()) pr = { success: false, data: null, mabCode: BIND_GONE.code, error: BIND_GONE.error }
+              else if (!ev) pr = { success: false, data: null, mabCode: 'no_chooser', error: `누른 곳이 파일 고르기 창을 열지 않았습니다(${files.length}개 파일은 넣지 않음). 누를 곳이 올리기 단추인지 snapshot 으로 보세요. input[type=file] 자체에는 upload <칸> <파일> 을 씁니다` }
               else if (!strict && (tabs.strictOf?.(id) || localStrict.has(id))) pr = { success: false, data: null, mabCode: 'strict_tab', error: '누르는 사이 이 탭이 로그인한 탭이 되어 파일을 넣지 않았습니다' }
               else if (!helperAllowed(req, id) && h) pr = { success: false, data: null, mabCode: 'human_turn', error: humanTurnMessage(id, h.reason) }
               else if (docGen(id) !== genNow) pr = { success: false, data: null, mabCode: 'doc_changed', error: DOC_CHANGED_TEXT }
