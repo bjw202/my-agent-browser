@@ -112,12 +112,13 @@ test('mab skill 끝에 안내 이름 목록 한 줄, 기본 글은 그대로이�
   assert.ok(!r.out.includes('흉내 사이트 안내'), '안내 글 자체는 기본 글에 없다')
 })
 
-test('앱이 꺼져 있어도 기본 mab skill 은 찍히고, 안내 읽기는 종료 코드 3', async () => {
+test('앱이 꺼져 있어도 기본 mab skill 은 찍히고, 안내 읽기는 종료 코드 3 (앱이 꺼지면 이름 목록 줄 없음)', async () => {
   const off = fs.mkdtempSync(path.join(os.tmpdir(), 'c125off-'))
   fs.mkdirSync(path.join(off, 'sites'), { mode: 0o700 }); fs.writeFileSync(path.join(off, 'sites', 'sim.md'), 'x')
   const a = await mab(['skill'], { MAB_HOME: off })
   assert.equal(a.code, 0)
-  assert.ok(a.out.startsWith(SKILL) && a.out.includes('사이트 안내: mab skill sim'))
+  assert.ok(a.out.startsWith(SKILL) && !a.out.includes('사이트 안내: mab skill sim'))
+  assert.ok(!/\bsim\b/.test(a.out.slice(SKILL.length)), '디스크의 이름 sim 이 목록 줄로 새지 않는다')
   const b = await mab(['skill', 'sim'], { MAB_HOME: off })
   assert.equal(b.code, 3)
   assert.ok(b.err.includes('[app_down]'))
