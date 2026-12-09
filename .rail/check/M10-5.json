@@ -1,0 +1,8 @@
+{"must":[{"what":"쪽이 바뀌어 같은 이름 요소가 둘이 된 뒤 `click loc=role:button[name=\"…\"]`·`click text=…` 는 여러 개 걸림 거절 없이 첫 일치(새로 생긴 것)를 말없이 누른다(앞 snapshot 이 가리킨 것이 아님). 여러 개 걸린 동작은 곧바로 거절해야 한다는 G15·엉뚱한 곳 누르기 0 기준을 어김(M10-4 의 loc=href 와 같은 꼴, multiGuard 가 CSS 선택자만 봄)","repro":".rail/check/M10-5/must1-role-text-dup.test.mjs (지금 실패: text=Solo 가 둘에 걸렸는데 ok:true, title=DUP)"}],
+"nice":[
+{"what":"칸(iframe) 안으로 들어간 뒤(frame @eN) CSS 선택자 `.fb` 가 둘에 걸려도 multiGuard 가 꺼져(framed.has) 첫 일치를 말없이 누른다. `.fb >> nth=1` 은 엔진이 주 문서에서 세어 'No element at index 1' 로 실패해 후보 안내의 고치는 법이 칸 안에서는 안 통한다"},
+{"what":"칸 안 find fill 은 관찰 밖이라 성공/실패를 엔진 답에 맡긴다(이번 시험에서 frame 모드 find fill 은 엔진이 스스로 'Element not found' 로 실패해 엉뚱한 칸 채우기는 재현되지 않음). 칸 안에 숨은 칸이 있는 경우는 못 재현"},
+{"what":"엔진이 실패한 find fill 뒤에는 관찰자(MutationObserver)가 다음 fillWatchBegin 까지 그 쪽 격리 세계에 남는다(wrongFillMessage 가 r.success 일 때만 부르므로). 해롭지 않지만 실패 경로에서도 끊으면 좋음"},
+{"what":"선택자에 ' >> ' 가 든 정당한 속성 선택자(예 [title=\"a >> b\"])는 NTH_USAGE 로 거절된다. 낡은 ref 는 번호 집합으로만 가려 쪽이 안 바뀐 오타 ref 도 앞 쪽에서 나온 번호면 '쪽이 바뀌어' 글이 나온다(엉뚱한 누르기는 없음)"}
+],
+"verified":"CSS 여럿 click·fill 1초 안 거절(56ms 이하, 3000개도 27ms), 보이는1+숨은2·숨은 것만·쉼표 선택자·>> nth=N(숨은 것 nth=0 은 엔진이 not visible 로 막음, 범위 밖 오류) 모두 맞음, 후보에 비밀번호 칸 값·칸 값 0회, 일반 칸 find fill(대문자 변환·number·maxlength·contenteditable·textarea 개행·같은 값·쪽이 값 지움·nth) 모두 성공 유지, mab skill 8090바이트, 기존 시험 19개 통과, 앞 앱 Orca 그대로"}

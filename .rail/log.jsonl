@@ -1078,3 +1078,5 @@
 {"t":"2026-12-09T06:38:18.943Z","event":"worker_done","stage":"milestone","milestone":"M10","step":"M10-5","result":"ok","dispatch":"ctx_87fd2f26a049","state":"succeeded","via":"worker done"}
 {"t":"2026-12-09T06:38:18.943Z","event":"worker_closed","stage":"milestone","milestone":"M10","step":"M10-5","terminal":"structworker_9a2a1e70-4456-4197-9fd6-3c96e49c4665","dispatch":"ctx_87fd2f26a049"}
 {"t":"2026-12-09T06:40:13.256Z","event":"worker_start","stage":"milestone","milestone":"M10","step":"M10-5-check","agent":"claude","role":"check","terminal":"structworker_8f3289ac-fd80-422d-8fa7-c38548e5d7cf","dispatch":"ctx_1e6e6191f258","name":"M10-5-check 여러 개 걸림·후보 셋·ref 알림·엉뚱한 칸 채우기 확인","spec":".orchestration/M10-5-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T06:45:04.685Z","event":"worker_done","stage":"milestone","milestone":"M10","step":"M10-5-check","result":"ok","dispatch":"ctx_1e6e6191f258","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T06:45:04.685Z","event":"worker_closed","stage":"milestone","milestone":"M10","step":"M10-5-check","terminal":"structworker_8f3289ac-fd80-422d-8fa7-c38548e5d7cf","dispatch":"ctx_1e6e6191f258"}
