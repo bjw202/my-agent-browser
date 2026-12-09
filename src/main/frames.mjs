@@ -150,6 +150,12 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
   // 이 명령의 칸 일 전용 엔진 호출: 기본 한도 IN 에 마감을 붙인다
   const rawFor = (id, endpoint, dl) => (a, oo) => rawRun(id, endpoint, a, { ...(oo ?? IN), deadline: dl })
+  // 엔진에 보내기 직전 한 자리(M9-8, D-19 가): 자물쇠를 얻은 뒤 엔진 호출 앞에서 명령이 낸 recheck(사람 차례·대화 상자, 읽기는 지금 판정 함수가 통과시킴)를 늘 다시 부른다.
+  // 걸리면 엔진에 보내지 않고 그 거절 꼴을 돌려준다. 자물쇠를 잡는 모든 길(shared·exclusive)이 이 함수를 지난다.
+  const stopOf = (o) => {
+    const stop = o?.recheck?.()
+    return stop ? { success: false, data: null, error: stop.error, mabCode: stop.code } : null
+  }
   const guard = async (p) => {
     const r = await p
     return r === LOCK_TIMEOUT ? deadlineFail() : r
@@ -158,6 +164,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const t = Date.now()
     return guard(
       stateOf(id).lock.shared(() => {
+        const stop = stopOf(o)
+        if (stop) return stop
         // 기다림이 거의 없었으면 옛 한도 그대로, 오래 기다렸으면 남은 시간 안에서만 돈다
         const free = Date.now() - t < WAIT_FREE_MS
         return rawRun(id, endpoint, args, free && o ? { ...o, deadline: undefined } : o)
@@ -406,6 +414,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
       st.stale = false
     } else {
       out = await guard(st.lock.exclusive(async () => {
+        const stop = stopOf(o)
+        if (stop) return stop
         const S = makeSession(id, endpoint, args, { frameRefs, dl })
         const { cur, raw, snap } = S
         // 기준 스냅숏은 독점 안에서 새로 뜬다(앞 단계와 이 사이에 쪽이 바뀌었을 수 있다)
@@ -502,6 +512,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     return guard(st.lock.exclusive(async () => {
       const raw = rawFor(id, endpoint, dl)
       const fail = (error, code) => ({ success: false, data: null, error, ...(code ? { mabCode: code } : {}) })
+      const stop0 = stopOf(o)
+      if (stop0) return stop0
       if (genOf(id) !== st.gen) return fail(DOC_CHANGED_MSG)
       if (ent.poison) return fail(REFIND_MSG)
       try {
@@ -536,8 +548,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
           if (/password/i.test(JSON.stringify(ty.data ?? ''))) return fail(messages.secretInput ?? SECRET_FRAME_INPUT_MSG, 'secret_input')
         }
         // 칸을 도는 사이 사람에게 넘겼거나 대화 상자가 떴거나 쪽이 바뀌었으면 보내지 않는다(엔진 직전 마지막 확인)
-        const stop = o?.recheck?.()
-        if (stop) return { success: false, data: null, error: stop.error, mabCode: stop.code }
+        const stop = stopOf(o)
+        if (stop) return stop
         if (genOf(id) !== st.gen) return fail(DOC_CHANGED_MSG)
         const r = await raw(next, o)
         st.stale = true // 이 일로 엔진의 ref 표가 바뀌었다: 바깥 요소 ref 도 이제는 기억으로 찾는다
@@ -569,6 +581,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const ent = st.fmap?.get(tok.replace(/^@/, ''))
     if (!ent || ent.poison) return failR(FRAME_UNKNOWN_MSG)
     return guard(st.lock.exclusive(async () => {
+      const stop = stopOf(o)
+      if (stop) return stop
       if (genOf(id) !== st.gen) return failR(DOC_CHANGED_MSG)
       const S = makeSession(id, endpoint, rest, { base: { ent }, dl })
       try {
@@ -600,6 +614,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
     if (ent.poison) return failR(FRAME_UNKNOWN_MSG)
     return guard(st.lock.exclusive(async () => {
+      const stop = stopOf(o)
+      if (stop) return stop // 칸 맥락을 건드리지 않고 돌아간다
       if (genOf(id) !== st.gen) return failR(DOC_CHANGED_MSG)
       const raw = rawFor(id, endpoint, dl)
       const w = await walkTo(raw, ent, st.snapArgs)
