@@ -57,6 +57,71 @@ export function topIframes(lines) {
   return out
 }
 
+
+// ── 화면 안만(M10-3, D-16 A) ──
+// 스냅숏 줄을 탭 디버거가 읽어 준 접근성 노드(앞순서, 위·아래 자리 포함)와 역할·이름·차례로 맞춰, 화면(지금 스크롤 위치부터 화면 높이만큼) 밖 줄을 뺀다.
+// 쪽은 읽기만 한다. 맞추지 못한 줄은 부모 줄을 따르고, 보이는 줄의 조상 줄은 남긴다.
+const normName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
+const unesc = (s) => String(s ?? '').replace(/\\(.)/g, '$1')
+function lineKey(raw) {
+  const t = /^\s*- text: ?(.*)$/.exec(raw)
+  if (t) return { role: 'text', name: normName(t[1]) }
+  const m = /^\s*- ([A-Za-z][\w-]*)(?: "((?:[^"\\]|\\.)*)")?/.exec(raw)
+  return m ? { role: m[1].toLowerCase(), name: normName(unesc(m[2] ?? '')) } : null
+}
+const axRole = (r) => (r === 'StaticText' ? 'text' : String(r).toLowerCase())
+const nameFits = (want, have) => want === have || (want !== '' && have !== '' && (have.startsWith(want) || want.startsWith(have)))
+// lines: parseSnapshot 결과, v: viewInfoOf 의 문서 하나. { keep: bool[], below, above } 또는 못 맞추면 null
+export function viewKeep(lines, v) {
+  if (!v || !Array.isArray(v.nodes) || !(v.vh > 0)) return null
+  const lo = v.scrollY
+  const hi = v.scrollY + v.vh
+  const nodes = v.nodes.map((n) => ({ role: axRole(n.role), name: normName(n.name), top: n.top, bottom: n.bottom }))
+  const dec = new Array(lines.length).fill(null)
+  let p = 0
+  let matched = 0
+  for (let i = 0; i < lines.length; i++) {
+    const k = lineKey(lines[i].raw)
+    if (!k) continue
+    for (let j = p; j < nodes.length && j < p + 3000; j++) {
+      const n = nodes[j]
+      if (n.role !== k.role || !nameFits(k.name, n.name)) continue
+      p = j + 1
+      matched++
+      if (n.top != null) dec[i] = n.bottom > n.top ? n.bottom > lo && n.top < hi : n.top >= lo && n.top < hi
+      break
+    }
+  }
+  if (matched === 0) return null
+  const keep = new Array(lines.length).fill(true)
+  const parentOf = (i) => {
+    for (let j = i - 1; j >= 0; j--) if (lines[j].raw.trim() && lines[j].indent < lines[i].indent) return j
+    return -1
+  }
+  for (let i = 0; i < lines.length; i++) {
+    if (dec[i] !== null) keep[i] = dec[i]
+    else {
+      const pj = parentOf(i)
+      keep[i] = pj >= 0 ? keep[pj] : true
+    }
+  }
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!keep[i] || !lines[i].raw.trim()) continue
+    let ind = lines[i].indent
+    for (let j = i - 1; j >= 0 && ind > 0; j--) if (lines[j].raw.trim() && lines[j].indent < ind) { keep[j] = true; ind = lines[j].indent }
+  }
+  return { keep, cut: keep.some((x, i) => !x && lines[i].raw.trim()) }
+}
+// 끝 안내 한 줄: 아래에 더 있을 때(쪽이 지금 화면 아래로 더 이어질 때) 반드시. 위만 잘렸으면 위쪽 안내.
+export function moreHint(v, { frame = false } = {}) {
+  if (!v) return null
+  const r = (x) => Math.round(Number(x) || 0)
+  const where = `지금 위치 scrollY=${r(v.scrollY)}px, ${frame ? '칸 ' : ''}화면 높이 ${r(v.vh)}px, ${frame ? '칸 ' : ''}쪽 높이 ${r(v.pageH)}px`
+  if (v.pageH > v.scrollY + v.vh + 2) return `- (${frame ? '칸 안 ' : ''}아래에 더 있음: ${where}. 아래를 보려면 scroll down 한 뒤 snapshot, 쪽 전체는 snapshot --full)`
+  if (v.scrollY > 2) return `- (${frame ? '칸 안 ' : ''}위에 더 있음: ${where}. 위를 보려면 scroll up 한 뒤 snapshot, 쪽 전체는 snapshot --full)`
+  return null
+}
+
 const sameArr = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
 const clean = (s, n) => String(s ?? '').replace(/["\r\n]+/g, ' ').trim().slice(0, n)
 
@@ -69,6 +134,13 @@ export function headerLine(indent, { name, origin, ref }) {
   if (o) parts.push(`(${o})`)
   if (ref) parts.push(`[ref=${ref}]`)
   return `${' '.repeat(indent)}${parts.join(' ')}:`
+}
+
+// 남긴 글에 나오는 ref 만 refs 표에 남긴다(text 가 null 이면 그대로)
+function pruneRefs(refs, text) {
+  if (!refs || typeof refs !== 'object' || text === null) return refs
+  const used = new Set([...String(text).matchAll(/\bref=(e\d+)\b/g)].map((m) => m[1]))
+  return Object.fromEntries(Object.entries(refs).filter(([k]) => used.has(k)))
 }
 
 // ── 탭마다 읽기·쓰기 자물쇠 ──
@@ -413,7 +485,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
 
   // ── 이은 snapshot ──
-  async function stitch(id, endpoint, args, o) {
+  async function stitch(id, endpoint, args, o, viewOn = false) {
     const st = stateOf(id)
     const dl = o?.deadline
     const rawC = rawCFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS, jobOf(o))
@@ -422,10 +494,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const text0 = snapText(r0)
     if (text0 === null) return r0
     const tops0 = topIframes(parseSnapshot(text0))
+    const vi = viewOn ? await Promise.resolve(tabs.viewInfoOf?.(id)).catch(() => null) : null // 화면 안 판정: 탭 디버거로 읽기만(M10-3)
     if (tops0.length === 0) {
-      st.map = null // 칸이 없는 쪽: 엔진 답 그대로(글도 시간도 같다)
+      st.map = null // 칸이 없는 쪽: 칸 이음 일은 하지 않는다(M10-3 뒤에는 화면 안만 자른 글)
       st.fmap = null
-      return r0
+      return viewOn ? trimOnly(r0, text0, vi) : r0
     }
     const gen = genOf(id)
     const lines0 = parseSnapshot(text0)
@@ -438,7 +511,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     let mainData = r0.data
     let out
     if (!needEnter) {
-      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, { ...IN, ...jobOf(o), deadline: dl }) }, [], [], text0, headsOf(id))
+      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, { ...IN, ...jobOf(o), deadline: dl }) }, [], [], text0, headsOf(id), vi)
       st.stale = false
     } else {
       out = await guard(st.lock.exclusive(async () => {
@@ -454,7 +527,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         cur.text = base
         let res
         try {
-          res = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: S.enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id))
+          res = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: S.enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id), vi)
         } catch (e) {
           await rawC(['frame', 'main']).catch(() => null)
           throw e
@@ -480,31 +553,52 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     st.fmap = fmap
     st.gen = gen
     st.snapArgs = snapArgs
-    const refs = { ...frameRefs, ...(mainData.refs ?? {}) }
-    return { ...r0, data: { ...mainData, refs, snapshot: out.join('\n') } }
+    const hint = viewOn ? moreHint(vi) : null
+    const text = (hint ? [...out, hint] : out).join('\n')
+    const refs = pruneRefs({ ...frameRefs, ...(mainData.refs ?? {}) }, viewOn && vi ? text : null)
+    return { ...r0, data: { ...mainData, refs, snapshot: text } }
+  }
+
+  // 칸이 없는 쪽: 엔진 스냅숏에서 화면 밖 줄을 빼고 끝 안내를 붙인다(화면 안 정보를 못 읽거나 줄을 못 맞추면 엔진 답 그대로)
+  function trimOnly(r0, text0, vi) {
+    const lines = parseSnapshot(text0)
+    const vk = viewKeep(lines, vi)
+    if (!vk) return r0
+    const out = lines.filter((_, i) => vk.keep[i]).map((l) => l.raw)
+    const hint = moreHint(vi)
+    const text = (hint ? [...out, hint] : out).join('\n')
+    return { ...r0, data: { ...r0.data, refs: pruneRefs(r0.data?.refs, text), snapshot: text } }
   }
 
   // path 칸의 스냅숏 글 text 를 이은 줄들로 바꾼다. 칸 줄은 머리 줄 + 들여 쓴 안쪽으로.
-  async function expand(c, path, chain, text, heads) {
+  async function expand(c, path, chain, text, heads, vnode = null) {
     const lines = parseSnapshot(text)
     register(c.map, path, chain, c.snapArgs, lines)
     const tops = topIframes(lines)
     // 칸 안으로 들어가기 전(지금 칸의 ref 가 살아 있을 때)에 칸마다 정체를 읽는다
+    // 화면 안만(M10-3): 이 칸 문서의 화면 밖 줄은 뺀다(칸 머리 줄이 화면 밖이면 그 칸은 들어가 읽지도 않는다)
+    const vk = vnode ? viewKeep(lines, vnode) : null
+    const keep = vk?.keep ?? null
     const idents = tops.length ? await identsOf(c.call, tops) : []
     const byStart = new Map(tops.map((t, k) => [t.i, { t, k }]))
     const out = []
     for (let i = 0; i < lines.length; ) {
       const hit = byStart.get(i)
       if (!hit) {
-        out.push(lines[i].raw)
+        if (!keep || keep[i]) out.push(lines[i].raw)
         i++
         continue
       }
       const { t, k } = hit
+      if (keep && !keep[t.i]) {
+        i = t.end // 화면 밖 칸: 들어가 읽지 않고 뺀다
+        continue
+      }
       const ident = idents[k]
       const head = headFor(heads, ident)
       const sub = [...chain, ident]
       const block = lines.slice(t.i + 1, t.end)
+      const kidView = vnode && Array.isArray(vnode.kids) && vnode.kids.length === tops.length ? vnode.kids[k] : null
       let inner
       const complete = block.length > 0 && !block.some((l) => l.isIframe)
       let name = ident?.name ?? head?.name ?? ''
@@ -512,14 +606,20 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         const base = Math.min(...block.filter((l) => l.raw.trim()).map((l) => l.indent))
         inner = block.filter((l) => l.raw.trim()).map((l) => l.raw.slice(base))
         register(c.map, [...path, k], sub, c.snapArgs, parseSnapshot(inner.join('\n')))
+        const ik = kidView ? viewKeep(parseSnapshot(inner.join('\n')), kidView) : null // 칸 안 줄도 그 칸의 화면 안만
+        if (ik) inner = inner.filter((_, x) => ik.keep[x])
       } else if (c.enter && path.length < (c.maxDepth ?? 6)) {
         const e = await c.enter(path, text, k)
         if (e.error) inner = [`- (칸 안을 읽지 못함: ${e.error})`]
         else {
           if (!name && e.name) name = e.name
-          inner = await expand(c, [...path, k], sub, e.text, head?.kids)
+          inner = await expand(c, [...path, k], sub, e.text, head?.kids, kidView)
         }
       } else inner = ['- (칸 안을 읽지 못함: 너무 깊거나 칸이 너무 많습니다)']
+      if (kidView && !inner.some((l) => l.includes('칸 안을 읽지 못함'))) {
+        const fh = moreHint(kidView, { frame: true })
+        if (fh) inner.push(fh)
+      }
       if (t.ref && c.fmap) {
         const op = [...path, k]
         const old = c.fmap.get(t.ref)
@@ -675,6 +775,15 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   async function runInner(id, endpoint, args, o) {
     const st = stateOf(id)
     const cmd = args[0]
+    // M10-3: 앱의 `snapshot --full` 은 "쪽 전체"(엔진의 --full 은 --delta 기준 새로 잡기라 --delta 와 함께 올 때만 엔진 뜻 그대로 넘긴다)
+    let fullPage = false
+    if (cmd === 'snapshot') {
+      const deltaOn = args.some((a, i) => i > 0 && (a === '--delta' || String(a).startsWith('--delta=')))
+      if (!deltaOn && args.includes('--full')) {
+        fullPage = true
+        args = args.filter((a, i) => i === 0 || a !== '--full')
+      }
+    }
     if (cmd === 'frame') {
       const ent = typeof args[1] === 'string' && ELEMENT_REF.test(args[1]) && st.fmap ? st.fmap.get(args[1].slice(1)) : null
       if (ent) return frameSelect(id, endpoint, args[1], ent, o)
@@ -713,7 +822,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     }
     if (cmd === 'snapshot') {
       const sel = args.some((a, i) => i > 0 && (a === '-s' || a === '--selector' || a.startsWith('--selector=') || a === '--delta' || a === '--frame'))
-      if (!sel && !st.ctx) return stitch(id, endpoint, args, o)
+      if (!sel && !st.ctx) return stitch(id, endpoint, args, o, !fullPage)
       st.map = null
     }
     return sharedRun(id, endpoint, args, o)

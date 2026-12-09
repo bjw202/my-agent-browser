@@ -811,6 +811,15 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     if (d) return { code: 'dialog_open', error: dialogMessage(id, d) }
     return null
   }
+  // 머리말 한 줄: 탭 id · 작업 공간(id "이름") · 같은 작업 공간의 탭 수(작업 공간이 없으면 열린 탭 전체 수)
+  const snapshotHeader = (id) => {
+    const all = tabs.list?.() ?? []
+    const me = all.find((t) => t.id === id)
+    const sp = me?.space
+    const n = sp ? all.filter((t) => t.space === sp).length : all.length
+    const space = sp ? `${sp}${me.owner ? ` "${String(me.owner).replace(/["\r\n]+/g, ' ').slice(0, 40)}"` : ''}` : '없음'
+    return `[탭 ${id} · 작업 공간 ${space} · ${sp ? '' : '전체 '}탭 ${n}개]`
+  }
   const secretGuard = async (id, endpoint, args, info, unreadable) => {
     const [a0, a1] = args
     const kind = inputKind(args)
@@ -1345,6 +1354,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         return { ok: false, ...(r.mabCode ? { code: r.mabCode } : {}), ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
       }
       const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
+      // M10-3(G11): 스냅숏 첫 줄 머리말 — 탭 id·작업 공간·탭 수(따로 tab list 를 부르지 않게). 아래 out(관문)을 지나 나간다.
+      if (view[0] === 'snapshot' && typeof data.snapshot === 'string') data.snapshot = `${snapshotHeader(id)}\n${data.snapshot}`
       if (receipt) data.receipt = receipt
       const __o = await out(data)
       return { ok: true, data: __o, tab: id }

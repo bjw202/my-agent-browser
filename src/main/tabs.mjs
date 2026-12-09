@@ -570,6 +570,84 @@ export class TabManager extends EventEmitter {
     return Promise.race([shot, limit]).finally(() => clearTimeout(timer))
   }
 
+  // M10-3(D-16 A): 화면 안 판정에 쓸 읽기 전용 정보. 탭 디버거로 읽기만 한다(쪽 스크립트·표지 속성·스크롤 옮기기 없음).
+  // 돌려주는 것: 문서마다 { scrollY, vh, pageH, nodes: [{ role, name, top, bottom }](접근성 트리 앞순서), kids: [칸 문서 | null] }.
+  // kids 는 그 문서 안 iframe 요소를 DOM 순서로 담고, 다른 프로세스 칸은 null(읽지 못함 → 자르지 않음). 못 읽으면 null.
+  async viewInfoOf(id, timeoutMs = 4000) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!wc || wc.isDestroyed() || tab.basicAuth) return null
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = async () => {
+      const dbg = wc.debugger
+      const mine = !dbg.isAttached()
+      try {
+        if (mine) dbg.attach('1.3')
+        const [lm, snap] = await Promise.all([dbg.sendCommand('Page.getLayoutMetrics'), dbg.sendCommand('DOMSnapshot.captureSnapshot', { computedStyles: [] })])
+        if (!snap || !Array.isArray(snap.documents)) return null
+        const lay = lm?.cssLayoutViewport ?? lm?.layoutViewport
+        const vis = lm?.cssVisualViewport ?? lm?.visualViewport
+        const size = lm?.cssContentSize ?? lm?.contentSize
+        const s = (k) => (k >= 0 ? String(snap.strings[k] ?? '') : '')
+        const build = async (di, vh) => {
+          const d = snap.documents[di]
+          const nd = d?.nodes
+          if (!d || !nd || !Array.isArray(nd.backendNodeId) || !Array.isArray(d.layout?.nodeIndex)) return null
+          const boxOf = new Map() // backendNodeId → [위, 아래]
+          d.layout.nodeIndex.forEach((ni, k) => {
+            const b = d.layout.bounds?.[k]
+            const bid = nd.backendNodeId[ni]
+            if (Array.isArray(b) && b.length >= 4 && bid != null) boxOf.set(bid, [b[1], b[1] + b[3]])
+          })
+          const cd = new Map()
+          const cdi = nd.contentDocumentIndex
+          if (cdi && Array.isArray(cdi.index)) cdi.index.forEach((ni, k) => cd.set(ni, cdi.value[k]))
+          // iframe 요소를 DOM 순서로(이 문서 안, 칸 안 칸은 그 칸 문서에서)
+          const kids = []
+          for (let ni = 0; ni < nd.nodeName.length; ni++) {
+            if (s(nd.nodeName[ni]).toLowerCase() !== 'iframe' && s(nd.nodeName[ni]).toLowerCase() !== 'frame') continue
+            const sub = cd.get(ni)
+            const box = boxOf.get(nd.backendNodeId[ni])
+            kids.push(sub === undefined || !box ? null : await build(sub, box[1] - box[0]))
+          }
+          let ax = null
+          try {
+            ax = await dbg.sendCommand('Accessibility.getFullAXTree', di === 0 ? {} : { frameId: d.frameId })
+          } catch {
+            return null
+          }
+          if (!ax || !Array.isArray(ax.nodes)) return null
+          const byId = new Map(ax.nodes.map((n) => [n.nodeId, n]))
+          const nodes = []
+          const seen = new Set()
+          const walk = (n) => {
+            if (!n || seen.has(n.nodeId)) return
+            seen.add(n.nodeId)
+            if (!n.ignored) {
+              const b = n.backendDOMNodeId != null ? boxOf.get(n.backendDOMNodeId) : null
+              nodes.push({ role: String(n.role?.value ?? ''), name: String(n.name?.value ?? ''), top: b ? b[0] : null, bottom: b ? b[1] : null })
+            }
+            for (const c of n.childIds ?? []) walk(byId.get(c))
+          }
+          for (const n of ax.nodes) if (!n.parentId) walk(n)
+          return { scrollY: Number(d.scrollOffsetY ?? 0), vh: vh ?? 0, pageH: Number(d.contentHeight ?? 0), nodes, kids }
+        }
+        const main = await build(0, lay?.clientHeight)
+        if (main && lm) {
+          if (vis && Number.isFinite(vis.pageY)) main.scrollY = vis.pageY
+          if (size && Number.isFinite(size.height)) main.pageH = size.height
+        }
+        return main
+      } catch {
+        return null
+      } finally {
+        if (mine) try { dbg.detach() } catch {}
+      }
+    }
+    return Promise.race([run(), limit]).finally(() => clearTimeout(timer))
+  }
+
   // 기본 인증 요구가 걸려 있는 탭의 요구한 주소·출처(없으면 null). 이 동안 엔진은 그 탭에 붙지 못하므로 읽기는 앱이 직접 답한다(M6-4).
   basicAuthOf(id) {
     const a = this.#tabs.get(id)?.basicAuth
