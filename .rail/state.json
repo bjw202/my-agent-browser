@@ -3,12 +3,8 @@
   "stage": "milestone",
   "milestone": "M10",
   "step": "M10-3",
-  "waiting_for": "human",
-  "human_ask": {
-    "q": "M10-3 에서 시험 고치기를 허락할까요? 머리말 한 줄(탭 id·작업 공간·탭 수, G11, 표 M10-3 할 일 4)을 모든 snapshot 답 첫 줄에 붙이니 snapshot 글을 줄 단위로 정확히 견주는 M9 잠긴 시험 다섯이 그 줄 때문에만 깨집니다(다른 원인 없음, 작업자 보고): tests/m9-2-frame-link.test.mjs:100 과 168, tests/m9-3-frame-view.test.mjs:102 과 127, tests/m9-3-app.test.mjs:21. 고칠 것: 그 다섯 단언에 머리말 첫 줄을 건너뛰는 한 줄만 더함(나머지 기대 글은 그대로). 작업자가 낸 다른 안(진짜 앱에서만 머리말을 붙이고 칸만 보기는 뺌)은 시험에서만 동작이 달라져 시험이 쉽게 통과하게 되므로 리더는 권하지 않습니다. (허락 / 바꿀 것)",
-    "kind": "approve",
-    "at": "2026-12-09T04:45:30.446Z"
-  },
+  "waiting_for": "none",
+  "human_ask": null,
   "interview": {
     "asked": 4
   },
@@ -447,11 +443,11 @@
     "M8",
     "M9"
   ],
-  "updated": "2026-12-09T04:45:30.446Z",
+  "updated": "2026-12-09T04:56:01.815Z",
   "busy": {
-    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-09T04:45:30.443Z",
-    "cmd": "ask M10-3 에서 시험 고치기를 허락할까요? 머리말 한 줄(탭 id·작업 공간·탭 수, G11, 표 M10-3 할 일 4)을 모든 snapshot 답 첫 줄에 붙이니 snapshot 글을 줄 단위로 정확히 견주는 M9 잠긴 시험 다섯이 그 줄 때문에만 깨집니다(다른 원인 없음, 작업자 보고): tests/m9-2-frame-link.test.mjs:100 과 168, tests/m9-3-frame-view.test.mjs:102 과 127, tests/m9-3-app.test.mjs:21. 고칠 것: 그 다섯 단언에 머리말 첫 줄을 건너뛰는 한 줄만 더함(나머지 기대 글은 그대로). 작업자가 낸 다른 안(진짜 앱에서만 머리말을 붙이고 칸만 보기는 뺌)은 시험에서만 동작이 달라져 시험이 쉽게 통과하게 되므로 리더는 권하지 않습니다. (허락 / 바꿀 것)"
+    "who": "claude:57f9707b-3af2-4ebb-8aa8-e6fb663d69fe",
+    "at": "2026-12-09T04:56:01.810Z",
+    "cmd": "status"
   },
-  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
+  "leader_session": "57f9707b-3af2-4ebb-8aa8-e6fb663d69fe"
 }
