@@ -1180,3 +1180,6 @@
 {"t":"2026-12-09T11:13:29.922Z","event":"hook_held","stage":"milestone","milestone":"M11","hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":1}
 {"t":"2026-12-09T12:11:16.561Z","event":"worker_done","stage":"milestone","milestone":"M11","step":"M11-3-fix","result":"ok","dispatch":"ctx_17ff71fda8a4","state":"succeeded","via":"worker done"}
 {"t":"2026-12-09T12:11:16.561Z","event":"worker_closed","stage":"milestone","milestone":"M11","step":"M11-3-fix","terminal":"structworker_92a80ede-a3bd-47c0-a581-e2cc21b492df","dispatch":"ctx_17ff71fda8a4"}
+{"t":"2026-12-09T12:11:16.727Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-done","step":"M11-3"}
+{"t":"2026-12-09T12:11:16.730Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"feature-check","step":"M11-3"}
+{"t":"2026-12-09T12:11:16.731Z","event":"step_done","stage":"milestone","milestone":"M11","step":"M11-3","role":"기능","note":"pick(숨은 올리기에 운영체제 창 없이 파일, 21e0ffb), 확인 must 1(type 이 가로채기 밖) 고침 — 읽기 목록 밖 모든 명령 가로챔(124c496). 리더 직접: 재현 1/1, node --test 734/734, 앞 앱 Orca 그대로, 남은 앱 0. 알려진 한계: 명령 뒤 늦게 연 고르기·다른 출처 칸 안 고르기. 작업자가 pkill -P 1회(금지, 보고함)","commit":"124c496"}
