@@ -1041,7 +1041,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         rest.push(args[i])
       }
       const at = rest.indexOf(given, 1)
-      return { args: [...rest.slice(0, at + 1), val, ...rest.slice(at + 1)] }
+      return { args: [...rest.slice(0, at + 1), val, ...rest.slice(at + 1)], verify: rd.multiple ? null : { css, index: idx.index } }
     }
     if (rd.total > items.length || rawVals.length === 0) return null
     const miss = rawVals.find((v) => !items.some((it) => it.value === v || it.text === v || it.text.trim() === String(v).trim()))
@@ -1522,11 +1522,12 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           if (docGen(id) !== genNow) return changed
         }
       }
+      let selectVerify = null
       // M11-2(G25): select 의 --index 풀기와 없는 항목 목록. 로그인한 탭은 위 분류표에서 이미 거절됐다(--index 는 표 밖 옵션). 항목은 <select> 요소의 option 만 읽는다.
       if (view[0] === 'select' && !helperAllowed(req)) {
         const sres = await selectStep(id, endpoint, args, view, strict, { cwd: req.cwd, deadline: t0 + commandBudgetMs, gctx: { guarded: true, strict, gen: genNow } })
         if (sres?.stop) return sres.stop
-        if (sres?.args) { args = sres.args; view = engineView(args) }
+        if (sres?.args) { args = sres.args; view = engineView(args); selectVerify = sres.verify ?? null }
       }
       const gctx = { guarded: classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value'), strict, gen: genNow }
       // 엔진 직전 마지막 사람 차례 확인(M8-8 must 1): 위 확인·기다림을 지나는 사이 사람에게 넘겼거나 풀림이 알려졌으면 보내지 않는다
@@ -1646,6 +1647,11 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       }
       // M11-2(G24): 맥에서 엔진의 Meta+a 는 전체 선택이 안 되므로(편집 명령 없음) 엔진이 성공한 뒤 앱이 같은 탭에 selectAll 을 건다. 이미 입력 확인(넣기 한 자리)을 지난 명령에만.
       if (r.success && (view[0] === 'press' || view[0] === 'key') && needsSelectAllAssist(view[1]) && typeof tabs.selectAllOf === 'function') await tabs.selectAllOf(id)
+      // --index 로 골랐으면 정말 그 순번이 골라졌는지 다시 읽는다(값이 겹치면 엔진이 다른 항목을 고를 수 있다)
+      if (r.success && selectVerify && typeof tabs.selectOptionsOf === 'function') {
+        const again = await tabs.selectOptionsOf(id, selectVerify.css, { limit: 1 })
+        if (again && again.n === 1 && typeof again.selectedIndex === 'number' && again.selectedIndex !== selectVerify.index) r = { success: false, mabCode: 'select_mismatch', error: `--index ${selectVerify.index} 로 고르려 했으나 지금 골라진 순번은 ${again.selectedIndex} 입니다(같은 값의 항목이 겹칠 수 있음). 값이 다른 항목이나 보이는 글로 고르세요` }
+      }
       if (r.success && view[0] === 'find' && !helperAllowed(req)) {
         const wrong = await wrongFillMessage(id, view)
         if (wrong) r = { success: false, data: null, error: wrong, mabCode: 'wrong_field' }

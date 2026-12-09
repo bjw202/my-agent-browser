@@ -758,7 +758,7 @@ export class TabManager extends EventEmitter {
       const el = all[0]
       if (!(el instanceof HTMLSelectElement)) return { n: 1, notSelect: true }
       const opts = Array.from(el.options)
-      return { n: 1, multiple: el.multiple, total: opts.length, items: opts.slice(0, lim).map((o, i) => ({ i, value: o.value, text: (o.text || '').trim().slice(0, 400), disabled: o.disabled })) }
+      return { n: 1, multiple: el.multiple, selectedIndex: el.selectedIndex, total: opts.length, items: opts.slice(0, lim).map((o, i) => ({ i, value: o.value, text: (o.text || '').trim().slice(0, 400), disabled: o.disabled })) }
     } catch { return null } })(${JSON.stringify(String(selector))}, ${Number(limit)})`
     let timer
     const lim = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
