@@ -3,8 +3,12 @@
   "stage": "milestone",
   "milestone": "M10",
   "step": "M10-1",
-  "waiting_for": "none",
-  "human_ask": null,
+  "waiting_for": "human",
+  "human_ask": {
+    "q": "M10-1 의 감사 nice 둘째를 위해 시험 고치기를 허락할까요? (.rail/check/M9-5/late-password.test.mjs 의 find 입력 두 건에 거절 단언을 더하기만, 표의 M10-1 줄에 적은 것. 레일이 허락을 작업자에 붙이려면 이 질문 꼴이 필요해 따로 묻습니다. 허락하면 M10-1 고침 뒤 작은 작업자 하나로 합니다) (허락 / 안 함)",
+    "kind": "approve",
+    "at": "2026-12-09T03:10:36.456Z"
+  },
   "interview": {
     "asked": 4
   },
@@ -443,11 +447,11 @@
     "M8",
     "M9"
   ],
-  "updated": "2026-12-09T03:09:41.623Z",
+  "updated": "2026-12-09T03:10:36.456Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-09T03:09:41.623Z",
-    "cmd": "worker done M10-1-check"
+    "at": "2026-12-09T03:10:36.454Z",
+    "cmd": "ask M10-1 의 감사 nice 둘째를 위해 시험 고치기를 허락할까요? (.rail/check/M9-5/late-password.test.mjs 의 find 입력 두 건에 거절 단언을 더하기만, 표의 M10-1 줄에 적은 것. 레일이 허락을 작업자에 붙이려면 이 질문 꼴이 필요해 따로 묻습니다. 허락하면 M10-1 고침 뒤 작은 작업자 하나로 합니다) (허락 / 안 함)"
   },
-  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
+  "leader_session": "bcc9dc76-bb11-4937-92a2-e6dc6b3e86b6"
 }
