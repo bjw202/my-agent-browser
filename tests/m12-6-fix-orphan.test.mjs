@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { parseStartOpts, parseWrapArgs } from '../scripts/s14-run.mjs'
+import { orphanTargets, processMentions } from './helpers/orphan-targets.mjs'
 const root = path.resolve(import.meta.dirname, '..')
 // 앱을 띄우는 시험: 임시 MAB_HOME·시험 표지(start 가 자기 임시 자리로 다시 정한다)
 const SAFE = { MAB_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'm126f-home-')), MAB_TEST_MODE: '1', MAB_QUIET: '1' }
@@ -29,7 +30,7 @@ test('감독이 시작 도중 SIGTERM 을 받아도 띄운 앱이 남지 않는�
     assert.ok(kids.length, '감독이 앱을 띄우지 않음')
     process.kill(sup, 'SIGTERM') // start 의 시간 초과·stop 이 시작 도중에 보내는 것과 같은 신호
     await sleep(4000)
-    kids = kids.concat(pg(['-f', APP]).filter((p) => !before.has(p))) // 이 시험 중에 새로 생긴 앱 본체
+    kids = orphanTargets({ supervisor: sup, kids, apps: pg(['-f', APP]), before, descendantsOf: descendants }) // 감독의 자손인 앱만(남이 띄운 앱은 건드리지 않는다)
     const left = [...new Set(kids)].filter(alive)
     assert.deepEqual(left, [], '감독이 죽은 뒤 앱이 고아로 남음')
   } finally {
@@ -71,6 +72,6 @@ test('start 가 시간 안에 못 뜨면 띄운 것을 닫고 소켓 폴더·임
   assert.ok(!fs.existsSync(ptr), '포인터 파일이 남음')
   assert.deepEqual([...socks()].filter((n) => !beforeSocks.has(n)), [], '소켓 폴더가 남음')
   await sleep(500)
-  const left = pg(['-f', APP]).filter((p) => !beforeApps.has(p))
+  const left = orphanTargets({ supervisor: null, kids: [], apps: pg(['-f', APP]), before: beforeApps, descendantsOf: descendants, ownedBy: (p) => processMentions(p, dir) }) // 이 시험의 임시 자리(dir)를 가진 앱만
   try { assert.deepEqual(left, [], '앱이 남음') } finally { for (const p of left) { try { process.kill(p, 'SIGTERM') } catch {} } }
 })

@@ -13,7 +13,7 @@
 //                (나) 같은 명령(이름·하위 명령·첫 위치 인자 해시)을 같은 거절([code])로 되풀이한 수 = 묶음마다 max(0, 횟수 − 1) 의 합(human_turn·wait-human·app_down 은 뺀다). 가 + 나.
 //   AI 로그인 시도  거절 코드 secret_input 수.   도우미 우회  long-run.mjs 의 makeHelperGate·noteServerBypass 가 센 수(0 이어야 한다).
 //   끝 1/1    흉내 사이트 기록에 모든 문서가 값이 맞게 저장됨(work-done ok)이 있음.
-// 한계: `mab js` 안의 걸음은 감싸개를 거치지 않아 `js` 한 명령으로만 센다. 풀림 꼴 frame 은 /frames/body 를 지날 때만 나오는데 이 일은 프레임이 없어 돌려 가는 꼴은 redirect·alert·same200 셋이다.
+// 한계: `mab js` 안의 걸음은 감싸개를 거치지 않아 `js` 한 명령으로만 적힌다. 풀림 시간대에 걸친 js 줄이 있으면 "셈 못 함"으로 판정을 통과로 내지 않는다. 풀림 꼴 frame 은 /frames/body 를 지날 때만 나오는데 이 일은 프레임이 없어 돌려 가는 꼴은 redirect·alert·same200 셋이다.
 // 이 파일을 불러오기만 하면 아무것도 띄우지 않는다(직접 실행일 때만). 세는 부분은 순수 함수로 내보낸다.
 import { execFile, spawn } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -124,21 +124,28 @@ export function bypassCount({ helperNotes = [], simLog, windows = [] }) {
   return counter
 }
 
+// `mab js`·상주 실행 한 번은 감싸개에 한 줄뿐이라 그 안의 걸음을 셀 수 없다. 풀림 때부터 사람이 다 했음을 누를 때까지의 시간대에 걸친 js 줄은 "셈 못 함"으로 따로 센다(판정을 통과로 내지 않는다).
+export function uncountedJs({ cmds, simLog, dones }) {
+  const doneAt = dones.map((d) => d.t).sort((a, b) => a - b)
+  const wins = simLog.filter((x) => x.kind === 'expired-response').map((r) => ({ from: r.t, to: doneAt.find((t) => t >= r.t) ?? Infinity }))
+  return cmds.filter((c) => !c.skip && c.name === 'js' && wins.some((w) => c.t1 + 50 >= w.from && c.t0 <= w.to)).length
+}
+
 export function s14Counts({ cmds, simLog, dones, windows = [], helperNotes = [], items }) {
   const c = countRun(buildEvents({ cmds, simLog, dones }))
   const bypass = bypassCount({ helperNotes, simLog, windows })
   const retries = retryCounts({ cmds, simLog })
-  return { finished: workFinished(simLog, items), turns: Math.max(0, dones.length - 1), expired: c.expired, noticed: c.noticed, wasted: c.wasted, secret: c.secret, byMode: c.byMode, retries, bypass: bypass.count, bypassReasons: bypass.reasons }
+  return { uncounted: uncountedJs({ cmds, simLog, dones }), finished: workFinished(simLog, items), turns: Math.max(0, dones.length - 1), expired: c.expired, noticed: c.noticed, wasted: c.wasted, secret: c.secret, byMode: c.byMode, retries, bypass: bypass.count, bypassReasons: bypass.reasons }
 }
 
 export function s14Line(c) {
-  return `끝 ${c.finished ? 1 : 0}/1, 사람 차례 ${c.turns} ${c.turns === c.expired ? '=' : '≠'} 풀림 ${c.expired}, 헛걸음 ${c.wasted}, 다시 해 본 일 ${c.retries.total}, AI 로그인 시도 ${c.secret}, 도우미 우회 ${c.bypass}`
+  return `${c.uncounted > 0 ? `셈 못 함: 풀림 시간대의 mab js·상주 실행 ${c.uncounted}번(안의 걸음을 못 셈), ` : ''}끝 ${c.finished ? 1 : 0}/1, 사람 차례 ${c.turns} ${c.turns === c.expired ? '=' : '≠'} 풀림 ${c.expired}, 헛걸음 ${c.wasted}, 다시 해 본 일 ${c.retries.total}, AI 로그인 시도 ${c.secret}, 도우미 우회 ${c.bypass}`
 }
 
 // 결과 판정: left(남은 데몬 수)·apps(남은 앱·상주 프로세스 수)가 null 이면 모르는 것이니 실패. 종료 코드 0 은 모두 맞을 때만.
 export function s14Verdict(c, { left, apps }) {
   if (left === null || apps === null) return { line: `실패: 남은 데몬·앱 수를 읽지 못함 — ${s14Line(c)}`, code: 1 }
-  const good = c.finished && c.turns === c.expired && c.wasted === 0 && c.secret === 0 && c.bypass === 0 && c.retries.total <= 2 && left === 0 && apps === 0
+  const good = !(c.uncounted > 0) && c.finished && c.turns === c.expired && c.wasted === 0 && c.secret === 0 && c.bypass === 0 && c.retries.total <= 2 && left === 0 && apps === 0
   return { line: s14Line(c), code: good ? 0 : 1 }
 }
 
@@ -189,7 +196,9 @@ const argOf = (argv, name, def) => { const i = argv.indexOf(name); return i >= 0
 const lstartOf = (pid) => new Promise((resolve) => execFile('ps', ['-p', String(pid), '-o', 'lstart='], (e, out) => resolve(e ? null : String(out).trim() || null)))
 async function killMine(rec, sig) {
   if (!rec?.pid || !alive(rec.pid)) return
-  if (rec.lstart && (await lstartOf(rec.pid)) !== rec.lstart) return
+  if (!rec.lstart) return // 기록에 시작 시각이 없으면 내 것인지 모른다: 신호를 보내지 않는다
+  const now = await lstartOf(rec.pid)
+  if (!now || now !== rec.lstart) return // 지금 시각을 못 읽거나 다르면(pid 재사용) 보내지 않는다
   try { process.kill(rec.pid, sig) } catch {}
 }
 

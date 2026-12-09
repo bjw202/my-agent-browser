@@ -30,6 +30,14 @@ export const isResidentPid = (pid, name) => {
     return cmd.includes('resident.mjs') && `${cmd.trim()} `.includes(`--serve ${name} `)
   } catch { return false }
 }
+// 그 pid 프로세스의 시작 시각 글(ps lstart). 못 읽으면 null
+export const lstartOfPid = (pid) => {
+  try { return execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null } catch { return null }
+}
+// 신호를 보내기 바로 앞 확인: 명령 줄이 이 이름의 상주 실행이고 시작 시각이 메타에 적어 둔 것과 같을 때만 true(모르면 false)
+const sameResident = (pid, name, lstart) => isResidentPid(pid, name) && !!lstart && lstartOfPid(pid) === lstart
+// 앱 소켓 파일의 정체(inode·만든 시각): 앱이 다시 뜨면 달라진다. 못 읽으면 null
+const appSockId = () => { try { const st = fs.statSync(socketPath()); return `${st.ino}:${Math.round(st.birthtimeMs)}` } catch { return null } }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const oneLine = (s) => String(s ?? '').replace(/\s*[\r\n]+\s*/g, ' ').slice(0, 300)
 const failLine = (e) => `mab js: ${oneLine(String(e?.message ?? e).split('\n')[0])} ${errorTail({ code: e?.code ?? 'script_error', url: e?.url, committed: e?.committed, stopped: e?.stopped, dialog: e?.dialog, reason: e?.reason, late: e?.late })}`
@@ -70,6 +78,7 @@ export function transformTopLevel(code) {
   let inDecl = false
   let closeParen = false
   let declEnd = -1
+  let top = 0 // 꼭대기로 치는 중괄호 깊이: 0, 레이블 아래 블록 안은 1(그 블록의 var 도 꼭대기 것)
   const funcs = []
   const endDecl = () => { if (closeParen) { out += ')'; closeParen = false } inDecl = false; declEnd = out.length }
   // 선언자 하나를 읽어 바꿔 쓰고 다음 위치를 돌려준다(못 알아보면 null)
@@ -101,19 +110,50 @@ export function transformTopLevel(code) {
       while (j < code.length && code[j] !== ch) j += code[j] === '\\' ? 2 : 1
       out += code.slice(i, j + 1); i = j + 1; stmtStart = false; continue
     }
-    if (depth === 0 && stmtStart && !inDecl) {
+    if (depth === top && stmtStart && !inDecl) {
       const rest = code.slice(i, i + 300)
+      // for (var …) 머리의 var: var 를 떼고 이름을 전역에 미리 만든다(sloppy 대입이 전역으로 간다)
+      const fh = top === 0 ? /^for\s*(?:await\s*)?\(\s*var\s+/.exec(rest) : null
+      if (fh) {
+        const open = i + rest.indexOf('(')
+        const close = matchClose(code, open)
+        if (close > 0) {
+          const head = code.slice(i + fh[0].length, close)
+          const names = []
+          let d = 0
+          const grab = (from) => { const m = IDENT.exec(head.slice(from).replace(/^\s+/, '')); if (m) names.push(m[0]) }
+          grab(0)
+          for (let k = 0; k < head.length; k++) {
+            const c2 = head[k]
+            if ('([{'.includes(c2)) d++
+            else if (')]}'.includes(c2)) d--
+            else if (d === 0 && (c2 === ';' || (/\s/.test(c2) && /^\s+(?:of|in)\s/.test(head.slice(k))))) break
+            else if (d === 0 && c2 === ',') grab(k + 1)
+          }
+          out += names.map((n) => `if(!('${n}' in globalThis))globalThis.${n}=undefined;`).join('') + code.slice(i, open + 1)
+          i += fh[0].length
+          stmtStart = false; depth++ // 머리 괄호 안으로 들어간 셈
+          continue
+        }
+      }
+      // 레이블: `이름: { … }` 의 블록은 꼭대기로 친다
+      const lb = top === 0 ? /^([A-Za-z_$][\w$]*)\s*:(?!:)\s*(?=\{)/.exec(rest) : null
+      if (lb && !/^(?:default|case)$/.test(lb[1])) {
+        out += lb[0]; i += lb[0].length; top = 1; depth = 1; stmtStart = true
+        out += '{'; i++
+        continue
+      }
       const k = /^(?:var|let|const)(?=[\s{[])/.exec(rest)
       if (k && declarator(i + k[0].length, false) !== null) {
         const n = declarator(i + k[0].length)
         inDecl = true; stmtStart = false; i = n; continue
       }
       const f = /^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/.exec(rest)
-      if (f) { funcs.push(f[1]); declEnd = -1 }
+      if (f && top === 0) { funcs.push(f[1]); declEnd = -1 }
       const c = /^class\s+([A-Za-z_$][\w$]*)/.exec(rest)
       if (c) { out += `globalThis.${c[1]} = class ${c[1]}`; i += c[0].length; stmtStart = false; continue }
     }
-    if (depth === 0 && inDecl) {
+    if (depth === top && inDecl) {
       if (ch === ',') {
         if (closeParen) { out += ')'; closeParen = false }
         out += ';'; i++
@@ -130,9 +170,10 @@ export function transformTopLevel(code) {
         else { out += ch; i++; continue }
       }
     }
+    if (top === 1 && depth === 1 && ch === '}') { if (inDecl) endDecl(); depth = 0; top = 0; stmtStart = true; out += ch; i++; continue }
     if ('([{'.includes(ch)) { depth++; stmtStart = false }
-    else if (')]}'.includes(ch)) { depth = Math.max(0, depth - 1); stmtStart = depth === 0 && ch === '}' }
-    else if (ch === ';' || ch === '\n') stmtStart = depth === 0
+    else if (')]}'.includes(ch)) { depth = Math.max(0, depth - 1); stmtStart = depth === top && ch === '}' }
+    else if (ch === ';' || ch === '\n') stmtStart = depth === top
     else if (!/\s/.test(ch)) stmtStart = false
     out += ch; i++
   }
@@ -170,6 +211,8 @@ async function serve(name, space) {
   const importer = vm.constants?.USE_MAIN_CONTEXT_DEFAULT_LOADER
   const opts = importer ? { importModuleDynamically: importer } : {}
   let busy = Promise.resolve()
+  const appId = appSockId() // 시작할 때의 앱 소켓 정체: 앱이 다시 뜨면(다른 실행) 끝낸다
+  const appChanged = () => { const now = appSockId(); return appId !== null && now !== null && now !== appId }
   let idle
   const idleMs = envInt('MAB_RESIDENT_IDLE_MS', IDLE_MS)
   const bye = (code = 0) => { try { fs.unlinkSync(sock) } catch {} try { fs.unlinkSync(metaOf(name)) } catch {} process.exit(code) }
@@ -206,6 +249,7 @@ async function serve(name, space) {
       try { req = JSON.parse(buf.slice(0, nl)) } catch { return void c.end(JSON.stringify({ ok: false, code: 'usage', error: '요청을 읽지 못했습니다' }) + '\n') }
       buf = ''
       if (req.stop) return void c.end(JSON.stringify({ ok: true }) + '\n', () => bye(0))
+      if (appChanged()) return void c.end(JSON.stringify({ ok: false, line: 'mab js: 앱이 다시 떠서 이 상주 실행을 끝냅니다. 다시 시작하세요 [app_down]', exit: 3 }) + '\n', () => bye(1))
       // 같은 이름의 호출은 차례로(한 번에 하나)
       busy = busy.then(async () => {
         clearTimeout(idle)
@@ -227,13 +271,13 @@ async function serve(name, space) {
   try { fs.unlinkSync(sock) } catch {}
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(sock, resolve) }).catch((e) => fail('resident_start', oneLine(e.message)))
   fs.chmodSync(sock, 0o600)
-  fs.writeFileSync(metaOf(name), JSON.stringify({ name, space, pid: process.pid, at: Date.now() }), { mode: 0o600 })
+  fs.writeFileSync(metaOf(name), JSON.stringify({ name, space, pid: process.pid, at: Date.now(), lstart: lstartOfPid(process.pid) }), { mode: 0o600 })
   // 앱 소켓이 사라지면 스스로 끝낸다(연결이 안 되는 것이 두 번 이어질 때)
   let misses = 0
   const poll = setInterval(async () => {
     const r = await new Promise((res) => { const c = net.createConnection(socketPath()); c.on('connect', () => { c.destroy(); res(true) }); c.on('error', () => res(false)) })
     misses = r ? 0 : misses + 1
-    if (misses >= 2) bye(0)
+    if (misses >= 2 || appChanged()) bye(0)
   }, envInt('MAB_RESIDENT_POLL_MS', 2000))
   poll.unref?.()
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => bye(0))
@@ -287,14 +331,15 @@ export async function runResident(p, { out, err }) {
   const sock = sockOf(name)
   if (p.stop) {
     let pid = null
+    let lstart = null
     let hadMeta = false
-    try { pid = JSON.parse(fs.readFileSync(metaOf(name), 'utf8')).pid; hadMeta = true } catch {}
+    try { const m = JSON.parse(fs.readFileSync(metaOf(name), 'utf8')); pid = m.pid; lstart = m.lstart ?? null; hadMeta = true } catch {}
     if (pid !== null && !isResidentPid(pid, name)) pid = null // 남의 프로세스일 수 있으니 신호를 보내지 않고 메타만 지운다
     const r = await ask(sock, { stop: true }, 5000)
     if (r.gone && !hadMeta) return err.write(`mab js: 상주 실행 ${name} 이 없습니다 (mab js --list) [usage]\n`), 2
     if (pid) {
       for (let i = 0; i < 40 && alive(pid); i++) await sleep(50)
-      if (alive(pid)) { try { process.kill(pid, 'SIGKILL') } catch {} } // 내가 띄운 pid 만
+      if (alive(pid) && sameResident(pid, name, lstart)) { try { process.kill(pid, 'SIGKILL') } catch {} } // 신호 바로 앞에서 다시 확인: 내가 띄운 pid 만(모르면 안 보냄)
     }
     try { fs.unlinkSync(sock) } catch {}
     try { fs.unlinkSync(metaOf(name)) } catch {}
