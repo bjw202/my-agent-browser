@@ -920,3 +920,10 @@
 {"t":"2026-12-09T01:42:01.299Z","event":"gate_passed","stage":"check","milestone":"M9","target":"scene"}
 {"t":"2026-12-09T01:42:01.299Z","event":"scene_check","stage":"check","milestone":"M9","result":"fail","note":"조정자(주인 위임) 원문 '아직 됨으로 닫지 않는다' — 사진은 앱 창 10장+글 9개(12장 오기 바로잡기), S11 내용은 맞음(2.png 로그인한 탭 t3 다른 출처 칸 CLICKED CROSS, 8 스냅숏 답 쿠키·표 0회 가림, 9 칸 20개 330~562ms·T11·T17 6/6). 닫지 않는 까닭: (1) 항목 7 옛 칸 ref 에 영문 Unknown ref — 'snapshot 다시' 한 줄 안내로 고치고 항목 7 만 다시 리허설 (2) must #5 주인 답 뒤 고침·재현 3 통과 뒤 닫기. 관문 두 겹은 받아들임(D-15 문구 '모든 칸 글이 관문을 빠짐없이 지난다(두 겹 허용)', must2-gate-once 로 지킴)","at":"2026-12-09T01:42:01.299Z","rehearsal":{"pass":11,"total":12}}
 {"t":"2026-12-09T01:42:18.165Z","event":"milestone_reopened","stage":"milestone","milestone":"M9"}
+{"t":"2026-12-09T01:42:47.987Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"step-start","step":"M9-7"}
+{"t":"2026-12-09T01:42:47.989Z","event":"step_start","stage":"milestone","milestone":"M9","step":"M9-7","role":"고침"}
+{"t":"2026-12-09T01:42:50.816Z","event":"worker_start","stage":"milestone","milestone":"M9","step":"M9-7","agent":"claude","role":"fix","terminal":"structworker_f091677b-7e5e-4f57-a3a1-66db184f6b18","dispatch":"ctx_daab00a7e7d6","name":"M9-7 옛 ref 에 한국어 한 줄 안내 (장면 항목 7)","spec":".orchestration/M9-7-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T01:58:23.391Z","event":"worker_done","stage":"milestone","milestone":"M9","step":"M9-7","result":"ok","note":"365c254","dispatch":"ctx_daab00a7e7d6","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T01:58:23.391Z","event":"worker_closed","stage":"milestone","milestone":"M9","step":"M9-7","terminal":"structworker_f091677b-7e5e-4f57-a3a1-66db184f6b18","dispatch":"ctx_daab00a7e7d6"}
+{"t":"2026-12-09T01:58:23.505Z","event":"gate_passed","stage":"milestone","milestone":"M9","target":"step-done","step":"M9-7"}
+{"t":"2026-12-09T01:58:23.507Z","event":"step_done","stage":"milestone","milestone":"M9","step":"M9-7","role":"고침","note":"옛 ref 영문 Unknown ref → 한국어 한 줄(365c254), tests/m9-7-stale-ref 2/2, node --test 522/522(리더 직접), 앞 앱 Orca 그대로","commit":"365c254"}
