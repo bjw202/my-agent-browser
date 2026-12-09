@@ -798,7 +798,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   }
   // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 앞 확인 때의 엔진 물음(get attr @ref …)도 같은 길이라 칸 안 ref 를 알아본다.
-  const frameLink = createFrameLink({ engine: rawEngine, tabs, inputKind: (a) => inputKind(engineView(a)), messages: { unconfirmed: INPUT_UNCONFIRMED_MSG, secretInput: SECRET_INPUT_MSG } })
+  const frameLink = createFrameLink({ engine: rawEngine, tabs, inputKind: (a) => inputKind(engineView(a)), messages: { unconfirmed: INPUT_UNCONFIRMED_MSG, secretInput: SECRET_INPUT_MSG }, gateFor: (id, user, helper) => recheckFrameSend(id, user, helper) })
   const engine = frameLink.engine
   // 칸 안 ref 를 누르러 칸을 도는 동안 사람 차례·대화 상자가 생겼는지: 엔진 바로 앞에서 한 번 더 본다(M8-8 과 같은 약속)
   const recheckFrameSend = (id, v, helper) => {
@@ -1240,7 +1240,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         // 같은 탭에 download 를 겹쳐 걸면 뒤 것이 앞 약속을 덮어 파일이 뒤바뀐다(Codex 리뷰): 앞 것이 끝날 때까지 거절한다
         if (tabs.get(id)?.pendingDownload) return { ok: false, error: `탭 ${id} 에서 앞 download 가 아직 기다리는 중입니다. 끝난 뒤 다시 하세요`, tab: id }
         const waiting = tabs.armDownload(id, savePath, timeout)
-        r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs, recheck: () => recheckFrameSend(id, view, helperAllowed(req, id)) }))
+        r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id) }))
         // 누르자 대화 상자가 뜨면 내려받기는 시작되지 않는다: 걸어 둔 경로를 풀고 곧바로 알린다
         if (r.success && r.data?.dialogOpened) r = { success: false, error: dialogMessage(id, tabs.dialogOf(id) ?? { type: 'alert', message: '' }) }
         if (!r.success) tabs.disarmDownload?.(id)
@@ -1275,7 +1275,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           navJobs.set(id, mine)
         }
         try {
-          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => frameLink.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args), deadline: t0 + commandBudgetMs, recheck: () => recheckFrameSend(id, view, helperAllowed(req, id)) }))), navStart))
+          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => frameLink.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args), deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id) }))), navStart))
         } finally {
           if (mine && navJobs.get(id) === mine) navJobs.delete(id)
         }
@@ -1288,8 +1288,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         if (mine?.superseded && !r.success) r = { success: false, data: null, error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
-          await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs, recheck: () => recheckFrameSend(id, view, helperAllowed(req, id)) }))
-          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs, recheck: () => recheckFrameSend(id, view, helperAllowed(req, id)) }))
+          await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id) }))
+          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id) }))
         }
       }
       // eval 은 임의 코드라 글로 판정하지 못한다. 앞뒤로 비밀번호 칸 값을 견주어, 바뀌었으면 앞 값으로 되돌리고 거절한다(M4-4 리뷰 must 2).

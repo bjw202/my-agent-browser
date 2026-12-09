@@ -125,7 +125,7 @@ function makeLock() {
 }
 
 // inputKind(args): 글자를 넣는 명령인지 가르는 commands 의 판정(넣는 순간 확인 M9-5 와 같은 기준). messages: 거절 글(commands 의 것).
-export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () => null, messages = {} }) {
+export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () => null, messages = {}, gateFor = null }) {
   const cfg = { ...STITCH_DEFAULTS, ...opts }
   const IN = { timeoutMs: 10_000 } // 앱이 칸을 옮기며 하는 일 하나의 시간 한도(D-14: 60초 넘게 멈춘 명령 없음)
   const states = new Map()
@@ -138,7 +138,17 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   // o.deadline 이 있으면 남은 시간이 엔진 호출 한도의 위쪽 끝이 된다(남은 시간이 거의 없으면 엔진에 보내지 않는다)
   const deadlineFail = () => ({ success: false, data: null, error: DEADLINE_MSG, mabCode: DEADLINE_CODE })
   const expired = (dl) => dl != null && dl - Date.now() < MIN_LEFT_MS
+  // 엔진에 보내기 직전 한 자리(M9-8, D-19 가): 이 앱이 엔진에 명령을 실제로 보내는 마지막 함수. 모든 엔진 호출(칸 들어가기·나오기·스냅숏·마지막 동작)이 여기를 지난다.
+  // 판정은 commands 가 한 번 넘긴 gateFor(id, 사용자 명령, helper)(사람 차례·대화 상자, 읽기는 지금 판정 함수가 통과시킴). 사용자 명령은 그 명령의 일 상태(o.user·o.helper)에 실려 오고,
+  // 없으면 이 호출 자신의 엔진 명령을 사용자 명령으로 봐 엄한 쪽으로 닫힌다. 걸리면 엔진에 보내지 않는다. 정리 표지(o.cleanup, 주 칸으로 나오기만)는 확인 없이 보낸다.
   const rawRun = (id, endpoint, args, o) => {
+    if (gateFor && !o?.cleanup) {
+      const stop = gateFor(id, o?.user ?? args, !!o?.helper)
+      if (stop) {
+        if (o?.hold && !o.hold.stop) o.hold.stop = stop // 일 안쪽에서 걸렸어도 맨 끝 답이 이 거절 꼴이 되게 적어 둔다
+        return Promise.resolve({ success: false, data: null, error: stop.error, mabCode: stop.code })
+      }
+    }
     const dl = o?.deadline
     let timeoutMs = o?.timeoutMs
     if (dl != null) {
@@ -149,12 +159,12 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     return engine.run(id, endpoint, args, o ? { cwd: o.cwd, timeoutMs } : o)
   }
   // 이 명령의 칸 일 전용 엔진 호출: 기본 한도 IN 에 마감을 붙인다
-  const rawFor = (id, endpoint, dl) => (a, oo) => rawRun(id, endpoint, a, { ...(oo ?? IN), deadline: dl })
-  // 엔진에 보내기 직전 한 자리(M9-8, D-19 가): 자물쇠를 얻은 뒤 엔진 호출 앞에서 명령이 낸 recheck(사람 차례·대화 상자, 읽기는 지금 판정 함수가 통과시킴)를 늘 다시 부른다.
-  // 걸리면 엔진에 보내지 않고 그 거절 꼴을 돌려준다. 자물쇠를 잡는 모든 길(shared·exclusive)이 이 함수를 지난다.
-  const stopOf = (o) => {
-    const stop = o?.recheck?.()
-    return stop ? { success: false, data: null, error: stop.error, mabCode: stop.code } : null
+  const jobOf = (o) => ({ user: o?.user, helper: o?.helper, hold: o?.hold })
+  const rawFor = (id, endpoint, dl, job = {}) => (a, oo) => rawRun(id, endpoint, a, { ...job, ...(oo ?? IN), deadline: dl })
+  // 정리용: 주 칸으로 나오기(frame main)만 확인 없이 나간다. 칸으로 다시 들어가기는 같은 확인을 지난다.
+  const rawCFor = (id, endpoint, dl, job) => {
+    const f = rawFor(id, endpoint, dl, job)
+    return (a, oo) => f(a, { ...(oo ?? IN), cleanup: a[0] === 'frame' && a[1] === 'main' && a.length === 2 })
   }
   const guard = async (p) => {
     const r = await p
@@ -164,8 +174,6 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const t = Date.now()
     return guard(
       stateOf(id).lock.shared(() => {
-        const stop = stopOf(o)
-        if (stop) return stop
         // 기다림이 거의 없었으면 옛 한도 그대로, 오래 기다렸으면 남은 시간 안에서만 돈다
         const free = Date.now() - t < WAIT_FREE_MS
         return rawRun(id, endpoint, args, free && o ? { ...o, deadline: undefined } : o)
@@ -288,11 +296,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
 
   // 칸을 옮겨 다니는 한 번의 일(독점 안)에서 쓰는 도우미 모음. base 가 있으면 맨 칸이 아니라 base.ent 칸(정체로 찾음)에서부터 순서로 들어간다.
-  function makeSession(id, endpoint, args, { base = null, frameRefs = {}, dl } = {}) {
+  function makeSession(id, endpoint, args, { base = null, frameRefs = {}, dl, job = {} } = {}) {
     const t0 = Date.now()
     const cur = { path: null, text: null }
     const budget = { enters: 0 }
-    const raw = rawFor(id, endpoint, dl)
+    const raw = rawFor(id, endpoint, dl, job)
     const snap = async () => {
       const r = await raw(args, IN)
       if (r?.success && r.data?.refs) Object.assign(frameRefs, r.data.refs)
@@ -388,7 +396,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   async function stitch(id, endpoint, args, o) {
     const st = stateOf(id)
     const dl = o?.deadline
-    const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
+    const rawC = rawCFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS, jobOf(o))
     const r0 = await sharedRun(id, endpoint, args, o)
     if (r0?.mabCode === DEADLINE_CODE) return r0
     const text0 = snapText(r0)
@@ -410,13 +418,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     let mainData = r0.data
     let out
     if (!needEnter) {
-      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, { ...IN, deadline: dl }) }, [], [], text0, headsOf(id))
+      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, { ...IN, ...jobOf(o), deadline: dl }) }, [], [], text0, headsOf(id))
       st.stale = false
     } else {
       out = await guard(st.lock.exclusive(async () => {
-        const stop = stopOf(o)
-        if (stop) return stop
-        const S = makeSession(id, endpoint, args, { frameRefs, dl })
+        const S = makeSession(id, endpoint, args, { frameRefs, dl, job: jobOf(o) })
         const { cur, raw, snap } = S
         // 기준 스냅숏은 독점 안에서 새로 뜬다(앞 단계와 이 사이에 쪽이 바뀌었을 수 있다)
         await raw(['frame', 'main'])
@@ -508,12 +514,10 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   async function lazyRun(id, endpoint, args, o, ent, at) {
     const st = stateOf(id)
     const dl = o?.deadline
-    const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
+    const rawC = rawCFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS, jobOf(o))
     return guard(st.lock.exclusive(async () => {
-      const raw = rawFor(id, endpoint, dl)
+      const raw = rawFor(id, endpoint, dl, jobOf(o))
       const fail = (error, code) => ({ success: false, data: null, error, ...(code ? { mabCode: code } : {}) })
-      const stop0 = stopOf(o)
-      if (stop0) return stop0
       if (genOf(id) !== st.gen) return fail(DOC_CHANGED_MSG)
       if (ent.poison) return fail(REFIND_MSG)
       try {
@@ -548,8 +552,6 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
           if (/password/i.test(JSON.stringify(ty.data ?? ''))) return fail(messages.secretInput ?? SECRET_FRAME_INPUT_MSG, 'secret_input')
         }
         // 칸을 도는 사이 사람에게 넘겼거나 대화 상자가 떴거나 쪽이 바뀌었으면 보내지 않는다(엔진 직전 마지막 확인)
-        const stop = stopOf(o)
-        if (stop) return stop
         if (genOf(id) !== st.gen) return fail(DOC_CHANGED_MSG)
         const r = await raw(next, o)
         st.stale = true // 이 일로 엔진의 ref 표가 바뀌었다: 바깥 요소 ref 도 이제는 기억으로 찾는다
@@ -577,14 +579,12 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   async function frameView(id, endpoint, tok, rest, o) {
     const st = stateOf(id)
     const dl = o?.deadline
-    const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
+    const rawC = rawCFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS, jobOf(o))
     const ent = st.fmap?.get(tok.replace(/^@/, ''))
     if (!ent || ent.poison) return failR(FRAME_UNKNOWN_MSG)
     return guard(st.lock.exclusive(async () => {
-      const stop = stopOf(o)
-      if (stop) return stop
       if (genOf(id) !== st.gen) return failR(DOC_CHANGED_MSG)
-      const S = makeSession(id, endpoint, rest, { base: { ent }, dl })
+      const S = makeSession(id, endpoint, rest, { base: { ent }, dl, job: jobOf(o) })
       try {
         const w = await walkTo(S.raw, ent, rest)
         if (w.err) return expired(dl) ? deadlineFail() : failR(w.err)
@@ -611,13 +611,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   async function frameSelect(id, endpoint, tok, ent, o) {
     const st = stateOf(id)
     const dl = o?.deadline
-    const rawC = rawFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS)
+    const rawC = rawCFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS, jobOf(o))
     if (ent.poison) return failR(FRAME_UNKNOWN_MSG)
     return guard(st.lock.exclusive(async () => {
-      const stop = stopOf(o)
-      if (stop) return stop // 칸 맥락을 건드리지 않고 돌아간다
       if (genOf(id) !== st.gen) return failR(DOC_CHANGED_MSG)
-      const raw = rawFor(id, endpoint, dl)
+      const raw = rawFor(id, endpoint, dl, jobOf(o))
       const w = await walkTo(raw, ent, st.snapArgs)
       if (w.err) {
         await rawC(['frame', 'main']).catch(() => null)
@@ -633,8 +631,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
 
   // 엔진이 "Unknown ref: eN" 으로 거절한 ref 동작만 한국어 안내로 바꾼다(그 밖의 엔진 오류 글은 그대로)
-  async function run(id, endpoint, args, o) {
-    const r = await runInner(id, endpoint, args, o)
+  async function run(id, endpoint, args, o0) {
+    const o = { ...(o0 ?? {}), hold: {} }
+    let r = await runInner(id, endpoint, args, o)
+    // 엔진에 보내기 직전 확인(rawRun)에 걸려 일이 실패로 끝났으면 그 거절 꼴로 답한다(칸을 돌다 걸려도 human_turn·dialog_open 그대로)
+    if (o.hold.stop && r && r.success === false) r = { success: false, data: null, error: o.hold.stop.error, mabCode: o.hold.stop.code }
     if (r && r.success === false && typeof r.error === 'string' && /^Unknown ref: @?e\d+\s*$/.test(r.error.trim()) && args.slice(1).some((a) => ELEMENT_REF.test(a))) {
       return { ...r, error: STALE_REF_MSG }
     }
