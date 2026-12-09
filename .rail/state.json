@@ -1,6 +1,6 @@
 {
   "project": "timingila",
-  "stage": "check",
+  "stage": "milestone",
   "milestone": "M9",
   "step": null,
   "waiting_for": "none",
@@ -169,19 +169,6 @@
         "pass": 12,
         "failed": [],
         "at": "2026-12-08T21:53:07.274Z"
-      },
-      "M9": {
-        "total": 12,
-        "pass": 11,
-        "failed": [
-          {
-            "id": "7",
-            "check": "쪽이 바뀐 뒤 옛 칸 ref는 다른 것을 누르지 않음",
-            "saw": "reload 뒤 옛 @e10 click → 'mab: [t9] Unknown ref: e10'(종료 1, 한 줄), 다시 snapshot에 CLICKED 0개(엉뚱한 곳은 안 눌림); 다만 기대한 '다시 snapshot' 안내 글이 아니라 영문 Unknown ref 글",
-            "judge": "taste"
-          }
-        ],
-        "at": "2026-12-09T01:40:42.333Z"
       }
     },
     "plan_marks": {
@@ -411,11 +398,11 @@
     "M7",
     "M8"
   ],
-  "updated": "2026-12-09T01:41:02.789Z",
+  "updated": "2026-12-09T01:42:18.165Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-09T01:41:02.789Z",
-    "cmd": "worker done M9-rehearsal"
+    "at": "2026-12-09T01:42:18.163Z",
+    "cmd": "reopen"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
