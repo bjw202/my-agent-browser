@@ -590,6 +590,10 @@ export class TabManager extends EventEmitter {
         const vis = lm?.cssVisualViewport ?? lm?.visualViewport
         const size = lm?.cssContentSize ?? lm?.contentSize
         const s = (k) => (k >= 0 ? String(snap.strings[k] ?? '') : '')
+        // DOMSnapshot 의 좌표는 기기 픽셀(레티나 2배)이라 CSS 픽셀로 나눈다. 비율은 문서 너비(기기 픽셀) ÷ 쪽 너비(CSS 픽셀)로 읽고, 못 읽으면 1.
+        const cssW = size?.width ?? lay?.clientWidth
+        const rawW = Number(snap.documents[0]?.contentWidth)
+        const dpr = cssW > 0 && rawW > 0 ? Math.max(1, Math.round((rawW / cssW) * 4) / 4) : 1
         const build = async (di, vh) => {
           const d = snap.documents[di]
           const nd = d?.nodes
@@ -598,7 +602,7 @@ export class TabManager extends EventEmitter {
           d.layout.nodeIndex.forEach((ni, k) => {
             const b = d.layout.bounds?.[k]
             const bid = nd.backendNodeId[ni]
-            if (Array.isArray(b) && b.length >= 4 && bid != null) boxOf.set(bid, [b[1], b[1] + b[3]])
+            if (Array.isArray(b) && b.length >= 4 && bid != null) boxOf.set(bid, [b[1] / dpr, (b[1] + b[3]) / dpr])
           })
           const cd = new Map()
           const cdi = nd.contentDocumentIndex
