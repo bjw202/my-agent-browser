@@ -29,6 +29,8 @@ export const S14_MODES = ['redirect', 'alert', 'same200']
 
 // ── 세는 법(순수 함수) ──
 const OWN_OPTS = new Set(['--tab', '--session'])
+// 값을 하나 받는 옵션: 그 값은 위치 인자가 아니다(`--timeout-ms 60000` 의 60000 이 명령 이름·첫 인자로 읽히면 안 됨)
+const VALUE_OPTS = new Set(['--timeout-ms', '--url', '--space', '--clip', '--index', '--keep', '--stop', '-e', '--name'])
 const HASH_POSITIONAL = new Set(['open', 'navigate', 'goto', 'click', 'dblclick', 'hover', 'focus', 'fill', 'type', 'select', 'check', 'uncheck', 'scrollintoview', 'press', 'key', 'wait', 'get', 'find', 'snapshot', 'frame'])
 const SUB_OF = new Set(['tab', 'get', 'dialog', 'space', 'frame', 'cookies', 'storage', 'keyboard', 'clipboard', 'find', 'login'])
 
@@ -39,6 +41,7 @@ export function parseWrapArgs(argv) {
     const a = String(argv[i])
     if (OWN_OPTS.has(a)) { i++; continue }
     if (a.startsWith('--tab=') || a.startsWith('--session=')) continue
+    if (VALUE_OPTS.has(a)) { i++; continue }
     if (a.startsWith('-')) continue
     pos.push(a)
   }
@@ -207,7 +210,66 @@ async function wrap(argv) {
   })
 }
 
+// start 옵션: 숫자가 아니거나 범위 밖이면 null 대신 한 줄 오류 글을 돌려준다(일 글에 NaN 이 들어가지 않게)
+export function parseStartOpts(argv) {
+  const num = (name, def, lo, hi, intOnly) => {
+    const i = argv.indexOf(name)
+    if (i < 0) return { v: def }
+    const raw = argv[i + 1]
+    const v = raw === undefined || String(raw).trim() === '' || String(raw).startsWith('-') ? NaN : Number(raw)
+    if (!Number.isFinite(v) || v < lo || v > hi || (intOnly && !Number.isInteger(v))) return { err: `${name} 값이 잘못됐습니다(${lo}~${hi}${intOnly ? ' 사이 정수' : ' 사이 숫자'}). 쓰는 법: node scripts/s14-run.mjs start [--session-sec 300] [--minutes 30] [--items N]` }
+    return { v }
+  }
+  const sessionSec = num('--session-sec', 300, 5, 86400, false)
+  const minutes = num('--minutes', 30, 1, 600, false)
+  if (sessionSec.err || minutes.err) return { err: sessionSec.err || minutes.err }
+  const items = num('--items', Math.max(1, Math.min(200, Math.round(minutes.v))), 1, 200, true)
+  if (items.err) return { err: items.err }
+  return { sessionSec: sessionSec.v, minutes: minutes.v, items: items.v }
+}
+
 async function supervise(dir, opts) {
+  // 신호 처리기·띄운 것 기록은 무엇이든 띄우기 전에 건다: 어느 때 끊겨도 내가 띄운 것만 모두 닫는다
+  const launched = { sim: null, app: null }
+  const kids = new Set() // 도우미 mab 호출 등 내가 띄운 자식 pid
+  let stopping = false
+  let ending = null
+  let timer = null
+  let human = null
+  let doDump = () => {}
+  const closeAll = async () => {
+    stopping = true
+    try { await human } catch {}
+    if (timer) clearInterval(timer)
+    const { app, sim } = launched
+    if (app && alive(app.pid)) {
+      try {
+        const tabs = (await mabCall(['tab', 'list'])).json?.tabs ?? []
+        for (const t of tabs) await mabCall(['tab', 'close', t.id])
+      } catch {}
+      await sleep(300)
+    }
+    try { doDump() } catch {}
+    for (const p of kids) { try { process.kill(p, 'SIGTERM') } catch {} }
+    try { await sim?.close() } catch {}
+    if (app && app.pid) {
+      try { app.kill('SIGTERM') } catch {}
+      for (let i = 0; i < 40 && alive(app.pid); i++) await sleep(250)
+      if (alive(app.pid)) { try { app.kill('SIGKILL') } catch {} }
+    }
+  }
+  const shutdown = (code = 0) => ending ??= closeAll().finally(() => process.exit(code))
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => shutdown(0))
+  process.on('uncaughtException', (e) => { console.error(String(e?.stack || e)); shutdown(1) })
+  process.on('unhandledRejection', (e) => { console.error(String(e?.stack || e)); shutdown(1) })
+  const mabCall = (args) => new Promise((resolve) => {
+    const c = execFile(process.execPath, [path.join(ROOT, 'bin', 'mab.mjs'), '--session', 's14-helper', ...args], { timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      kids.delete(c.pid)
+      const text = String(stdout).trim() || String(stderr).trim()
+      try { resolve({ code: err ? err.code ?? 1 : 0, json: JSON.parse(text) }) } catch { resolve({ code: err ? err.code ?? 1 : 0, json: null }) }
+    })
+    kids.add(c.pid)
+  })
   const { runnerGuardReason } = await import('./runner-guard.mjs')
   const why = runnerGuardReason(process.env)
   if (why) { console.error(`멈춤: ${why}`); process.exit(4) }
@@ -217,24 +279,22 @@ async function supervise(dir, opts) {
   const { username, password } = JSON.parse(fs.readFileSync(new URL('./intranet-sim/accounts.json', import.meta.url), 'utf8')).accounts[0]
   const home = process.env.MAB_HOME
   const sim = await startSim({ sessionSec: 24 * 3600, sessionMaxSec: opts.sessionSec, workItems: opts.items })
+  launched.sim = sim
+  if (ending) await ending
   // 앱 띄우기(시험 모드·조용한 모드)
   const appLog = fs.openSync(path.join(dir, 'app.log'), 'a', 0o600)
   const app = spawn(path.join(ROOT, 'node_modules', '.bin', 'electron'), ['.'], { cwd: ROOT, env: { ...process.env, MAB_TEST_MODE: '1', MAB_QUIET: '1' }, stdio: ['ignore', appLog, appLog] })
+  launched.app = app
   const appLstart = await lstartOf(app.pid)
   let ready = false
-  for (let i = 0; i < 160 && !ready; i++) { await sleep(250); ready = fs.readFileSync(path.join(dir, 'app.log'), 'utf8').includes('준비됨') }
-  if (!ready) { app.kill('SIGTERM'); await sim.close(); console.error('앱이 뜨지 않았습니다'); process.exit(5) }
+  for (let i = 0; i < 160 && !ready && !ending; i++) { await sleep(250); ready = fs.readFileSync(path.join(dir, 'app.log'), 'utf8').includes('준비됨') }
+  if (ending) await ending
+  if (!ready) { console.error('앱이 뜨지 않았습니다'); await shutdown(5) }
   // 흉내 사이트용 예시 안내(앱은 sites 폴더를 만들지 않는다)
   const sites = path.join(home, 'sites')
   fs.mkdirSync(sites, { recursive: true, mode: 0o700 }); fs.chmodSync(sites, 0o700)
   fs.writeFileSync(path.join(sites, 'sim.md'), guideText({ app: sim.app, items: opts.items }), { mode: 0o600 }); fs.chmodSync(path.join(sites, 'sim.md'), 0o600)
 
-  const mabCall = (args) => new Promise((resolve) => {
-    execFile(process.execPath, [path.join(ROOT, 'bin', 'mab.mjs'), '--session', 's14-helper', ...args], { timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      const text = String(stdout).trim() || String(stderr).trim()
-      try { resolve({ code: err ? err.code ?? 1 : 0, json: JSON.parse(text) }) } catch { resolve({ code: err ? err.code ?? 1 : 0, json: null }) }
-    })
-  })
   // 첫 탭 만들기가 앱이 막 뜬 직후에는 가끔 실패해(engine_error) 에이전트가 처음부터 헛걸음하므로, 일 글을 주기 전에 빈 탭 하나를 만들었다 닫아 길을 데운다.
   for (let i = 0; i < 5; i++) {
     const w = await mabCall(['tab', 'create', '--url', 'about:blank'])
@@ -244,10 +304,9 @@ async function supervise(dir, opts) {
   const dones = []
   const bypass = makeBypassCounter()
   const gate = makeHelperGate(bypass, realSend)
-  let stopping = false
   let modeIx = 0
   // 사람 몫(시험 도우미): 어느 탭이든 사람 차례면 로그인 → 다 했음. 계정 값은 출력·기록에 안 남긴다.
-  const human = (async () => {
+  human = (async () => {
     while (!stopping) {
       await sleep(250)
       let tabs
@@ -278,7 +337,8 @@ async function supervise(dir, opts) {
     writeAtomic(path.join(dir, 'sim-log.json'), JSON.stringify(sim.log))
     writeAtomic(path.join(dir, 'helper.json'), JSON.stringify({ dones, notes: bypass.reasons, windows: gate.windows }))
   }
-  const timer = setInterval(() => { try { dump() } catch {} }, 3000)
+  doDump = dump
+  timer = setInterval(() => { try { dump() } catch {} }, 3000)
   const wrapper = path.join(dir, 'bin', 'mab')
   fs.mkdirSync(path.dirname(wrapper), { recursive: true, mode: 0o700 })
   const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`
@@ -290,32 +350,14 @@ async function supervise(dir, opts) {
   writeAtomic(path.join(dir, 'state.json'), JSON.stringify(state))
   dump()
 
-  let ending = null
-  const shutdown = () => ending ??= (async () => {
-    stopping = true
-    await human
-    clearInterval(timer)
-    try {
-      const tabs = (await mabCall(['tab', 'list'])).json?.tabs ?? []
-      for (const t of tabs) await mabCall(['tab', 'close', t.id])
-    } catch {}
-    await sleep(500)
-    dump()
-    await sim.close()
-    app.kill('SIGTERM')
-    for (let i = 0; i < 40 && alive(app.pid); i++) await sleep(250)
-    if (alive(app.pid)) app.kill('SIGKILL')
-    process.exit(0)
-  })()
-  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, shutdown)
-  app.on('exit', () => { if (!stopping) shutdown() })
+  app.on('exit', () => { if (!stopping) shutdown(0) })
   fs.writeFileSync(path.join(dir, 'ready'), '1', { mode: 0o600 })
 }
 
 async function start(argv) {
-  const sessionSec = Number(argOf(argv, '--session-sec', 300))
-  const minutes = Number(argOf(argv, '--minutes', 30))
-  const items = Math.max(1, Math.min(200, Number(argOf(argv, '--items', minutes))))
+  const parsed = parseStartOpts(argv)
+  if (parsed.err) { console.error(parsed.err); process.exit(2) }
+  const { sessionSec, minutes, items } = parsed
   const ptr = pointerFile()
   const prev = fs.existsSync(ptr) ? fs.readFileSync(ptr, 'utf8').trim() : ''
   if (prev) {
@@ -334,13 +376,21 @@ async function start(argv) {
   const child = spawn(process.execPath, [HERE, '_supervise', dir, String(sessionSec), String(minutes), String(items)], { env, detached: true, stdio: ['ignore', logFd, logFd] })
   child.unref()
   fs.writeFileSync(ptr, dir, { mode: 0o600 })
-  for (let i = 0; i < 200 && !fs.existsSync(path.join(dir, 'ready')); i++) {
+  const waitMs = Number(process.env.MAB_S14_START_WAIT_MS) > 0 ? Number(process.env.MAB_S14_START_WAIT_MS) : 50_000
+  for (let i = 0; i * 250 < waitMs && !fs.existsSync(path.join(dir, 'ready')); i++) {
     await sleep(250)
     if (!alive(child.pid)) break
   }
   if (!fs.existsSync(path.join(dir, 'ready'))) {
     console.error(`띄우지 못했습니다. 기록: ${path.join(dir, 'supervisor.log')}`)
-    if (alive(child.pid)) process.kill(child.pid, 'SIGTERM')
+    // 감독이 띄운 것(앱·흉내 사이트·도우미)을 감독이 닫을 때까지 기다린 뒤 임시 자리를 지운다
+    if (alive(child.pid)) { try { process.kill(child.pid, 'SIGTERM') } catch {} }
+    for (let i = 0; i < 160 && alive(child.pid); i++) await sleep(250)
+    if (alive(child.pid)) { try { process.kill(child.pid, 'SIGKILL') } catch {} }
+    const st = readJson(path.join(dir, 'state.json'), null)
+    if (st?.electron) { await killMine(st.electron, 'SIGTERM'); await sleep(300); await killMine(st.electron, 'SIGKILL') }
+    for (const d of [sockDir, dir]) { try { fs.rmSync(d, { recursive: true, force: true }) } catch {} }
+    try { if (fs.existsSync(ptr) && fs.readFileSync(ptr, 'utf8').trim() === dir) fs.unlinkSync(ptr) } catch {}
     process.exit(1)
   }
   console.log(`s14 자리: ${dir}`)
