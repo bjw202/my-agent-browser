@@ -224,6 +224,7 @@ export class TabManager extends EventEmitter {
         if (turn && turn.reason !== 'handoff') this.#noteLoginSite(tab) // D-18 정의 3: 사람이 로그인을 마친 사이트
         if (typeof n === 'number') tab.lastVisible = tab.judged = n
         tab.lastLoginCheckAt = Date.now()
+        tab.waitEndedAt = Date.now() // M12-8: 사람 차례가 풀린 시각(되찾기의 '주인 없음' 시간 세기)
         if (n === 0) tab.workUrl = this.urlOf(id)
         this.log(`사람 차례 끝 (탭 ${id})`)
       },
@@ -1075,6 +1076,7 @@ export class TabManager extends EventEmitter {
       else if (method === 'Page.javascriptDialogClosed' || method === 'Page.frameNavigated' && !params?.frame?.parentId) {
         // 디버거로 푼 대화 상자는 Electron 이 그려 둔 창 위 상자를 닫지 않는다(M2 리허설: 주인 화면에 남음). 닫으라고 알린다.
         if (method === 'Page.javascriptDialogClosed' && tab.dialog) tab.view.webContents.emit('-cancel-dialogs')
+        if (tab.dialog) tab.waitEndedAt = Date.now()
         tab.dialog = null
         this.#dialogGone(tab)
       }
@@ -1093,6 +1095,7 @@ export class TabManager extends EventEmitter {
       const settle = (value) => {
         clearTimeout(timer)
         if (tab.promptPending?.settle === settle) tab.promptPending = null
+        if (tab.dialog) tab.waitEndedAt = Date.now()
         tab.dialog = null
         this.#dialogGone(tab)
         event.returnValue = value
@@ -1126,6 +1129,7 @@ export class TabManager extends EventEmitter {
     }
     if (!tab?.dialog || !wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
     await wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept, ...(promptText === undefined ? {} : { promptText }) })
+    if (tab.dialog) tab.waitEndedAt = Date.now()
     tab.dialog = null
     this.#dialogGone(tab)
     return true
@@ -1769,7 +1773,7 @@ export class TabManager extends EventEmitter {
   info(tab) {
     const wc = tab.view.webContents
     const dead = !wc || wc.isDestroyed()
-    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(tab.strict ? { strict: true } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { reason: this.human.turnOf(tab.id).reason, note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
+    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(tab.strict ? { strict: true } : {}), ...(typeof tab.waitEndedAt === 'number' ? { waitEndedAt: tab.waitEndedAt } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { reason: this.human.turnOf(tab.id).reason, note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
   }
 
   list() {

@@ -26,6 +26,7 @@ export class Spaces {
   #last = new Map() // 작업 공간 id → 마지막 활동 시각
   #busy = new Map() // 작업 공간 id → 지금 돌고 있는 명령 수
   #waiting = new Set() // 사람 차례·대화 상자를 기다리는 것으로 마지막에 본 작업 공간 id
+  #agentMade = new Set() // 남긴 뒤 되찾은 에이전트 탭 id: 다시 finish --keep 해도 표지를 단다(M12-8 리뷰 must 9). openedBy 는 사람으로 둔다.
   #left = new Map() // 탭 id → 끝낸 작업 공간 id(finish --keep 으로 남긴 에이전트 탭의 표지)
 
   constructor(tabs) {
@@ -81,7 +82,9 @@ export class Spaces {
   abandoned(id, now = Date.now()) {
     if (!this.#spaces.has(id)) return false
     if (this.#observe(id, now)) return false
-    return !(this.#busy.get(id) > 0) && now - (this.#last.get(id) ?? 0) >= spaceIdleMs()
+    // 마지막 활동: 명령·조회 시각과, 탭이 알리는 사람 차례·대화 상자가 닫힌 시각(waitEndedAt) 중 늦은 것(M12-8 리뷰 must 3)
+    const last = Math.max(this.#last.get(id) ?? 0, ...this.tabsOf(id).map((t) => (typeof t.waitEndedAt === 'number' ? t.waitEndedAt : 0)))
+    return !(this.#busy.get(id) > 0) && now - last >= spaceIdleMs()
   }
 
   // 닫을 만한 탭(에이전트가 연 것만, 사람 탭은 넣지 않는다)
@@ -130,6 +133,8 @@ export class Spaces {
     const full = this.full(intoId, picked.length)
     if (full) return { code: 'tab_limit', error: `작업 공간 ${intoId} 는 탭 ${full.count}개이고 한도가 ${full.limit}개라 ${picked.length}개를 더 받을 수 없습니다`, space: intoId }
     for (const p of picked) {
+      // 끝냄에서 되찾은 탭은 에이전트 탭으로 되돌려 다시 finish --keep 해도 표지가 달린다(M12-8 리뷰 must 9)
+      if (p.reason === '끝냄') this.#agentMade.add(p.tab)
       this.tabs.assign(p.tab, { space: intoId, owner: into.name, opener: null }) // 열린 사람 차례·엄격 표지·대화 상자는 탭에 있어 그대로 이어진다
       this.#left.delete(p.tab)
       if (p.reason === '주인 없음') sources.add(p.space)
@@ -166,7 +171,7 @@ export class Spaces {
     if (tab.space && tab.space !== spaceId) return { error: `탭 ${tabId} 는 다른 작업 공간(${tab.space}) 것입니다. 그 작업 공간 주인이 끊겼다면 mab space reclaim` }
     const full = tab.space === spaceId ? null : this.full(spaceId)
     if (full) return { code: 'tab_limit', error: `작업 공간 ${spaceId} 는 탭 ${full.count}개이고 한도가 ${full.limit}개라 더 받을 수 없습니다`, space: spaceId }
-    this.#left.delete(tabId)
+    if (this.#left.delete(tabId)) this.#agentMade.add(tabId)
     this.tabs.assign(tabId, { space: spaceId, owner: sp.name, opener: null }) // 받아 쓴 탭은 누가 열었든 finish 때 사람에게 돌려준다(M3-5 리뷰)
     return { tab: tabId, space: spaceId }
   }
@@ -201,9 +206,10 @@ export class Spaces {
     for (let t; (t = this.tabsOf(spaceId).find((x) => !seen.has(x.id))); ) {
       seen.add(t.id)
       if (keep.includes(t.id)) {
-        const agentTab = t.openedBy !== 'human' // 받아 쓴 사람 탭은 원래 사람 것이라 되찾기 표지를 달지 않는다
+        const agentTab = t.openedBy !== 'human' || this.#agentMade.has(t.id) // 받아 쓴 사람 탭은 원래 사람 것이라 되찾기 표지를 달지 않는다
         this.release(t.id)
         if (agentTab) this.#left.set(t.id, spaceId)
+        this.#agentMade.delete(t.id)
         kept.push(t.id)
       } else if (t.openedBy === 'human' && !t.opener) { // 받아 쓴 사람 탭만 돌려준다(그 탭이 연 새 창은 작업 공간 것, M3-1 확인)
         this.release(t.id)
