@@ -15,13 +15,13 @@ await p.waitFor("article.product_pod")
 console.log(s.id, p.id, await p.eval(() => [...document.querySelectorAll("h3 a")].map(a => a.title)))
 EOF
 \`\`\`
-- 스크립트는 Node(ESM, 꼭대기 await)에서 돈다. 페이지 안 코드는 \`p.eval(fn, arg)\` 안에만(바깥 변수 못 읽음, arg 는 JSON 하나).
+- 스크립트는 Node(ESM, 꼭대기 await)에서 돈다. 페이지 안 코드는 \`p.eval(fn, arg)\` 안에만(arg 는 JSON 하나).
 - \`mab js -e '<코드>'\`, \`mab js 파일.mjs\` 도 된다. 시간 한도 \`--timeout-ms 60000\`(넘기면 종료 코드 1, 연 탭은 남음).
 - 막힌 것(모든 탭): 쿠키·저장소 전체 지우기, 없는 파일 \`upload\`, \`state save|load\`·\`--restore\`·\`auth\`·\`--headers\` 같은 상태·자격 증명 기능.
 - 쿠키·저장소 값은 \`<쿠키 값 가림>\`·\`<저장소 값 가림>\`, 주소의 ticket·token 값은 \`<표 가림>\` 으로 가려진다. 로그인은 사람이 앱 창에서 한다.
 
 ## 로그인한 탭 (탭 목록에 strict)
-비밀번호 칸이 보인 적, 사람 차례가 열린 적, 로그인한 사이트를 연 적, 칸을 읽지 못한 적이 있는 탭은 닫힐 때까지 읽기·동작만 된다: snapshot·get text|title|url|count|box|value·screenshot, open·click·fill·press·select·find·wait·upload·download·dialog·\`frame <선택자>\`. 그 밖(eval·\`p.eval\`·\`fetch\`·\`html\`·\`attr\`·\`snapshot --frame\`·\`wait --fn\`·쿠키·저장소·네트워크·콘솔)은 \`strict_tab\`(종료 코드 1). 읽기는 snapshot(칸 안도 보임)·ref(\`click @e3\`)·get text 로, 한 칸만 볼 때는 아래 \`frame @eN\`. 비밀번호 칸이 있는 쪽의 eval 은 \`secret_script\`.
+비밀번호 칸이 보인 적, 사람 차례가 열린 적, 로그인한 사이트를 연 적, 칸을 읽지 못한 적이 있는 탭은 닫힐 때까지 읽기·동작만 된다: snapshot·get text|title|url|count|box|value·screenshot, open·click·fill·press·select·find·wait·upload·download·dialog·\`frame <선택자>\`. 그 밖(eval·\`p.eval\`·\`fetch\`·\`html\`·\`attr\`·\`snapshot --frame\`·\`wait --fn\`·쿠키·저장소·네트워크·콘솔)은 \`strict_tab\`(종료 코드 1). 읽기는 snapshot(칸 안도 보임)·ref(\`click @e3\`)·get text 로. 비밀번호 칸이 있는 쪽의 eval 은 \`secret_script\`.
 
 ## 전역
 - \`await newSpace(이름, { url })\` → { id, tab, newTab(url), tabs(), adopt(탭id), finish({ keep }) }
@@ -56,8 +56,7 @@ snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [re
 - \`url\` 누른 뒤 주소가 바뀜 · \`downloads: [{ file, path, size }]\` 누르기로 받은 파일(앱 내려받기 폴더)
 
 ## 작업 공간과 끝내기
-- 일 하나 = 작업 공간 하나(새 탭 \`s.newTab(url)\`).
-- 끝나면 마지막 호출로 \`(await space("s2")).finish({ keep: [] })\`: 에이전트 탭을 닫는다. 사람이 볼 탭만 \`keep: ["t5"]\`.
+- 일 하나 = 작업 공간 하나. 끝나면 마지막 호출로 \`(await space("s2")).finish({ keep: [] })\`: 에이전트 탭을 닫는다. 사람이 볼 탭만 \`keep: ["t5"]\`.
 - 사람 탭(openedBy "human")은 안 닫힌다. 쓰려면 \`s.adopt("t1")\`(finish 가 돌려준다). 결재·캡차는 탭을 사람에게 넘긴다(아래 사람 차례).
 
 ## 사람 차례 (로그인이 풀렸을 때)
@@ -80,6 +79,7 @@ mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "
 - 없는 요소: \`--timeout\` 없는 click·fill·get text 는 요소가 없고 2초 조용하면 \`not_found_quiet\`(바쁘면 기다림). 오래는 \`wait <선택자>\`.
 
 - 키 \`ControlOrMeta+a\` · \`select <sel> --index 2\`(없는 값이면 목록) · \`screenshot --clip x,y,w,h /절대.png\`
+- 올리기 단추(누르면 파일 창): \`pick "<단추>" a.txt\`. 파일 없이 누르면 \`no_file\`.
 
 사진은 꼭 필요할 때만. 안 함: 로그인·실제 제출.
 `

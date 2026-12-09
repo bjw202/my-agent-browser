@@ -135,6 +135,11 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
       const n = Math.min(1000, Math.max(1, Number(new URL(req.url, 'http://127.0.0.1').searchParams.get('n') ?? 200) || 200))
       return send(res, 200, m10ListHtml(n)), true
     }
+    // (M11-3) /m11/pick[?multi=1] : 올리기 단추 #b(숨은 input#f 를 엶), 겹눌러 여는 #d, 안 여는 단추 #n. 고른 파일 이름은 #r 에(제출 없음, 어디에도 올리지 않음)
+    if (path === '/m11/pick') {
+      const multi = new URL(req.url, 'http://127.0.0.1').searchParams.get('multi') === '1' ? ' multiple' : ''
+      return send(res, 200, page('M11 파일 고르기', `<input type="file" id="f" style="display:none"${multi}><button id="b" onclick="document.getElementById('f').click()">올리기</button><div id="d" ondblclick="document.getElementById('f').click()" style="width:80px;height:40px;background:#ccc">끌어 놓기</div><button id="n">안 여는 단추</button><p id="r"></p><script>document.getElementById('f').addEventListener('change',e=>{document.getElementById('r').textContent=[...e.target.files].map(f=>f.name).join('|')})</script>`)), true
+    }
     if (!path.startsWith('/m9/')) return false
     const url = new URL(req.url, 'http://127.0.0.1')
     const inner = `http://localhost:${req.socket.localPort}`

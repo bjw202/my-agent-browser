@@ -1073,6 +1073,75 @@ export class TabManager extends EventEmitter {
     return true
   }
 
+  // ── 파일 고르기 가로채기(M11-3, G9) ──
+  // 에이전트 명령이 도는 동안만 탭 디버거의 Page.setInterceptFileChooserDialog 를 켠다(운영체제 파일 창이 뜨지 않고 Page.fileChooserOpened 만 온다).
+  // 명령이 끝나 겹친 명령이 없으면 끈다: 사람이 앱 창에서 직접 누르는 올리기 단추는 평소처럼 운영체제 창이 뜬다.
+  // 켤 수 없으면 던진다(창이 뜰 수 있는 채로 에이전트 명령을 보내지 않으려고).
+  async chooserBegin(id) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || !wc.debugger.isAttached()) throw new Error('탭 디버거가 붙어 있지 않습니다')
+    const dbg = wc.debugger
+    let st = tab.chooser
+    if (!st) {
+      st = tab.chooser = { n: 0, events: [], on: null }
+      st.on = (_e, method, params) => {
+        if (method === 'Page.fileChooserOpened' && Number.isInteger(params?.backendNodeId)) st.events.push({ backendNodeId: params.backendNodeId, mode: String(params.mode ?? '') })
+      }
+    }
+    if (st.n === 0) {
+      await Promise.race([dbg.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true }), new Promise((_r, rej) => setTimeout(() => rej(new Error('intercept timeout')), 3000))])
+      dbg.on('message', st.on)
+    }
+    st.n++
+    return { mark: st.events.length }
+  }
+
+  // 겹친 명령이 모두 끝나면 끈다. 막 누른 뒤 신호가 늦게 오는 것을 잠깐(80ms) 기다려, 이 명령 동안 열린 고르기 목록을 돌려준다.
+  async chooserEnd(id, tok, settleMs = 80) {
+    const tab = this.#tabs.get(id)
+    const st = tab?.chooser
+    if (!st || !tok) return []
+    if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs))
+    const opened = st.events.slice(tok.mark)
+    if (--st.n <= 0) {
+      st.n = 0
+      st.events.length = 0
+      const wc = tab.view.webContents
+      if (!wc.isDestroyed()) {
+        wc.debugger.removeListener('message', st.on)
+        // 끄기는 답을 기다리지 않는다(쪽이 멈춰 있어도 명령 마감을 늦추지 않음). 디버거는 보낸 순서대로 처리하므로 다음 켜기보다 먼저 간다.
+        if (wc.debugger.isAttached()) wc.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {})
+      }
+    }
+    return opened
+  }
+
+  // 누른 뒤 고르기 신호가 올 때까지 기다린다(없으면 null)
+  async chooserWait(id, tok, ms = 3000) {
+    const st = this.#tabs.get(id)?.chooser
+    if (!st || !tok) return null
+    const end = Date.now() + ms
+    while (Date.now() < end) {
+      const e = st.events.slice(tok.mark)
+      if (e.length) return e[e.length - 1]
+      await new Promise((r) => setTimeout(r, 30))
+    }
+    return null
+  }
+
+  // 가로챈 input 에 정한 파일(절대 경로)을 넣는다. 넣으면 쪽의 input·change 이벤트가 난다.
+  async chooserFill(id, ev, files) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
+    try {
+      await wc.debugger.sendCommand('DOM.setFileInputFiles', { files, backendNodeId: ev.backendNodeId })
+      return true
+    } catch {
+      return false
+    }
+  }
+
   // ── 로그인한 탭(D-18) ──
   // 정의 넷(비밀번호 칸이 있었던 적, 로그인 꼴 사람 차례, 로그인 사이트를 연 적, 탐침 실패) 가운데 하나라도 겪으면 그 탭은 닫힐 때까지 풀리지 않는다.
   setLoginSites(sites) {
