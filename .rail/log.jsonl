@@ -1152,3 +1152,6 @@
 {"t":"2026-12-09T08:59:19.537Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-done","step":"M11-1"}
 {"t":"2026-12-09T08:59:19.539Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"feature-check","step":"M11-1"}
 {"t":"2026-12-09T08:59:19.540Z","event":"step_done","stage":"milestone","milestone":"M11","step":"M11-1","role":"기능","note":"오류 한 줄 끝에 [code 상태]·바른 꼴(c98247e·0a59dbe), 잠긴 need-tab·cli 끝 덧붙임만(2400b11, 조정자 허락), 확인 must 1(옵션 낀·hover 등 빠진 인자) 고침 110f472. 리더 직접: 재현 10/10, node --test 684/684, 앞 앱 Orca 그대로","commit":"110f472"}
+{"t":"2026-12-09T08:59:52.233Z","event":"gate_passed","stage":"milestone","milestone":"M11","target":"step-start","step":"M11-2"}
+{"t":"2026-12-09T08:59:52.236Z","event":"step_start","stage":"milestone","milestone":"M11","step":"M11-2","role":"기능"}
+{"t":"2026-12-09T08:59:55.290Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-2","agent":"claude","role":"feature","terminal":"structworker_8dc1e807-31e0-47a4-8665-e1f81e57c1ac","dispatch":"ctx_5971b3039109","name":"M11-2 작은 입력 셋 — ControlOrMeta(G24)·select 순번과 항…","spec":".orchestration/M11-2-spec.md","via":"orca-agent"}
