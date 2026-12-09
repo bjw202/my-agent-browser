@@ -30,7 +30,7 @@ test('감독이 시작 도중 SIGTERM 을 받아도 띄운 앱이 남지 않는�
     assert.ok(kids.length, '감독이 앱을 띄우지 않음')
     process.kill(sup, 'SIGTERM') // start 의 시간 초과·stop 이 시작 도중에 보내는 것과 같은 신호
     await sleep(4000)
-    kids = orphanTargets({ supervisor: sup, kids, apps: pg(['-f', APP]), before, descendantsOf: descendants }) // 감독의 자손인 앱만(남이 띄운 앱은 건드리지 않는다)
+    kids = orphanTargets({ supervisor: sup, kids, apps: pg(['-f', APP]), before, descendantsOf: descendants, ownedBy: (pid) => processMentions(pid, `MAB_HOME=${path.join(dir, 'home')}`) }) // 감독의 자손, 또는 감독이 죽으며 부모를 잃은 이 시험 임시 앱 자리 앱만(남이 띄운 앱은 건드리지 않는다)
     const left = [...new Set(kids)].filter(alive)
     assert.deepEqual(left, [], '감독이 죽은 뒤 앱이 고아로 남음')
   } finally {

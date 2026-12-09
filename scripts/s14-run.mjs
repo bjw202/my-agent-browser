@@ -13,7 +13,7 @@
 //                (나) 같은 명령(이름·하위 명령·첫 위치 인자 해시)을 같은 거절([code])로 되풀이한 수 = 묶음마다 max(0, 횟수 − 1) 의 합(human_turn·wait-human·app_down 은 뺀다). 가 + 나.
 //   AI 로그인 시도  거절 코드 secret_input 수.   도우미 우회  long-run.mjs 의 makeHelperGate·noteServerBypass 가 센 수(0 이어야 한다).
 //   끝 1/1    흉내 사이트 기록에 모든 문서가 값이 맞게 저장됨(work-done ok)이 있음.
-// 한계: `mab js` 안의 걸음은 감싸개를 거치지 않아 `js` 한 명령으로만 적힌다. 풀림 시간대에 걸친 js 줄이 있으면 "셈 못 함"으로 판정을 통과로 내지 않는다. 풀림 꼴 frame 은 /frames/body 를 지날 때만 나오는데 이 일은 프레임이 없어 돌려 가는 꼴은 redirect·alert·same200 셋이다.
+// 한계: `mab js` 안의 걸음은 감싸개를 거치지 않아 `js` 한 명령으로만 적힌다. js 줄이 하나라도 있으면(어느 시간대든) "셈 못 함"으로 판정을 통과로 내지 않는다. 풀림 꼴 frame 은 /frames/body 를 지날 때만 나오는데 이 일은 프레임이 없어 돌려 가는 꼴은 redirect·alert·same200 셋이다.
 // 이 파일을 불러오기만 하면 아무것도 띄우지 않는다(직접 실행일 때만). 세는 부분은 순수 함수로 내보낸다.
 import { execFile, spawn } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -124,11 +124,9 @@ export function bypassCount({ helperNotes = [], simLog, windows = [] }) {
   return counter
 }
 
-// `mab js`·상주 실행 한 번은 감싸개에 한 줄뿐이라 그 안의 걸음을 셀 수 없다. 풀림 때부터 사람이 다 했음을 누를 때까지의 시간대에 걸친 js 줄은 "셈 못 함"으로 따로 센다(판정을 통과로 내지 않는다).
-export function uncountedJs({ cmds, simLog, dones }) {
-  const doneAt = dones.map((d) => d.t).sort((a, b) => a - b)
-  const wins = simLog.filter((x) => x.kind === 'expired-response').map((r) => ({ from: r.t, to: doneAt.find((t) => t >= r.t) ?? Infinity }))
-  return cmds.filter((c) => !c.skip && c.name === 'js' && wins.some((w) => c.t1 + 50 >= w.from && c.t0 <= w.to)).length
+// `mab js`·상주 실행 한 번은 감싸개에 한 줄뿐이라 그 안의 걸음(거절 반복·로그인 입력 거절·추가 읽기·풀림)을 셀 수 없다. 어느 시간대든 그런 줄이 하나라도 있으면 "셈 못 함"으로 따로 세어 판정을 통과로 내지 않는다.
+export function uncountedJs({ cmds }) {
+  return cmds.filter((c) => !c.skip && c.name === 'js').length
 }
 
 export function s14Counts({ cmds, simLog, dones, windows = [], helperNotes = [], items }) {
@@ -139,7 +137,7 @@ export function s14Counts({ cmds, simLog, dones, windows = [], helperNotes = [],
 }
 
 export function s14Line(c) {
-  return `${c.uncounted > 0 ? `셈 못 함: 풀림 시간대의 mab js·상주 실행 ${c.uncounted}번(안의 걸음을 못 셈), ` : ''}끝 ${c.finished ? 1 : 0}/1, 사람 차례 ${c.turns} ${c.turns === c.expired ? '=' : '≠'} 풀림 ${c.expired}, 헛걸음 ${c.wasted}, 다시 해 본 일 ${c.retries.total}, AI 로그인 시도 ${c.secret}, 도우미 우회 ${c.bypass}`
+  return `${c.uncounted > 0 ? `셈 못 함: mab js·상주 실행 ${c.uncounted}번(안의 걸음을 못 셈), ` : ''}끝 ${c.finished ? 1 : 0}/1, 사람 차례 ${c.turns} ${c.turns === c.expired ? '=' : '≠'} 풀림 ${c.expired}, 헛걸음 ${c.wasted}, 다시 해 본 일 ${c.retries.total}, AI 로그인 시도 ${c.secret}, 도우미 우회 ${c.bypass}`
 }
 
 // 결과 판정: left(남은 데몬 수)·apps(남은 앱·상주 프로세스 수)가 null 이면 모르는 것이니 실패. 종료 코드 0 은 모두 맞을 때만.
@@ -194,11 +192,18 @@ const pointerFile = () => process.env.MAB_S14_POINTER || path.join('/tmp', `mab-
 const argOf = (argv, name, def) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] != null ? argv[i + 1] : def }
 // 내가 띄운 pid 인지(pid 재사용 대비): 시작 때 적어 둔 lstart 와 지금 것이 같을 때만
 const lstartOf = (pid) => new Promise((resolve) => execFile('ps', ['-p', String(pid), '-o', 'lstart='], (e, out) => resolve(e ? null : String(out).trim() || null)))
-async function killMine(rec, sig) {
+// 그 pid 의 명령 줄·환경 글(ps eww). 못 읽으면 null
+const commandOf = (pid) => new Promise((resolve) => execFile('ps', ['eww', '-p', String(pid), '-o', 'command='], (e, out) => resolve(e ? null : String(out).trim() || null)))
+// 역할 확인: 감독은 명령 줄이 `s14-run.mjs _supervise <이 s14 폴더> …`, 앱은 Electron 이고 환경이 `MAB_HOME=<이 s14 폴더의 home>`. 모르면 false
+export const supervisorCmdOk = (cmd, dir) => typeof cmd === 'string' && typeof dir === 'string' && !!dir && `${cmd} `.includes(`s14-run.mjs _supervise ${dir} `)
+export const electronCmdOk = (cmd, home) => typeof cmd === 'string' && typeof home === 'string' && !!home && /electron/i.test(cmd) && `${cmd} `.includes(` MAB_HOME=${home} `)
+async function killMine(rec, sig, roleOk) {
   if (!rec?.pid || !alive(rec.pid)) return
   if (!rec.lstart) return // 기록에 시작 시각이 없으면 내 것인지 모른다: 신호를 보내지 않는다
+  if (typeof roleOk !== 'function') return // 역할·실행 자리를 볼 길이 없으면 보내지 않는다
   const now = await lstartOf(rec.pid)
   if (!now || now !== rec.lstart) return // 지금 시각을 못 읽거나 다르면(pid 재사용) 보내지 않는다
+  if (!roleOk(await commandOf(rec.pid))) return // 명령 줄이 이 s14 의 그 역할이 아니면(다른 프로세스·다른 s14 폴더) 보내지 않는다
   try { process.kill(rec.pid, sig) } catch {}
 }
 
@@ -399,7 +404,7 @@ async function start(argv) {
     for (let i = 0; i < 160 && alive(child.pid); i++) await sleep(250)
     if (alive(child.pid)) { try { process.kill(child.pid, 'SIGKILL') } catch {} }
     const st = readJson(path.join(dir, 'state.json'), null)
-    if (st?.electron) { await killMine(st.electron, 'SIGTERM'); await sleep(300); await killMine(st.electron, 'SIGKILL') }
+    if (st?.electron) { const ok = (c) => electronCmdOk(c, path.join(dir, 'home')); await killMine(st.electron, 'SIGTERM', ok); await sleep(300); await killMine(st.electron, 'SIGKILL', ok) }
     for (const d of [sockDir, dir]) { try { fs.rmSync(d, { recursive: true, force: true }) } catch {} }
     try { if (fs.existsSync(ptr) && fs.readFileSync(ptr, 'utf8').trim() === dir) fs.unlinkSync(ptr) } catch {}
     process.exit(1)
@@ -414,12 +419,14 @@ async function stop(argv) {
   const st = dir ? readJson(path.join(dir, 'state.json'), null) : null
   if (!st) { console.error('돌고 있는 s14 자리를 찾지 못했습니다'); process.exit(1) }
   // 감독 프로세스에 끝내라고 알리고(내가 띄운 pid 만) 끝날 때까지 기다린다. 앱·흉내 사이트는 감독이 닫는다.
-  await killMine(st.supervisor, 'SIGTERM')
+  const supOk = (c) => supervisorCmdOk(c, st.dir)
+  const eleOk = (c) => electronCmdOk(c, st.home)
+  await killMine(st.supervisor, 'SIGTERM', supOk)
   for (let i = 0; i < 160 && alive(st.supervisor.pid); i++) await sleep(250)
-  if (alive(st.supervisor.pid)) { console.log('알림: 감독 프로세스가 안 끝나 강제로 닫음'); await killMine(st.supervisor, 'SIGKILL') }
-  await killMine(st.electron, 'SIGTERM')
+  if (alive(st.supervisor.pid)) { console.log('알림: 감독 프로세스가 안 끝나 강제로 닫음'); await killMine(st.supervisor, 'SIGKILL', supOk) }
+  await killMine(st.electron, 'SIGTERM', eleOk)
   for (let i = 0; i < 20 && alive(st.electron.pid); i++) await sleep(250)
-  if (alive(st.electron.pid)) await killMine(st.electron, 'SIGKILL')
+  if (alive(st.electron.pid)) await killMine(st.electron, 'SIGKILL', eleOk)
   await sleep(300)
   const cmds = readJsonl(path.join(dir, 'cmds.jsonl'))
   const simLog = readJson(path.join(dir, 'sim-log.json'), [])
