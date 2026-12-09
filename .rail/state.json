@@ -2,13 +2,9 @@
   "project": "timingila",
   "stage": "milestone",
   "milestone": "M10",
-  "step": null,
-  "waiting_for": "human",
-  "human_ask": {
-    "q": "표에 적은 시험 고치기를 레일이 작업자에 붙일 수 있게 허락할까요? M10-3 에서 시험 고치기: tests/skill.test.mjs — 화면 안만·--full·안내 줄·머리말 안내 낱말 기대를 더하기만(기존 낱말 목록은 하나도 빼지 않음). M10-4 에서 시험 고치기: tests/skill.test.mjs — loc= 안내 낱말 기대를 더하기만. M10-5 에서 시험 고치기: tests/skill.test.mjs — 후보 셋·낡은 ref·모르는 ref 안내 낱말 기대를 더하기만. (표 승인 때 고쳐도 되는 파일로 적었던 것인데 그 질문이 레일 허락 꼴이 아니어서 다시 묻습니다. 그리고 M10-3 의 기술 선택 하나를 알립니다: 화면 안만 기본은 그냥 snapshot 과 -i·-c·-d·-u 에 걸고, -s 선택자 범위·--delta 는 엔진 뜻 그대로 자르지 않음) (허락 / 바꿀 것)",
-    "kind": "approve",
-    "at": "2026-12-09T04:36:14.853Z"
-  },
+  "step": "M10-3",
+  "waiting_for": "none",
+  "human_ask": null,
   "interview": {
     "asked": 4
   },
@@ -447,11 +443,11 @@
     "M8",
     "M9"
   ],
-  "updated": "2026-12-09T04:36:14.853Z",
+  "updated": "2026-12-09T04:37:00.115Z",
   "busy": {
-    "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-09T04:35:59.820Z",
-    "cmd": "worker done M10-2-fix"
+    "who": "claude:78653387-1fc1-4af3-8a1b-6b6ab8af15bb",
+    "at": "2026-12-09T04:37:00.105Z",
+    "cmd": "status"
   },
-  "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
+  "leader_session": "78653387-1fc1-4af3-8a1b-6b6ab8af15bb"
 }
