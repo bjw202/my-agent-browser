@@ -1,0 +1,4 @@
+앱 출력: [mab] 키체인: 흉내 / [mab] 준비됨. (확인 시각 23:47, 지금 23:47 같은 분)
+git log -1 --format=%h: 47a6605 (627fd71 이후)
+탭 줄: 탭 1개 t1 about:blank
+시작 전 앞 앱 이름: Google Chrome

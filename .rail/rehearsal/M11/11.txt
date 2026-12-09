@@ -1,0 +1,3 @@
+Electron(내 pid 80717)·intranet-sim(내 pid)·임시 간단 서버: 종료 확인(ps 에 없음). agent-browser·rh11 프로세스 0줄, 엔진 소켓 폴더 비었다가 임시 자리와 함께 삭제됨. run-tasks 도 '남은 데몬 0'.
+앞 앱 이름: 시작 전 Google Chrome / 항목 9 뒤(끝 직전) Google Chrome / 닫은 뒤 확인 시 Google Chrome (바뀌지 않음).
+주인 앱 자리 안 건드림(앱은 임시 MAB_HOME, HOME 불변). 운영체제 창: 앱 창 수 1(전체 한 개, 늘지 않음, JXA CGWindowList 로 센 것). 임시 자리 지움(/tmp/rh11*·MAB_HOME·소켓 폴더). 비밀번호 글자 0회.

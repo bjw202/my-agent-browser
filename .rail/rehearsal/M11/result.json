@@ -1,0 +1,9 @@
+{"items":[
+{"id":"0","check":"지금 화면이 오늘 빌드인가","result":"pass","saw":"준비됨 23:47(지금 같은 분), 커밋 47a6605(627fd71 이후), 탭 1개 t1, 시작 전 앞 앱 Google Chrome","shot":"0.png"},
+{"id":"1","check":"(G47 ②) 옵션 값이 빠지면 빠진 것을 짚음","result":"pass","saw":"넷째 아닌 두 형태 모두 stderr 1줄·종료 코드 2·'click 의 --timeout 에 값이 없습니다(밀리초 숫자를 적으세요: --timeout 5000). 쓰는 법: mab --tab t1 click <선택자|@ref> [--timeout <ms>] [usage]'. 대조 click 은 'click 에 빠진 인자가 있습니다…[usage]'","shot":"1.txt"},
+{"id":"2","check":"(G47) 실패에 코드와 상태","result":"pass","saw":"#없음: '[not_found url=http://127.0.0.1:60530/m9/form]'. :65500: 'ERR_CONNECTION_REFUSED [nav_failed url=http://127.0.0.1:65500/ committed=false]'. :9: 'ERR_UNSAFE_PORT [nav_failed url=http://127.0.0.1:9/ committed=false]'. 탭 없이 click 은 종료 코드 2 '[need_tab]' 한 줄","shot":"2.txt"},
+{"id":"8","check":"로그인한 탭에서 새 길 거절","result":"pass","saw":"t3(/m9/cellpw 사람 차례): select --index→human_turn, screenshot --clip→strict_tab, pick→human_turn. 사람 차례 끝낸 뒤 흉내(t3 는 칸이 남아 human-done 이 '아직 로그인 화면이 보입니다'로 남아 여전히 사람 차례라, 같은 호스트 칸 없는 엄격 탭 t5·t6 사용): select --index·screenshot --clip 은 [strict_tab]('--index'·'--clip' 를 쓰지 않습니다), pick 은 [strict_tab]. prompt 가 뜨는 흉내 쪽이 없어 dialog accept <글> 은 못 해 봄. 합성 비밀번호 출현 0회","shot":"8.png"},
+{"id":"9","check":"과제 T7·T9·T18 (로그인한 사이트 안)","result":"pass","saw":"마지막 줄 '성공 9/9, 건너뜀 0'(남은 데몬 0). T7 호출 14·바이트 1141~1144·글 일치: 예, T9 호출 3·274~275, T18 호출 9·675~677. T18 은 127.0.0.1 호스트 탭이고 같은 호스트 새 탭(t4·t5·t6, 다른 포트 60551 포함)이 열리자마자 strict:true","shot":"9.txt"},
+{"id":"10","check":"사진 장수","result":"pass","saw":"앱 창 사진 2장(0.png·8.png), 글 출력으로 대신한 항목 1·2·9·10·11","shot":"10.txt"},
+{"id":"11","check":"뒷정리와 주인 화면","result":"pass","saw":"Electron·intranet-sim·임시 서버 pid 종료(ps 에 없음), agent-browser·rh11 프로세스 0, 앱 창 수 1, 앞 앱 Google Chrome 시작·끝 같음, 주인 앱 자리 안 건드림, 임시 자리 지움","shot":"11.txt"}
+]}

@@ -1,0 +1,25 @@
+# [앞 단계] 비밀번호 칸 탭 t3 (사람 차례, strict) — human-done 시험 도우미: 칸이 그대로 보여 '아직 로그인 화면이 보입니다'로 남음(여전히 humanTurn)
+$ mab --tab t3 select #x --index 0
+mab: [t3] 사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab t3 wait-human 으로 기다리세요 [human_turn reason=newPasswordField]
+[code=1]
+$ mab --tab t3 screenshot --clip 0,0,10,10 /tmp/rh11-clip.png
+mab: [t3] 로그인한 탭에서는 "--clip" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill [strict_tab]
+[code=1]
+$ mab --tab t3 pick #x /tmp/rh11-pick.txt
+mab: [t3] 사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab t3 wait-human 으로 기다리세요 [human_turn reason=newPasswordField]
+[code=1]
+
+# 같은 호스트 비밀번호 칸 없는 엄격 탭(t6 /m11/search, t5 /m11/pick; tab list 에 strict:true, humanTurn 없음)
+$ mab --tab t6 select #author --index 0
+mab: [t6] 로그인한 탭에서는 "--index" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill [strict_tab]
+[code=1]
+$ mab --tab t6 screenshot --clip 0,0,10,10 /tmp/rh11-clip.png
+mab: [t6] 로그인한 탭에서는 "--clip" 를 쓰지 않습니다(비밀이 새지 않게 앱이 막습니다). 읽기는 mab --tab <id> snapshot 과 get text·title·url·count 로, 일은 click·fill·press·select·find·wait·open 같은 동작 명령으로 하세요. 쓸 수 있는 명령: mab skill [strict_tab]
+[code=1]
+$ mab --tab t5 pick #b /tmp/rh11-pick.txt
+mab: [t5] 로그인한 탭에서는 파일 고르기 가로채기(pick)를 쓰지 않습니다. 파일은 사람이 앱 창에서 고르거나, input[type=file] 에 upload <칸> <파일> 로 넣으세요 [strict_tab]
+[code=1]
+$ mab --tab t5 get text #r
+{"origin":"http://127.0.0.1:60530/m11/pick","text":""}
+[code=0]
+(prompt 가 뜨는 흉내 사이트 쪽 없음 → dialog accept <글> 은 하지 못함)

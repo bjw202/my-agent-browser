@@ -1,0 +1,11 @@
+$ mab --tab t1 click "#b" --timeout --new-tab
+[종료 코드 2, stderr 1줄]
+mab: [t1] click 의 --timeout 에 값이 없습니다(밀리초 숫자를 적으세요: --timeout 5000). 쓰는 법: mab --tab t1 click <선택자|@ref> [--timeout <ms>] [usage]
+
+$ mab --tab t1 click --timeout --new-tab "#b"
+[종료 코드 2, stderr 1줄]
+mab: [t1] click 의 --timeout 에 값이 없습니다(밀리초 숫자를 적으세요: --timeout 5000). 쓰는 법: mab --tab t1 click <선택자|@ref> [--timeout <ms>] [usage]
+
+$ mab --tab t1 click (대조)
+[종료 코드 2, stderr 1줄]
+mab: [t1] click 에 빠진 인자가 있습니다. 쓰는 법: mab --tab t1 click <선택자|@ref> [usage]

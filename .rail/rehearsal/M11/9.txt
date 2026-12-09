@@ -1,0 +1,15 @@
+$ node scripts/run-tasks.mjs --only T7,T9,T18 --runs 3  (항목 8 을 한 같은 앱 그대로, 비밀번호 칸 탭 t3 열어 둔 채)
+회차 1 T7 성공 8.17초 호출 14 바이트 1141 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel / 글 일치: 예
+회차 1 T9 성공 2.50초 호출 3 바이트 274 — 고른 파일 T9-run1-upload.txt
+회차 1 T18 성공 3.44초 호출 9 바이트 675 — 태그 값 change(항목 목록에서) → 결과 "Sim-quote A2: the bridge we drew on pape…"
+회차 2 T7 성공 5.33초 호출 14 바이트 1144 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel / 글 일치: 예
+회차 2 T9 성공 1.39초 호출 3 바이트 275 — 고른 파일 T9-run2-upload.txt
+회차 2 T18 성공 3.38초 호출 9 바이트 677 — 태그 값 change(항목 목록에서) → 결과 "Sim-quote A2: the bridge we drew on pape…"
+회차 3 T7 성공 5.33초 호출 14 바이트 1144 — You successfully clicked an alert / You clicked: Ok / You clicked: Cancel / 글 일치: 예
+회차 3 T9 성공 1.69초 호출 3 바이트 275 — 고른 파일 T9-run3-upload.txt
+회차 3 T18 성공 3.40초 호출 9 바이트 677 — 태그 값 change(항목 목록에서) → 결과 "Sim-quote A2: the bridge we drew on pape…"
+남은 데몬 0
+성공 9/9, 건너뜀 0
+
+T18 엄격 근거: T18 탭은 127.0.0.1 흉내 사이트. 같은 앱에서 127.0.0.1 쪽(t4·t5·t6)은 tab list 에 strict:true 로 열림. 다른 포트 127.0.0.1:60551 간단 쪽도 새 탭이 열리자마자 strict:true(확인 뒤 닫음) → 호스트 단위 엄격이므로 T18 탭도 엄격. (T18 본문이 wait --fn·--index 를 안 쓰고 목록 값으로 고름)
+비밀번호 글자(M9_PASSWORD) 8.txt·9.txt 출현 횟수: 0

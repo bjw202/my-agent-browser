@@ -1,0 +1,12 @@
+$ mab --tab t2 click "#없음" --timeout 1500
+mab: [t2] Element not found: #없음. Verify the selector, role, or name is correct and the element exists in the DOM. [not_found url=http://127.0.0.1:60530/m9/form]
+[code=1]
+$ mab --tab t2 open http://127.0.0.1:65500/
+mab: [t2] Navigation failed: net::ERR_CONNECTION_REFUSED [nav_failed url=http://127.0.0.1:65500/ committed=false]
+[code=1]
+$ mab --tab t2 open http://127.0.0.1:9/
+mab: [t2] Navigation failed: net::ERR_UNSAFE_PORT [nav_failed url=http://127.0.0.1:9/ committed=false]
+[code=1]
+$ mab click "#x" (탭 없이)
+mab: 어느 탭인지 --tab <id>로 적으세요 (열린 탭 보기: mab tab list) [need_tab]
+[code=2]
