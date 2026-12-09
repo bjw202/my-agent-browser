@@ -1005,3 +1005,7 @@
 {"t":"2026-12-09T04:07:44.970Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"step-start","step":"M10-2"}
 {"t":"2026-12-09T04:07:44.973Z","event":"step_start","stage":"milestone","milestone":"M10","step":"M10-2","role":"기능"}
 {"t":"2026-12-09T04:08:16.945Z","event":"worker_start","stage":"milestone","milestone":"M10","step":"M10-2","agent":"claude","role":"feature","terminal":"structworker_4091d648-5974-466c-b0cd-0a3066c22bef","dispatch":"ctx_3858726fa3f2","name":"M10-2 과제 T14·T15·T16·T22 와 M9 끝 바이트 기준 재기","spec":".orchestration/M10-2-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T04:25:12.502Z","event":"worker_done","stage":"milestone","milestone":"M10","step":"M10-2","result":"ok","dispatch":"ctx_3858726fa3f2","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T04:25:12.502Z","event":"worker_closed","stage":"milestone","milestone":"M10","step":"M10-2","terminal":"structworker_4091d648-5974-466c-b0cd-0a3066c22bef","dispatch":"ctx_3858726fa3f2"}
+{"t":"2026-12-09T04:25:12.596Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"step-done","step":"M10-2"}
+{"t":"2026-12-09T04:25:12.596Z","event":"gate_blocked","stage":"milestone","milestone":"M10","target":"feature-check","step":"M10-2","problems":["M10-2 의 확인 기록 .rail/check/M10-2.json 이 없습니다 (확인 작업자 M10-2-check 가 씁니다)"]}
