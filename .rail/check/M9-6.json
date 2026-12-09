@@ -1,0 +1,7 @@
+{"must":[
+{"what":"#1 옛 스냅숏 칸 ref 가 이름 맞바꿈·같은 src 칸 순서 바뀜 뒤 다른 칸 단추를 누름","repro":".rail/check/M9-6/must1-frame-identity.test.mjs","before":"3건 실패(같은 출처·다른 출처 name 맞바꿈, 같은 src 순서 바뀜): '다른 칸 단추가 눌렸다: [\"B1\"]', ok=true. 대조(구성 그대로 click)는 통과"},
+{"what":"#2 이은 snapshot·칸만 보기가 응답 관문을 두 번 지남 — HEAD 에서 칸 때문이라는 추정은 재현 안 됨","repro":".rail/check/M9-6/must2-gate-once.test.mjs (상대 셈, HEAD 통과) — 칸이 관문 호출을 더하지 않음을 지키는 회귀 시험으로 잠금(리더). 절대 1회 시험(must2-gate-absolute)은 칸 없는 쪽 대조까지 실패해 잠그지 않음(리더 판단, 모든 명령 공통 구조)","before":"절대 셈: 칸 없는 쪽 snapshot 도 2회(run 안 out 1 + handle 마지막 거름망 1, commands.mjs:1339·1347), 칸 1·3개·칸만 보기도 2회로 같음. 그래서 리뷰의 '두 번'은 모든 명령 공통 구조이고 칸이 더하는 호출은 없음. 절대 파일은 대조(칸 없는 쪽)도 실패하므로 바깥 거름망 구조를 바꾸지 않을 거면 잠그지 말 것"},
+{"what":"#3 다리 연결 교체 뒤 앞 연결의 늦은 setAutoAttach 답이 새 연결의 쥠 셈을 깎음","repro":".rail/check/M9-1/hold-order.test.mjs 셋째(고치지 않음)","before":"b 의 답 전에 알림이 나갔다: attachedToTarget:child-1,result:2 (첫째·둘째 nice 도 HEAD 실패: detach 가 attach 앞, 65번째가 앞 64개 앞지름)"},
+{"what":"#4 탭 자물쇠 기다림 + 칸 옮기기 합친 명령이 60초(D-14)를 넘김","repro":".rail/check/M9-6/must4-command-limit.test.mjs","before":"뒤에 온 click 이 67초 만에 답함(앞선 snapshot 32초, 기다림 뒤 칸 다시 들어가기 35초, ok=true). 호출당 지연 4초, 시험 72초. 대조(기다림 짧음)는 통과"},
+{"what":"#5 자물쇠를 기다리는 사이 사람 차례가 열려도 자물쇠 뒤 동작이 엔진에 감","repro":".rail/check/M9-6/must5-human-turn-after-lock.test.mjs","before":"3건 실패: 일반 click '엔진에 click 이 갔다: [\"#btn\"]', 일반 fill 엔진에 감, frame @eN 은 ok=true 로 칸 선택됨(human_turn 아님). 대조(사람 차례 안 열림)는 통과"}
+],"nice":[]}
