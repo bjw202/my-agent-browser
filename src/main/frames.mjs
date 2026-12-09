@@ -194,9 +194,10 @@ export const withLoc = (raw, loc) => raw.replace(/\bref=e\d+(?=[,\]])/, (m) => `
 // 관문 앞 자르기 막기(M10-7 must 6, 조정자 판정): 쪽·사람 글을 80자 등으로 자르는 자리는 먼저 자르지 않고 "여기서 n자로 자름" 표지로 싸 둔다.
 // 마지막 출력 관문(commands 의 gate)이 온 글로 가린 뒤 표지를 풀며 자른다 — 경계에 걸친 비밀번호 앞 조각이 남지 않는다. 표지는 관문을 지나기 전 글에만 있다.
 const CLIP_RE = /\uE000(\d+)\uE001([\s\S]*?)\uE002/g
-export const clipMark = (text, n) => `\uE000${n}\uE001${String(text ?? '')}\uE002`
+// 들어온 글에 표지 글자 셋이 섞여 있으면(쪽·AI 가 끼운 것) 관문이 값을 못 알아보고 자르기가 어긋나므로 싸기 전에 지운다(M12-3 must 1)
+export const clipMark = (text, n) => `\uE000${n}\uE001${String(text ?? '').replace(/[\uE000-\uE002]/g, '')}\uE002`
 export const resolveClips = (v) => {
-  if (typeof v === 'string') return v.includes('\uE000') ? v.replace(CLIP_RE, (_, n, t) => t.slice(0, Number(n))) : v
+  if (typeof v === 'string') return v.includes('\uE000') ? v.replace(CLIP_RE, (_, n, t) => [...t].slice(0, Number(n)).join('')) : v
   if (Array.isArray(v)) return v.map(resolveClips)
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveClips(x)]))
   return v
