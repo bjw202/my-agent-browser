@@ -202,6 +202,23 @@ export class TabManager extends EventEmitter {
     // 문서 세대(M7-13 must 5): 이동·프레임 교체·적재가 있으면 올라간다. 판정과 실행이 같은 세대인지 commands 가 견준다.
     tab.docGen = 0
     for (const ev of ['did-start-navigation', 'did-frame-navigate', 'did-navigate', 'did-navigate-in-page', 'did-frame-finish-load', 'render-process-gone']) wc.on(ev, () => tab.docGen++)
+    // 본 문서 세대(M10-1-gen, 판정 B): 주 프레임 이동(시작·끝·쪽 안 이동)과 렌더러 죽음만 센다. 칸(하위 프레임) 이동·적재는 세지 않는다. 엔진 직전 자리들이 견주는 세대다.
+    tab.mainDocGen = 0
+    wc.on('did-start-navigation', (ev, ...rest) => {
+      const isMain = ev?.isMainFrame !== undefined ? ev.isMainFrame : rest[1]
+      if (isMain) tab.mainDocGen++
+    })
+    wc.on('did-frame-navigate', (ev, url, code, text, isMain) => {
+      if (isMain !== false) tab.mainDocGen++
+    })
+    wc.on('did-navigate', () => tab.mainDocGen++)
+    wc.on('did-frame-finish-load', (ev, isMain) => {
+      if (isMain !== false) tab.mainDocGen++ // 주 프레임 적재 끝(칸의 적재 끝은 세지 않는다)
+    })
+    wc.on('did-navigate-in-page', (ev, url, isMain) => {
+      if (isMain !== false) tab.mainDocGen++
+    })
+    wc.on('render-process-gone', () => tab.mainDocGen++)
     // 새 문서 확정 수(M8-1): 주 프레임 이동이 확정(커밋)되면 올라간다. 멈춘 이동 답의 committed 가 이것으로 정해진다.
     tab.commitCount = 0
     wc.on('did-navigate', () => tab.commitCount++)
@@ -824,6 +841,9 @@ export class TabManager extends EventEmitter {
   }
   docGenOf(id) {
     return this.#tabs.get(id)?.docGen ?? 0
+  }
+  mainDocGenOf(id) {
+    return this.#tabs.get(id)?.mainDocGen ?? 0
   }
   // M9-5(D-18 끝 절): 이 탭에 비밀번호 칸이 있었던 적이 있나(정의 1). 입력 대상 확인의 적용 범위를 가르는 데만 쓴다.
   sawPasswordOf(id) {

@@ -731,10 +731,13 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     const gated = (v) => gate(v, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
     return { ok: false, code: 'navigating', error: await gated(`이 탭은 아직 이동 중입니다(지금 주소 ${url}). mab --tab ${id} wait --load 로 더 기다리거나 reload·open 으로 다시 불러오세요.`), url: await gated(url), tab: id }
   }
+  // 세대를 읽는 자리는 이 함수 하나(M10-1-gen, 판정 B): 본 문서 세대(주 프레임 이동·새 문서·렌더러 죽음만). 없는 가짜 탭은 지금 세대로 엄하게 견준다.
+  // 견주는 세대는 본 문서 세대(거절의 근거). 칸 적재까지 센 세대(any)는 "비밀번호 칸이 새로 생겼나 다시 살필" 계기로만 쓰고 그것만으로 거절하지 않는다.
+  const docGen = (id, any = false) => (!any && typeof tabs.mainDocGenOf === 'function' ? tabs.mainDocGenOf(id) : tabs.docGenOf?.(id))
   // 문서 세대가 바뀐 뒤 다시 보기(M8-2·M8-3): 새 문서가 로그인한 탭·사람 차례가 됐거나 보이는 비밀번호 칸이 새로 생겼으면 true(로그인한 탭 표지도 세운다). 바뀐 것이 없으면 false.
   // 탐침 전에 세대를 떠 두고 탐침 뒤 세대가 다르면 다시 보지 않고 곧바로 true(doc_changed 로 닫음, M8-8 must 2): 다시 보기 고리를 만들지 않는다.
   const changedAfterGen = async (id, human0) => {
-    const g = tabs.docGenOf?.(id)
+    const g = docGen(id)
     if (tabs.strictOf?.(id) || localStrict.has(id)) return true
     const h = tabs.humanTurnOf?.(id)
     if (h && h.reason !== 'handoff' && !human0) return true
@@ -745,7 +748,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         noteStrict(id, 'password')
         return true
       }
-      if (tabs.docGenOf && tabs.docGenOf(id) !== g) return true
+      if (docGen(id) !== g) return true
       if (tabs.strictOf?.(id) || localStrict.has(id)) return true
     }
     return false
@@ -762,24 +765,26 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     if (strict && VALUE_ATTR_SELECTOR.test(sel)) return null
     const gated = (v) => gate(v, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
     for (let first = true; ; first = false) {
-      const genBefore = tabs.docGenOf?.(id) // 탐침 전에 세대를 떠 둔다(M8-8 must 2)
+      const genBefore = docGen(id) // 탐침 전에 세대를 떠 둔다(M8-8 must 2)
       const p = await tabs.elementProbe(id, sel, { begin: first })
       if (!tabs.get(id)) return { ok: false, code: 'no_tab', error: `탭 ${id} 가 닫혔습니다`, tab: id } // 기다리는 사이 닫힘: 엔진에 보내지 않는다
       // 탐침이 도는 사이 문서가 바뀌었으면(탐침 결과가 어느 문서 것인지 모른다) 다시 보지 않고 곧바로 닫는다
-      if (tabs.docGenOf && tabs.docGenOf(id) !== genBefore) return docChanged(id)
+      if (docGen(id) !== genBefore) return docChanged(id)
       // 기다리는 동안과 요소가 보인 뒤 엔진 직전에 사람 차례를 다시 본다: 명령이 온 뒤 새로 생긴 차례(handoff 포함)면 엔진에 보내지 않는다(M8-8 must 1)
       const turn = tabs.humanTurnOf?.(id)
-      if (turn && !turn0) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, turn.reason), tab: id }
+      // 기다리는 사이 로그인 꼴(비밀번호 칸 생김·401)로 새로 열린 차례는 쪽·로그인 상태가 바뀐 것이므로 doc_changed 로 답한다(M8-3 이래의 코드, 칸 적재가 세대를 올리지 않게 된 뒤에도 같다). 손으로 넘긴 차례(handoff)는 human_turn.
+      if (turn && !turn0) return turn.reason === 'handoff' ? { ok: false, code: 'human_turn', error: humanTurnMessage(id, turn.reason), tab: id } : docChanged(id)
       if (!p || p.count === null) return null // 못 읽음·CSS 선택자 아님 → 엔진에 맡긴다
       if (p.count > 0) {
-        if (tabs.docGenOf && tabs.docGenOf(id) !== st.gen) st.waited = true // 요소가 보였는데 기준 세대와 다르다: 엔진 직전에 한 번 더 본다
+        if (docGen(id, true) !== st.any) st.waited = true // 요소가 보였는데 기준 세대와 다르다(칸 적재 포함): 엔진 직전에 한 번 더 본다
         return null // 요소 있음 → 엔진에 맡긴다
       }
       if (tabs.dialogOf?.(id) || tabs.basicAuthOf?.(id)) return null // 대화 상자·기본 인증은 엔진 길의 runUntilDialog 가 맡는다
       // 기다리는 사이 문서 세대가 올랐다(하위 프레임 적재 등): 바뀐 것이 없으면 새 세대로 기준을 옮겨 계속 기다린다. 세대가 바뀔 때만 다시 본다.
-      if (tabs.docGenOf && tabs.docGenOf(id) !== st.gen) {
+      if (docGen(id, true) !== st.any) {
         if (strict || (await changedAfterGen(id, st.human0))) return docChanged(id)
-        st.gen = tabs.docGenOf(id)
+        st.gen = docGen(id)
+        st.any = docGen(id, true)
         st.moved = true // 세대가 바뀐 적 있다: 엔진에 보내기 직전에 한 번 더 본다(바뀐 직후엔 칸이 아직 안 그려졌을 수 있다)
         if (!tabs.get(id)) return { ok: false, code: 'no_tab', error: `탭 ${id} 가 닫혔습니다`, tab: id }
       }
@@ -828,7 +833,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 칸 안 ref 를 누르러 칸을 도는 동안 사람 차례·대화 상자가 생겼는지: 엔진 바로 앞에서 한 번 더 본다(M8-8 과 같은 약속)
   // D-19 가(엔진 직전 한 자리): 사람 차례·대화 상자에 더해, 로그인 안 한 탭에서만 되는 명령(gctx.guarded)은 문서 세대와 엄격 표지도 다시 본다(D-18). 엄격 감지 함수는 부르기만 한다.
   const recheckFrameSend = (id, v, helper, gctx) => {
-    if (gctx?.guarded && !gctx.strict && ((tabs.docGenOf && tabs.docGenOf(id) !== gctx.gen) || tabs.strictOf?.(id) || localStrict.has(id))) return { code: 'doc_changed', error: DOC_CHANGED_TEXT }
+    if (gctx?.guarded && !gctx.strict && ((docGen(id) !== gctx.gen) || tabs.strictOf?.(id) || localStrict.has(id))) return { code: 'doc_changed', error: DOC_CHANGED_TEXT }
     if (!helper && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(v[0])) return { code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason) }
     const d = v[0] === 'dialog' ? null : tabs.dialogOf?.(id) // dialog 명령은 대화 상자를 풀러 가는 길이라 막지 않는다
     if (d) return { code: 'dialog_open', error: dialogMessage(id, d) }
@@ -1102,7 +1107,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         const stop = await waitNavigation(id, endpoint, args, t0)
         if (stop) return stop
       }
-      const gen0 = tabs.docGenOf?.(id) // 문서 세대(M7-13 must 5): 이 판정과 엔진 실행이 같은 문서인지 실행 직전에 견준다
+      let anyNow = docGen(id, true) // 칸 적재까지 센 세대의 기준(비밀번호 칸이 새로 생겼나 다시 살필 계기, 거절 근거 아님)
+      const gen0 = docGen(id) // 문서 세대(M7-13 must 5): 이 판정과 엔진 실행이 같은 문서인지 실행 직전에 견준다
       const human0 = !!tabs.humanTurnOf?.(id) && tabs.humanTurnOf(id).reason !== 'handoff'
       const turn0 = !!tabs.humanTurnOf?.(id) // 명령이 왔을 때 이미 사람 차례였나(시험 도우미만 여기까지 온다)
       const info = typeof tabs.passwordInfo === 'function' ? await tabs.passwordInfo(id) : null
@@ -1197,20 +1203,22 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         const stop = await waitNavigation(id, endpoint, args, t0)
         if (stop) return stop
         // 기다리는 사이 이동이 끝나 새 문서가 되었다: 위 판정은 앞 문서 것이므로 새 문서가 로그인한 탭·사람 차례가 됐는지 다시 보고, 그러면 보내지 않는다(같은 명령을 다시 하게 한다)
-        if (tabs.docGenOf && tabs.docGenOf(id) !== gen0 && !strict) {
+        if ((docGen(id) !== gen0 || docGen(id, true) !== anyNow) && !strict) {
           if (await changedAfterGen(id, human0)) return { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
-          genNow = tabs.docGenOf(id)
+          genNow = docGen(id)
+          anyNow = docGen(id, true)
         }
       }
       // 조용하면 일찍 끊기(M8-3, G16): 위 엔진 전 거절과 이동 중 기다림을 다 지난 뒤, 엔진 바로 앞. 새 문서가 됐으면 위 확인을 다시 하게 한다(doc_changed).
       if (args[0] !== 'dialog' && args[0] !== 'download' && args[0] !== 'wait') {
-        const qst = { gen: genNow, human0 }
+        const qst = { gen: genNow, any: anyNow, human0 }
         const quiet = await quietGuard(id, endpoint, args, view, t0, turn0, qst, strict)
         if (quiet) return quiet
         // 기다리는 사이 세대가 바뀐 적이 있으면(바뀐 직후엔 그 문서의 비밀번호 칸이 아직 안 그려졌을 수 있다) 엔진 바로 앞에서 한 번 더 본다.
-        if (tabs.docGenOf && (qst.moved || (qst.waited && tabs.docGenOf(id) !== qst.gen))) {
+        if ((qst.moved || (qst.waited && docGen(id, true) !== qst.any))) {
           if (strict || (await changedAfterGen(id, human0))) return { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
-          qst.gen = tabs.docGenOf(id)
+          qst.gen = docGen(id)
+          qst.any = docGen(id, true)
         }
         genNow = qst.gen
       }
@@ -1218,7 +1226,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       // 로그인 안 한 탭에서만 되는 명령과 get value 만 본다(나머지는 로그인한 탭과 다르게 다뤄지지 않는다).
       if (classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value')) {
         const changed = { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
-        if (tabs.docGenOf && tabs.docGenOf(id) !== genNow) return changed
+        if (docGen(id) !== genNow) return changed
         if (!strict) {
           if (tabs.strictOf?.(id) || localStrict.has(id)) return changed
           const h = tabs.humanTurnOf?.(id)
@@ -1231,7 +1239,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
               return changed
             }
           }
-          if (tabs.docGenOf && tabs.docGenOf(id) !== genNow) return changed
+          if (docGen(id) !== genNow) return changed
         }
       }
       const gctx = { guarded: classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value'), strict, gen: genNow }

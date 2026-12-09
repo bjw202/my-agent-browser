@@ -267,14 +267,39 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   // 엔진에 보내기 직전 한 자리(M9-8, D-19 가): 이 앱이 엔진에 명령을 실제로 보내는 마지막 함수. 모든 엔진 호출(칸 들어가기·나오기·스냅숏·마지막 동작)이 여기를 지난다.
   // 판정은 commands 가 한 번 넘긴 gateFor(id, 사용자 명령, helper)(사람 차례·대화 상자, 읽기는 지금 판정 함수가 통과시킴). 사용자 명령은 그 명령의 일 상태(o.user·o.helper)에 실려 오고,
   // 없으면 이 호출 자신의 엔진 명령을 사용자 명령으로 봐 엄한 쪽으로 닫힌다. 걸리면 엔진에 보내지 않는다. 정리 표지(o.cleanup, 주 칸으로 나오기만)는 확인 없이 보낸다.
-  const rawRun = (id, endpoint, args, o) => {
-    if (gateFor && !o?.cleanup) {
-      const stop = gateFor(id, o?.user ?? args, !!o?.helper, o?.gctx)
-      if (stop) {
-        if (o?.hold && !o.hold.stop) o.hold.stop = stop // 일 안쪽에서 걸렸어도 맨 끝 답이 이 거절 꼴이 되게 적어 둔다
-        return Promise.resolve({ success: false, data: null, error: stop.error, mabCode: stop.code })
-      }
+  const stopped = (o, stop) => {
+    if (o?.hold && !o.hold.stop) o.hold.stop = stop // 일 안쪽에서 걸렸어도 맨 끝 답이 이 거절 꼴이 되게 적어 둔다
+    return { success: false, data: null, error: stop.error, mabCode: stop.code }
+  }
+  // 초점에 글자를 넣는 명령(keyboard type·inserttext, 글자 press, clipboard paste)의 대상 확인(M10-1-gen, D-10·D-19): 세대·칸 유무와 상관없이 늘, 엔진 직전 이 한 자리에서 한다.
+  // 초점이 일반 입력 칸(또는 초점 없음)임을 주 문서에서 끝까지 따라가 확인할 수 있을 때만 보낸다. 칸(iframe) 안 초점은 따라가지 못하므로 확인 못 함으로 거절한다(비밀번호 칸이면 당연히 거절).
+  // 확인 함수가 없는 가짜 탭은 지금처럼 앞 단계 확인에 맡긴다.
+  // 칸 안 초점은 엄격 감지의 passwordInfo(모든 프레임·접근성 트리의 초점, 부르기만 한다)로 보고, 못 읽으면 확인 못 함으로 거절한다. 비밀번호 칸이 있었던 탭은 거기에 주 문서 초점 확인(focusPlainOf)을 더한다.
+  const focusUnsafe = async (id, args, o) => {
+    if (o?.helper || o?.cleanup || inputKind(args) !== 'focus') return null
+    const refuse = { code: 'secret_input', error: messages.secretInput ?? 'secret_input' }
+    if (typeof tabs.passwordInfo === 'function') {
+      const info = await tabs.passwordInfo(id)
+      if (!info || info.focused) return refuse
     }
+    if (tabs.sawPasswordOf?.(id) === true && typeof tabs.focusPlainOf === 'function' && !(await tabs.focusPlainOf(id))) return refuse // 비밀번호 칸이 있었던 탭만: 주 문서 초점이 일반 입력 칸이 아니면 확인 못 함(M9-5 와 같은 기준)
+    return null
+  }
+  const rawRun = (id, endpoint, args, o) => {
+    const gate = () => (gateFor && !o?.cleanup ? gateFor(id, o?.user ?? args, !!o?.helper, o?.gctx) : null)
+    const stop = gate()
+    if (stop) return Promise.resolve(stopped(o, stop))
+    if (!o?.helper && !o?.cleanup && inputKind(args) === 'focus') {
+      return focusUnsafe(id, args, o)
+        .catch(() => ({ code: 'secret_input', error: messages.secretInput ?? 'secret_input' }))
+        .then((bad) => {
+          const again = bad ?? gate() // 확인하는 사이 생긴 사람 차례·대화 상자도 한 번 더 본다
+          return again ? stopped(o, again) : sendRaw(id, endpoint, args, o)
+        })
+    }
+    return sendRaw(id, endpoint, args, o)
+  }
+  const sendRaw = (id, endpoint, args, o) => {
     const dl = o?.deadline
     let timeoutMs = o?.timeoutMs
     if (dl != null) {
@@ -318,8 +343,10 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     return r === LOCK_TIMEOUT ? deadlineFail() : r
   }
   const sharedRun = (id, endpoint, args, o) => {
+    // 초점에 글자를 넣는 명령은 같은 탭의 앞 일(공유로 엔진에 줄 선 것 포함)이 끝난 뒤에 대상을 확인해야 하므로 독점으로 지난다(M10-1-gen, 앞 일 뒤에 생긴 칸의 초점을 놓치지 않게).
+    const mode = inputKind(args) === 'focus' && !o?.helper ? 'exclusive' : 'shared'
     return guard(
-      stateOf(id).lock.shared(() => {
+      stateOf(id).lock[mode](() => {
         // 마감은 자물쇠를 기다렸든 안 기다렸든 같다: 이미 지났으면 엔진에 보내지 않고, 남았으면 엔진 한도는 남은 시간 안(D-14)
         return rawRun(id, endpoint, args, o)
       }, o?.deadline),
