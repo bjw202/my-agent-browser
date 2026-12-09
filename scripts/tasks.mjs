@@ -646,23 +646,25 @@ export const TASKS = {
     const clicked = sent
     return { pages: [p], note: `edit 링크 ${clicked[0]} → ${url}` }
   },
-  // T18(M11-5): 옛 검색 화면 흉내(127.0.0.1, quotes.toscrape.com /search.aspx 꼴): 작가를 글로 고름(G25) → 서버로 보내 태그 목록이 바뀔 때까지 기다림 → 태그는 없는 글로 한 번 골라
-  // 항목 목록을 받고 거기서 순번을 찾아 --index 로 고름(G25) → Search → 결과에 정한 글. 판정은 같은 화면을 따로 fetch 로 읽은 결과 글과 견줌. 공개 사이트는 열지 않음.
+  // T18(M11-5, M11-8 고침): 옛 검색 화면 흉내(127.0.0.1, quotes.toscrape.com /search.aspx 꼴): 작가를 글로 고름(G25) → 서버로 보내 태그 목록이 바뀔 때까지 기다림 → 태그는 없는 글로 한 번 골라
+  // 항목 목록을 받고 거기서 읽은 값으로 고름(G25) → Search → 결과에 정한 글. 로그인한 탭(엄격)에서도 풀리게 wait --fn·--index 는 쓰지 않는다(선택자·글 기다리기, 목록의 값). 판정은 같은 화면을 따로 fetch 로 읽은 결과 글과 견줌. 공개 사이트는 열지 않음.
   async T18(d) {
     const sim = await startSim()
     try {
       const url = `${sim.app}/m11/search`
       const p = await d.newPage(url)
       await d.run(p, ['select', '#author', 'Ada Fixture'])
-      await d.run(p, ['wait', '--fn', `(() => { const t = document.querySelector('#tag'); return !!t && !t.disabled && t.options.length > 1 && document.querySelector('#author').value === 'Ada Fixture' })()`])
+      await d.run(p, ['wait', '#tag:not([disabled])'])
       const miss = await d.run(p, ['select', '#tag', '없는-태그']).then(() => null, (e) => e.message)
       must(miss !== null, '없는 태그 select 가 실패 답이 아님')
-      const idx = /\[(\d+)\] 값 change /.exec(miss)?.[1]
-      must(idx !== undefined, `항목 목록에 change 가 없음: ${String(miss).slice(0, 200)}`)
-      await d.run(p, ['select', '#tag', '--index', idx])
+      // 로그인한 탭에서는 엔진 자신의 목록(`값 ("글")`), 아니면 앱 목록(`[순번] 값 …`): 어느 쪽이든 목록에서 값을 읽는다
+      const m = /\[\d+\] 값 (change) |[\s,](change) \("/.exec(miss)
+      const val = m?.[1] ?? m?.[2]
+      must(val !== undefined, `항목 목록에 change 가 없음: ${String(miss).slice(0, 200)}`)
+      await d.run(p, ['select', '#tag', val])
       must((await d.run(p, ['get', 'value', '#tag'])).value === 'change', '태그가 change 로 안 골라짐')
       await d.run(p, ['click', '#go'])
-      await d.run(p, ['wait', '--fn', `!!document.querySelector('#results, #err')`])
+      await d.run(p, ['wait', '#results'])
       const got = String((await d.run(p, ['get', 'text', '#results'])).text ?? '')
       // 따로 읽은 값: 같은 화면을 fetch 로 두 번(작가 고름 → 상태 값 받아 Search) 불러 결과 글을 뽑는다
       const post = (body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) }).then((r) => r.text())
@@ -672,7 +674,7 @@ export const TASKS = {
       const truth = [...second.matchAll(/<p class="quote">([^<]*)<\/p>/g)].map((m) => m[1])
       must(truth.length > 0 && truth[0].startsWith('Sim-quote A2: the bridge we drew'), `따로 읽은 결과 ${truth[0]}`)
       must(got.includes(truth[0]), `결과 글 ${JSON.stringify(got.slice(0, 120))} ≠ 따로 읽은 ${truth[0]}`)
-      return { pages: [p], note: `태그 순번 ${idx}(항목 목록에서) → 결과 "${truth[0].slice(0, 40)}…"` }
+      return { pages: [p], note: `태그 값 ${val}(항목 목록에서) → 결과 "${truth[0].slice(0, 40)}…"` }
     } finally {
       await sim.close()
     }

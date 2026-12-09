@@ -185,7 +185,15 @@ export function argShapeError(id, view) {
   if (cmd === 'dialog' && ((view[1] === 'accept' && view.length > 3) || (view[1] !== 'accept' && view.length > 2))) return `dialog 에 인자가 너무 많습니다. 쓰는 법: mab --tab ${id} dialog ${FORMS.dialog}`
   const own = MIN_VIEW[cmd] ? ownOptsOut(view) : null
   if (cmd === 'get' && own && ['text', 'value', 'html', 'attr', 'count', 'box', 'styles'].includes(String(view[1])) && !own.dangling && own.out.length < 3) return `get ${view[1]} 에 선택자가 없습니다. 쓰는 법: mab --tab ${id} get ${FORMS.get}`
-  if (own && (own.dangling || own.out.length < MIN_VIEW[cmd])) return `${cmd} 에 빠진 인자가 있습니다. 쓰는 법: mab --tab ${id} ${cmd} ${FORMS[cmd]}`
+  if (own?.dangling) return `${cmd} 의 --timeout 에 값이 없습니다(밀리초 숫자를 적으세요: --timeout 5000). 쓰는 법: mab --tab ${id} ${cmd} ${FORMS[cmd]} [--timeout <ms>]`
+  if (own && own.out.length < MIN_VIEW[cmd]) return `${cmd} 에 빠진 인자가 있습니다. 쓰는 법: mab --tab ${id} ${cmd} ${FORMS[cmd]}`
+  return null
+}
+// M11-8: 엔진의 영어 실패 글 → code(길 찾기 실패·요소 못 찾음). 그 밖은 null(engine_error 그대로).
+export const engineFailKind = (text) => {
+  const t = String(text ?? '')
+  if (/Navigation failed:\s*net::ERR_/i.test(t)) return 'nav_failed'
+  if (/Element not found|No element found|element .{0,200}not found|not found.{0,40}selector|Unable to find element|could not find element/i.test(t)) return 'not_found'
   return null
 }
 // 실패 답 마무리: code 가 없으면 engine_error 한 낱말, 대화 상자·사람 차례 상태 필드를 싣는다. 값은 바깥 관문(gate)을 지난 뒤 나간다.
@@ -1806,6 +1814,16 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         }
       }
       if (r.nav && !r.error) r.error = r.nav.message
+      // M11-8: 엔진의 영어 실패 글을 한 자리에서 code 로 가른다(글은 그대로, 끝의 [code url=…]로 상태를 붙임). 길 찾기 실패는 committed 도, 요소 못 찾음은 지금 주소를 싣는다.
+      let stateExtra = null
+      if (!r.success && !r.mabCode && !r.code && !r.nav && !r.evalCut && !r.leave) {
+        const kind = engineFailKind(r.error)
+        if (kind) {
+          r.mabCode = kind
+          const now = tabs.urlOf?.(id) ?? ''
+          stateExtra = kind === 'nav_failed' ? { url: now, committed: typeof tabs.commitCountOf === 'function' ? tabs.commitCountOf(id) > navStart.commits : navStart.url !== undefined && now !== navStart.url } : { url: now }
+        }
+      }
       if (r.evalCut) r.error = r.evalCut.message
       // 쿠키·저장소 읽기는 이름·키만 남긴다. 쓰기(set)·지우기는 지금 규칙 그대로(전체 지우기는 위에서 거절).
       if (r.success && view[0] === 'cookies' && view[1] !== 'set' && view[1] !== 'clear') r.data = maskCookieAnswer(r.data)
@@ -1830,7 +1848,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           const nav = r.nav ? { code: 'nav_timeout', committed: r.nav.committed, stopped: r.nav.stopped, url: await out(r.nav.url) } : {}
           const leave = r.leave ? { code: 'leave_blocked', url: await out(tabs.urlOf?.(id) ?? '') } : {}
           const cut = r.evalCut ? { code: 'eval_timeout', late: true } : {}
-          return { ok: false, ...(r.mabCode ?? r.code ? { code: r.mabCode ?? r.code } : {}), ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+          const extra = stateExtra ? { ...stateExtra, url: await out(stateExtra.url) } : {}
+          return { ok: false, ...(r.mabCode ?? r.code ? { code: r.mabCode ?? r.code } : {}), ...extra, ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
         }
         const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
         // M10-3(G11): 스냅숏 첫 줄 머리말 — 탭 id·작업 공간·탭 수(따로 tab list 를 부르지 않게). 아래 out(관문)을 지나 나간다.
