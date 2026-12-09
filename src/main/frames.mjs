@@ -18,6 +18,7 @@ export const STITCH_DEFAULTS = { deadlineMs: 20_000, maxEnter: 60, maxDepth: 6 }
 export const REFIND_MSG = '칸 안에서 이 요소를 다시 찾지 못했거나 같은 요소가 여럿이라 고를 수 없어 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const FRAME_CHANGED_MSG = '칸 구성이 바뀌어 앞 snapshot 의 칸 안 ref 가 어느 칸 것인지 확인하지 못해 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const DOC_CHANGED_MSG = '쪽이 바뀌어 앞 snapshot 의 칸 안 ref 를 쓸 수 없습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
+export const STALE_REF_MSG = '쪽이 바뀌어(다시 불러오거나 이동함) 앞 snapshot 의 ref 가 지금 쪽에 없어 아무것도 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const FRAME_UNKNOWN_MSG = '그 ref 는 앞 snapshot 의 칸 머리 줄(- frame …)에 없는 것이라 칸을 고르지 못했습니다. mab --tab <id> snapshot 으로 다시 보고 칸 머리 줄의 @eN 을 고르세요'
 // 명령 하나의 마감(M9-6, D-14): 자물쇠 기다림과 칸 옮기기·스냅숏의 엔진 호출이 모두 이 시각(o.deadline) 안에서만 돈다. 마감이면 엔진에 보내지 않고 이 한 줄로 돌아온다.
 export const DEADLINE_MSG = '이 명령이 한도(60초) 안에 끝나지 않아 멈췄습니다(앞선 칸 읽기·누르기가 길거나 쪽이 느림). 칸 안에 들어간 채 두지 않았고 고른 칸은 풀렸을 수 있습니다. 잠시 뒤 mab --tab <id> snapshot 으로 다시 보고 다시 하세요'
@@ -615,7 +616,16 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     }, dl))
   }
 
+  // 엔진이 "Unknown ref: eN" 으로 거절한 ref 동작만 한국어 안내로 바꾼다(그 밖의 엔진 오류 글은 그대로)
   async function run(id, endpoint, args, o) {
+    const r = await runInner(id, endpoint, args, o)
+    if (r && r.success === false && typeof r.error === 'string' && /^Unknown ref: @?e\d+\s*$/.test(r.error.trim()) && args.slice(1).some((a) => ELEMENT_REF.test(a))) {
+      return { ...r, error: STALE_REF_MSG }
+    }
+    return r
+  }
+
+  async function runInner(id, endpoint, args, o) {
     const st = stateOf(id)
     const cmd = args[0]
     if (cmd === 'frame') {
