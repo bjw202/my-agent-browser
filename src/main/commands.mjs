@@ -114,6 +114,8 @@ export function engineView(args) {
   }
   return out
 }
+// 줄바꿈은 빈칸으로(오류는 한 줄: 명령줄은 첫 줄만 읽으므로 안내가 잘리지 않게)
+const oneLine = (t) => String(t ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim()
 // M11-1(G47): 잘못된 인자에 붙이는 바른 꼴(자주 틀리는 명령만, 엔진 도움말은 베끼지 않는다)
 const FORMS = {
   click: '<선택자|@ref>',
@@ -123,11 +125,31 @@ const FORMS = {
   open: '<주소>',
   dialog: 'accept [글] | dismiss | status',
 }
-const MIN_VIEW = { click: 2, fill: 3, select: 3, wait: 2, open: 2 }
+const MIN_VIEW = { click: 2, fill: 3, select: 3, wait: 2, open: 2, hover: 2, press: 2, get: 2, check: 2, uncheck: 2, dblclick: 2, type: 3 }
+FORMS.hover = '<선택자|@ref>'
+FORMS.press = '<키>'
+FORMS.get = '<title|url|text|value …> [선택자|@ref]'
+FORMS.check = '<선택자|@ref>'
+FORMS.uncheck = '<선택자|@ref>'
+FORMS.dblclick = '<선택자|@ref>'
+FORMS.type = '<선택자|@ref> <글>'
+// 위치 인자를 셀 때 명령 자기 옵션 --timeout(값 포함)·--new-tab 은 뺀다. 끝에 값 없이 남은 --timeout 은 빠진 인자로 본다.
+const ownOptsOut = (view) => {
+  const out = []
+  let dangling = false
+  for (let i = 0; i < view.length; i++) {
+    const a = String(view[i])
+    if (a === '--timeout') { if (i + 1 >= view.length) dangling = true; else i++; continue }
+    if (a.startsWith('--timeout=') || a === '--new-tab') continue
+    out.push(view[i])
+  }
+  return { out, dangling }
+}
 export function argShapeError(id, view) {
   const cmd = view[0]
   if (cmd === 'dialog' && !['accept', 'dismiss', 'status'].includes(view[1])) return `dialog 에 하위 명령이 없거나 틀렸습니다. 쓰는 법: mab --tab ${id} dialog ${FORMS.dialog}`
-  if (MIN_VIEW[cmd] && view.length < MIN_VIEW[cmd]) return `${cmd} 에 빠진 인자가 있습니다. 쓰는 법: mab --tab ${id} ${cmd} ${FORMS[cmd]}`
+  const own = MIN_VIEW[cmd] ? ownOptsOut(view) : null
+  if (own && (own.dangling || own.out.length < MIN_VIEW[cmd])) return `${cmd} 에 빠진 인자가 있습니다. 쓰는 법: mab --tab ${id} ${cmd} ${FORMS[cmd]}`
   return null
 }
 // 실패 답 마무리: code 가 없으면 engine_error 한 낱말, 대화 상자·사람 차례 상태 필드를 싣는다. 값은 바깥 관문(gate)을 지난 뒤 나간다.
@@ -138,7 +160,7 @@ export const failShapeWith = (tabs, mask = async (v) => v) => async (res) => {
   if (out.code === 'dialog_open' && out.dialog === undefined && out.tab) {
     const d = tabs.dialogOf?.(out.tab)
     // 글은 기존 오류 글(dialogMessage)과 같은 길로: 모든 탭의 비밀번호 칸 값을 그 자리에서 새로 읽어 가린 뒤 자른다
-    if (d) out.dialog = await mask({ type: String(d.type ?? ''), ...(d.message ? { message: clipMark(String(d.message), 80) } : {}) })
+    if (d) out.dialog = await mask({ type: String(d.type ?? ''), ...(d.message ? { message: clipMark(oneLine(d.message), 80) } : {}) })
   }
   if (out.code === 'human_turn' && out.reason === undefined && out.tab) {
     const why = tabs.humanTurnOf?.(out.tab)?.reason
@@ -383,7 +405,7 @@ const isCharKey = (k) => {
 
 // 대화 상자가 뜬 탭에 다른 명령을 보내면 엔진이 60초 멈추므로 곧바로 이 한 줄로 거절한다(D-07 A).
 export function dialogMessage(id, d) {
-  const what = `${d.type}${d.message ? ` "${clipMark(d.message, 80)}"` : ''}`
+  const what = `${d.type}${d.message ? ` "${clipMark(oneLine(d.message), 80)}"` : ''}`
   return `대화 상자가 떠 있습니다 (${what}). 먼저 mab --tab ${id} dialog accept 또는 dialog dismiss`
 }
 

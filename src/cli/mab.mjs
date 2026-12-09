@@ -140,12 +140,13 @@ export function parseArgs(argv, env = process.env) {
   // --timeout 소수(0.5)는 엔진·앱이 예상 밖 오류를 낸다: 올림으로 정수로 만들고, 1 보다 작으면 쓰는 법 오류(M8-1-fix). 글자를 넣는 명령(fill 등)의 인자는 건드리지 않는다.
   if (TIMEOUT_CMDS.has(args[0])) {
     const ti = args.indexOf('--timeout')
+    if (ti > 0 && args[ti + 1] === undefined) return { error: '--timeout 에 값이 없습니다. 쓰는 법: --timeout <1 이상의 밀리초> (예: mab --tab t1 open <주소> --timeout 5000)' }
     if (ti > 0 && args[ti + 1] !== undefined && args[ti + 1].trim() !== '') {
       const n = Number(args[ti + 1])
       if (Number.isFinite(n)) {
         if (n < 1) return { error: '쓰는 법: --timeout <1 이상의 밀리초> (예: mab --tab t1 open <주소> --timeout 5000)' }
         args[ti + 1] = String(Math.ceil(n))
-      } else if (!args[ti + 1].startsWith('-')) return { error: `--timeout 값이 숫자가 아닙니다: ${args[ti + 1].slice(0, 40)}. 쓰는 법: --timeout <1 이상의 밀리초> (예: mab --tab t1 open <주소> --timeout 5000)` }
+      } else if (!args[ti + 1].startsWith('-')) return { error: `--timeout 값이 숫자가 아닙니다(밀리초 숫자여야 합니다). 쓰는 법: --timeout <1 이상의 밀리초> (예: mab --tab t1 open <주소> --timeout 5000)` }
     }
   }
   const at = PATH_ARG[args[0]]
