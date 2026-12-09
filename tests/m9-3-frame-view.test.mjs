@@ -87,6 +87,7 @@ function setup(page, extraTabs = {}, engOpts) {
 }
 
 
+const HEAD = /^\[탭 t1 · 작업 공간 없음 · 전체 탭 \d+개\]$/
 const shapeOf = (t) => t.split('\n').map((l) => l.replace(/ref=e\d+/g, 'ref=eN'))
 const refOfHead = (snap, name) => new RegExp(`- frame "${name}"[^\\n]*ref=(e\\d+)`).exec(snap)?.[1]
 
@@ -106,7 +107,8 @@ test('snapshot --frame @칸머리ref: 그 칸 글만(칸 안 칸은 들여 이�
   const r = await run(['snapshot', '--frame', '@' + fb])
   assert.equal(r.ok, true, JSON.stringify(r))
   // 손으로 쓴 정답
-  assert.deepEqual(shapeOf(r.data.snapshot), [
+  assert.match(r.data.snapshot.split('\n')[0], HEAD, '첫 줄은 머리말(G11)')
+  assert.deepEqual(shapeOf(r.data.snapshot).slice(1), [
     '- frame "fb" (http://b.test:81) [ref=eN]:',
     '  - heading "CELL B" [ref=eN]',
     '  - button "Btn B" [ref=eN]',
@@ -131,7 +133,8 @@ test('칸만 보기 답의 칸 안 칸 머리 ref 로 더 좁혀 보고, 그 답
   const fd = refOfHead(view, 'fd')
   const r = await run(['snapshot', '--frame', '@' + fd])
   assert.equal(r.ok, true, JSON.stringify(r))
-  assert.deepEqual(shapeOf(r.data.snapshot), ['- frame "fd" (http://c.test) [ref=eN]:', '  - heading "CELL D" [ref=eN]', '  - button "Btn D" [ref=eN]'])
+  assert.match(r.data.snapshot.split('\n')[0], HEAD, '첫 줄은 머리말(G11)')
+  assert.deepEqual(shapeOf(r.data.snapshot).slice(1), ['- frame "fd" (http://c.test) [ref=eN]:', '  - heading "CELL D" [ref=eN]', '  - button "Btn D" [ref=eN]'])
   const btn = /button "Btn D" \[ref=(e\d+)\]/.exec(r.data.snapshot)[1]
   eng.clicks.length = 0
   const c = await run(['click', '@' + btn])

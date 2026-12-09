@@ -29,7 +29,8 @@ test('엄격이 아닌 탭: snapshot --frame @eN 은 그 칸 글만(다른 칸·
   const r = await env.run(tab, ['snapshot', '--frame', '@' + cross])
   assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300))
   const view = snapText(r)
-  assert.match(view, /^- frame "cross" \(http:\/\/[^)]+\) \[ref=e\d+\]:\n  - /)
+  assert.match(view.split('\n')[0], new RegExp(`^\\[탭 ${tab} · 작업 공간 (없음|\\S+( ".*")?) · (전체 )?탭 \\d+개\\]$`), '첫 줄은 머리말(G11)')
+  assert.match(view.split('\n').slice(1).join('\n'), /^- frame "cross" \(http:\/\/[^)]+\) \[ref=e\d+\]:\n  - /)
   assert.ok(view.includes('FORM CROSS') && !view.includes('FORM SAME') && !view.includes('XF'), view)
   const hov = /button "올리기 CROSS"[^\n]*ref=(e\d+)/.exec(view)?.[1]
   assert.ok(hov, view)

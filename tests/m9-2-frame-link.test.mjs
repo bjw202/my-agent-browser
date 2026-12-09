@@ -101,7 +101,9 @@ test('칸마다 떠서 머리 줄 아래 들여 이어 붙인다(칸 안 칸까�
   const { run } = setup(PAGE())
   const r = await run(['snapshot'])
   assert.equal(r.ok, true, JSON.stringify(r))
-  const lines = r.data.snapshot.split('\n')
+  const all = r.data.snapshot.split('\n')
+  assert.match(all[0], /^\[탭 t1 · 작업 공간 없음 · 전체 탭 \d+개\]$/, '첫 줄은 머리말(G11)')
+  const lines = all.slice(1)
   // 손으로 쓴 정답(들여쓰기 2칸씩). ref 번호는 엔진이 붙이므로 머리 줄의 [ref=eN] 은 모양만 본다.
   const shape = lines.map((l) => l.replace(/ref=e\d+/g, 'ref=eN'))
   assert.deepEqual(shape, [
@@ -168,7 +170,9 @@ test('쪽이 바뀌면(문서 세대) 앞 snapshot 의 칸 안 ref 는 누르지
 test('칸이 없는 쪽은 엔진 답 그대로, 엔진 호출은 snapshot 한 번뿐', async () => {
   const { run, eng } = setup(frame('main', 'http://a.test', [item('heading', 'ONLY'), item('button', 'B')]))
   const r = await run(['snapshot'])
-  assert.equal(r.data.snapshot, '- heading "ONLY" [ref=e1]\n- button "B" [ref=e2]')
+  const only = r.data.snapshot.split('\n')
+  assert.match(only[0], /^\[탭 t1 · 작업 공간 없음 · 전체 탭 \d+개\]$/, '첫 줄은 머리말(G11)')
+  assert.equal(only.slice(1).join('\n'), '- heading "ONLY" [ref=e1]\n- button "B" [ref=e2]')
   assert.deepEqual(eng.log.map((l) => l.args), [['snapshot']])
 })
 
