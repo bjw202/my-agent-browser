@@ -1067,7 +1067,8 @@ export class TabManager extends EventEmitter {
     const wc = tab.view.webContents
     wc.ipc?.on?.('mab:prompt', (event, message, defaultValue) => {
       if (tab.dialog || tab.promptPending || event.senderFrame !== wc.mainFrame) { event.returnValue = null; return }
-      const def = String(defaultValue ?? '').slice(0, 300)
+      const def = String(defaultValue ?? '') // 쪽에 돌려줄 값은 안 자른 원본(탭 미리 읽기가 이미 2000자로 한도)
+      const shownDef = def.slice(0, 300) // 보이는 글(dialog status·영수증)만 자른다
       let timer = null
       const settle = (value) => {
         clearTimeout(timer)
@@ -1077,7 +1078,7 @@ export class TabManager extends EventEmitter {
       }
       timer = setTimeout(() => settle(null), PROMPT_TIMEOUT_MS)
       tab.promptPending = { settle, def }
-      tab.dialog = { type: 'prompt', message: String(message ?? '').slice(0, 300), ...(def ? { defaultPrompt: def } : {}) }
+      tab.dialog = { type: 'prompt', message: String(message ?? '').slice(0, 300), ...(shownDef ? { defaultPrompt: shownDef } : {}) }
       tab.onDialog?.()
       this.#changed()
     })

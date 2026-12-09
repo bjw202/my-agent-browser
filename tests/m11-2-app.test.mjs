@@ -52,6 +52,8 @@ const open = async (p) => {
 }
 const ev = async (tab, js) => (await run(tab, ['eval', js])).data?.result
 // PNG: 크기(IHDR)와 첫 픽셀(첫 줄은 어느 필터든 첫 픽셀 = 원본 바이트)
+// 화면 색은 색 관리로 채널이 조금 흔들린다(예: [255,0,22]): 채널마다 ±30 안이면 같은 색으로 본다.
+const near = (px, want, tol = 30, msg) => assert.ok(px.length >= 3 && want.every((v, i) => Math.abs(px[i] - v) <= tol), `${msg ?? '색'}: ${JSON.stringify(px)} ≈ ${JSON.stringify(want)}`)
 const pngInfo = (file) => {
   const b = fs.readFileSync(file)
   const w = b.readUInt32BE(16), h = b.readUInt32BE(20), ct = b[25]
@@ -124,12 +126,12 @@ test('다: screenshot --clip 0,0,100,50 은 100×50(비율만큼) 그림이고 �
     assert.equal(r.ok, true, JSON.stringify(r))
     const a = pngInfo(f1)
     assert.ok(a.w >= 100 && a.w % 100 === 0 && a.h * 2 === a.w, `${a.w}×${a.h}`)
-    assert.deepEqual(a.px, [255, 0, 0])
+    near(a.px, [255, 0, 0], 30, '빨간 영역')
     await ev(tab, `window.scrollTo(0, 1500)`)
     await sleep(300)
     const f2 = path.join(dir, 'b.png')
     assert.equal((await run(tab, ['screenshot', '--clip', '0,0,10,10', f2])).ok, true)
-    assert.deepEqual(pngInfo(f2).px, [0, 0, 255], '스크롤한 뒤 지금 화면 맨 위(파란 띠)')
+    near(pngInfo(f2).px, [0, 0, 255], 30, '스크롤한 뒤 지금 화면 맨 위(파란 띠)')
     const out = await run(tab, ['screenshot', '--clip', '0,0,5000,50', path.join(dir, 'c.png')])
     assert.equal(out.code, 'usage')
     assert.match(out.error, /화면/)

@@ -1,5 +1,5 @@
 // M11-3(G9): 실제 앱(시험 모드, 임시 자리)과 흉내 사이트(127.0.0.1)의 숨은 올리기 쪽으로, 정한 파일이 들어가고 파일 없이 열리려 하면 운영체제 파일 창이 뜨지 않는지 본다.
-// 운영체제 창 수·앞 앱 이름은 읽기만(osascript)으로 앞뒤를 견준다. 사진 없음. 넣는 파일은 임시 폴더의 시험 파일뿐이고 어디에도 올리지 않는다(제출 없음).
+// 운영체제 창 수·앞 앱 이름은 읽기만(앞 앱 이름은 osascript, 창 수는 권한이 필요 없는 CGWindowList)으로 앞뒤를 견준다. 사진 없음. 넣는 파일은 임시 폴더의 시험 파일뿐이고 어디에도 올리지 않는다(제출 없음).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -18,7 +18,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const mac = process.platform === 'darwin'
 const osa = (script) => (mac ? execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 10_000 }).trim() : '')
 const frontApp = () => osa('tell application "System Events" to get name of first process whose frontmost is true')
-const windowCount = () => osa('tell application "System Events" to count windows of every process')
+// 운영체제 파일 창 수: 보조 접근·자동화·화면 기록 권한이 필요 없는 CGWindowListCopyWindowInfo(JXA)로, 띄운 앱(과 그 자식 프로세스)이 가진 창의 개수만 센다(창 이름은 읽지 않음).
+const pidTree = (rootPid) => {
+  const rows = execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number))
+  const set = new Set([rootPid])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const [p, pp] of rows) if (set.has(pp) && !set.has(p)) (set.add(p), (grew = true))
+  }
+  return [...set]
+}
+const JXA = 'ObjC.import("CoreGraphics");function run(a){const s=new Set(a.map(Number));const l=ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0,0)));return String(l.filter(w=>s.has(w.kCGWindowOwnerPID)).length)}'
+const windowCount = () => (mac ? Number(execFileSync('osascript', ['-l', 'JavaScript', '-e', JXA, ...pidTree(app.pid).map(String)], { encoding: 'utf8', timeout: 10_000 }).trim()) : 0)
 const sim = await startSim()
 const base = sim.app
 const f1 = path.join(home, 'pick-one.txt')
@@ -38,6 +49,7 @@ test.before(async () => {
   await sleep(500)
   snap.front = frontApp()
   snap.wins = windowCount()
+  assert.ok(snap.wins >= 1, `앱 창을 셀 수 없음(세기가 항상 0이면 단언이 의미 없다): ${snap.wins}`)
 })
 test.after(async () => {
   app?.kill('SIGTERM')

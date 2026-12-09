@@ -9,10 +9,11 @@ contextBridge.exposeInMainWorld(KEY, (message, defaultValue) => {
   const r = ipcRenderer.sendSync('mab:prompt', text(message), text(defaultValue))
   return typeof r === 'string' ? r : null
 })
-// 쪽 글자보다 먼저 돈다. 다리 함수는 쓰자마자 지워 쪽에 이름을 남기지 않는다.
+// 쪽 글자보다 먼저 돈다. 다리 함수는 쓰자마자 지우려 하지만 contextBridge 로 노출한 속성은 delete 가 안 되어(조용히 실패) 이름(__mabAsk<무작위>)이 쪽 window 에 남는다.
+// 한계: 쪽 스크립트가 window 이름을 열거해 이 함수를 찾아 부르면 prompt() 와 같은 일을 할 수 있다. 해로움은 쪽이 prompt() 를 직접 부르는 것과 같다(ipcRenderer 는 쪽에 노출되지 않음).
+// 이름을 숨기려면 prompt 를 격리 세계에서 정의해야 하는데 쪽의 window.prompt 는 메인 세계에만 있어 그럴 수 없다.
 webFrame.executeJavaScript(`(() => {
   const ask = window[${JSON.stringify(KEY)}]
-  try { delete window[${JSON.stringify(KEY)}] } catch {}
   const prompt = function prompt(message, defaultValue) { return ask(message === undefined ? '' : message, defaultValue === undefined ? '' : defaultValue) }
   Object.defineProperty(window, 'prompt', { value: prompt, configurable: true, writable: true, enumerable: true })
 })()`)
