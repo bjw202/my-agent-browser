@@ -18,7 +18,7 @@ EOF
 - 스크립트는 Node(ESM, 꼭대기 await)에서 돈다. 페이지 안 코드는 \`p.eval(fn, arg)\` 안에만(바깥 변수 못 읽음, arg 는 JSON 하나).
 - 매 호출은 새 프로세스: 변수는 사라지고 탭·공간 id 는 남는다.
 - \`mab js -e '<코드>'\`, \`mab js 파일.mjs\` 도 된다. 시간 한도 \`--timeout-ms 60000\`(넘기면 종료 코드 1, 연 탭은 남음).
-- 막힌 것(모든 탭): 쿠키·저장소 전체 지우기, 없는 파일 \`upload\`, \`state save|load\`·\`--restore\`·\`auth\`·\`--headers\` 같은 상태·자격 증명 기능. 하나만 지우려면 \`cookies set <이름> "" --expires 1\`.
+- 막힌 것(모든 탭): 쿠키·저장소 전체 지우기, 없는 파일 \`upload\`, \`state save|load\`·\`--restore\`·\`auth\`·\`--headers\` 같은 상태·자격 증명 기능.
 - 쿠키·저장소 값은 \`<쿠키 값 가림>\`·\`<저장소 값 가림>\`, 주소의 ticket·token 값은 \`<표 가림>\` 으로 가려진다. 로그인은 사람이 앱 창에서 한다.
 
 ## 로그인한 탭 (탭 목록에 strict)
@@ -40,7 +40,7 @@ EOF
 - 대화 상자: \`acceptDialog(글?)\` \`dismissDialog()\` \`dialog()\`
 - \`close()\` · \`run("엔진", "명령", …)\` 은 아래 한 줄 명령과 같다
 
-선택자: CSS, \`text=보이는 글\`(동작에만), 스냅샷 ref \`@e12\`, \`xpath=…\`. 하나로 정해져야 한다.
+선택자: CSS, \`text=보이는 글\`(동작에만), ref \`@e12\`, \`xpath=…\`, 스냅샷 줄 \`[ref=e5, loc=…]\` 의 \`loc=href:…\`·\`loc=css:…\`·\`loc=role:역할[name="…"]\`(쪽에서 하나일 때만 붙고 다시 불러도 산다. role 은 click·fill·check·hover 만). 하나로 정해져야 한다.
 
 ## 화면 안만 (snapshot)
 - 첫 줄은 머리말 \`[탭 t3 · 작업 공간 s1 "이름" · 탭 N개]\`. snapshot 은 지금 화면 안만 보이고, 잘렸으면 끝에 \`- (아래에 더 있음 …)\` 줄이 붙는다: \`scroll down\` 뒤 다시 snapshot 하거나 \`snapshot --full\`(쪽 전체).
@@ -53,11 +53,8 @@ snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [re
 ## 영수증(receipt)
 동작 답에는 일이 있을 때만 \`receipt\` 가 붙는다.
 - \`popups: ["t7"]\` 새 창이 새 탭 t7 로 열림(원래 탭은 그대로) → \`tab(r.receipt.popups[0])\`
-- \`dialog: { type, message }\` 대화 상자가 떠 있음 → 먼저 \`acceptDialog()\`·\`dismissDialog()\`
+- \`dialog: { type, message }\` 대화 상자(alert·confirm, prompt 는 없음)가 떠 있음 → 먼저 \`acceptDialog()\`·\`dismissDialog()\`. 그동안 다른 명령은 거절
 - \`url\` 누른 뒤 주소가 바뀜 · \`downloads: [{ file, path, size }]\` 누르기로 받은 파일(앱 내려받기 폴더)
-
-## 대화 상자
-alert·confirm 이 뜬 탭은 dialog 말고 곧바로 거절한다: dialog accept 또는 dismiss 뒤 이어 간다. prompt() 는 없다.
 
 ## 작업 공간과 끝내기
 - 일 하나 = 작업 공간 하나(새 탭 \`s.newTab(url)\`).
@@ -79,9 +76,8 @@ mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "
 \`\`\`
 --tab 없는 탭 명령은 거절(종료 코드 2). 답은 JSON 한 줄, 실패는 오류 한 줄(종료 코드 1).
 - 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 멈추고 실패 줄에 \`committed\`(true 면 새 쪽 일부)·\`stopped\`·지금 주소.
-- 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 는 \`leave_blocked\`, 링크 click 은 ok 에 \`receipt.leaveBlocked\`(쪽에 남음).
-- 이동 중인 탭에 명령하면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\`. \`wait --load\` 로 더 기다리거나 다시 연다.
-- eval 10초 넘으면 \`eval_timeout\`.
+- 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 는 \`leave_blocked\`, 링크 click 은 \`receipt.leaveBlocked\`.
+- 이동 중인 탭에 명령하면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\`. \`wait --load\` 로 더 기다린다. eval 10초 넘으면 \`eval_timeout\`.
 - 없는 요소: \`--timeout\` 없는 click·fill·get text 는 요소가 없고 2초 조용하면 \`not_found_quiet\`(바쁘면 기다림). 오래는 \`wait <선택자>\`.
 
 사진은 꼭 필요할 때만. 안 함: 로그인·실제 제출.

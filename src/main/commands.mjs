@@ -40,6 +40,29 @@ export function textSelector(args) {
   return m ? ['find', 'text', m[1].replace(/^"(.*)"$/s, '$1'), args[0], ...args.slice(2)] : args
 }
 
+// `loc=` 선택자(M10-4, G12·G18): 스냅숏 줄의 `loc=href:…`·`loc=css:…`·`loc=role:역할[name="…"]` 를 그대로 받는다.
+// text= 와 같은 길: 앱이 엔진이 아는 꼴(CSS, 또는 엔진의 find role)로 바꾸고, 바꾼 뒤의 인자로 막기 검사(비밀번호 칸 입력·사람 차례·엄격 탭·대화 상자)를 한다. 바꾸기 전 글자로만 검사하는 길은 없다.
+// 쪽 DOM 에 표지를 붙이지 않는다(바꾼 선택자는 엔진이 찾는다). 못 바꾸는 꼴(모르는 종류·칸 안·못 쓰는 동작)은 엔진에 생 글자로 보내지 않고 한 줄로 거절한다.
+const LOC_CSS_ACTIONS = new Set([...TEXT_ACTIONS, 'scrollintoview'])
+const LOC_FIND_ACTIONS = new Set(['click', 'fill', 'check', 'hover']) // 엔진 find 가 아는 동작(엔진 도움말 0.43.0)
+export const LOC_USAGE = '`loc=` 는 click·dblclick·hover·focus·fill·type·check·uncheck·scrollintoview 의 첫 선택자 자리에만 쓰고, 꼴은 loc=href:<주소> · loc=css:<CSS> · loc=role:<역할>[name="<이름>"] 입니다(snapshot 줄의 loc= 를 그대로 복사)'
+const cssStr = (v) => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+// 돌려주는 것: loc 를 쓰지 않았으면 null, 바꿨으면 { args }, 거절이면 { error }
+export function locSelector(args) {
+  const first = args[1]
+  if (typeof first !== 'string' || !first.startsWith('loc=')) return null
+  if (!LOC_CSS_ACTIONS.has(args[0])) return { error: LOC_USAGE }
+  const m = /^loc=(href|css|role):(.*)$/s.exec(first)
+  if (!m || m[2] === '') return { error: LOC_USAGE }
+  const rest = args.slice(2)
+  if (m[1] === 'href') return { args: [args[0], `a[href="${cssStr(m[2])}"]`, ...rest] }
+  if (m[1] === 'css') return m[2].startsWith('-') || m[2].startsWith('@') ? { error: LOC_USAGE } : { args: [args[0], m[2], ...rest] }
+  const r = /^([A-Za-z][\w-]*)\[name="(.*)"\]$/s.exec(m[2])
+  if (!r || r[2] === '') return { error: LOC_USAGE }
+  if (!LOC_FIND_ACTIONS.has(args[0])) return { error: `loc=role: 은 click·fill·check·hover 에만 됩니다(엔진 find 가 아는 동작). ${args[0]} 는 loc=css: 나 snapshot 의 ref 로 하세요` }
+  return { args: ['find', 'role', r[1], args[0], ...rest, '--name', r[2], '--exact'] }
+}
+
 // 로그인한 탭은 snapshot --frame 을 거절한다: 한 칸만 보는 길을 한 줄로 알려 준다(M9-3). 사람 차례인 탭은 그 길(frame)도 거절이라 안내하지 않는다(M9-6)
 const STRICT_FRAME_HINT = ' 한 칸만 보려면 mab --tab <id> frame @eN(칸 머리 줄의 ref) 뒤 snapshot, 돌아오기는 frame main'
 const STATE_MSG = '쿠키·저장소 값이 든 파일을 만드는 state save·show 는 쓰지 않습니다(로그인 값이 새기 때문). 이름이 필요하면 mab --tab <id> cookies get / storage local 로 이름만 보세요'
@@ -1042,7 +1065,9 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (req.helper !== undefined && !(testMode && req.helper === true)) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG }
       // 명령 이름보다 앞에 옵션을 두면(예: --json batch) 아래 검사가 명령 이름을 잘못 읽는다. 명령 이름을 먼저 쓰게 한다(M2-1 확인).
       if (req.args[0].startsWith('-')) return { ok: false, code: 'usage', error: `명령 이름을 먼저 적으세요 (옵션은 명령 뒤에): ${req.args[0]} …` }
-      req = { ...req, args: ceilTimeoutArgs(textSelector(req.args)) }
+      const loc = locSelector(req.args)
+      if (loc?.error) return { ok: false, code: 'usage', error: loc.error }
+      req = { ...req, args: ceilTimeoutArgs(textSelector(loc ? loc.args : req.args)) }
       const blocked = blockedReason(req.args)
       if (blocked) return { ok: false, code: 'usage', error: blocked }
       const id = typeof req.tab === 'string' ? req.tab.trim() : ''

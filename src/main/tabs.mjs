@@ -604,6 +604,25 @@ export class TabManager extends EventEmitter {
             const bid = nd.backendNodeId[ni]
             if (Array.isArray(b) && b.length >= 4 && bid != null) boxOf.set(bid, [b[1] / dpr, (b[1] + b[3]) / dpr])
           })
+          // M10-4: 다시 쓸 선택자(loc=)용. 읽기만 하고 href·id·name·type 네 속성만 꺼낸다(value 등 나머지 속성은 밖으로 내지 않는다).
+          // 쪽 전체(화면 밖·숨은 요소 포함)에서 같은 href 의 a·같은 id·같은 태그+name 이 몇 개인지 센다(받는 쪽 CSS 가 찾는 범위와 같다).
+          const domOf = new Map() // backendNodeId → { tag, href?, id?, name?, type? }
+          const cnt = { hrefs: new Map(), ids: new Map(), names: new Map() }
+          const bump = (m, k) => m.set(k, (m.get(k) ?? 0) + 1)
+          for (let ni = 0; ni < nd.nodeName.length; ni++) {
+            const at = nd.attributes?.[ni]
+            if (!Array.isArray(at) || at.length === 0) continue
+            const tag = s(nd.nodeName[ni]).toLowerCase()
+            const o = { tag }
+            for (let k = 0; k + 1 < at.length; k += 2) {
+              const an = s(at[k]).toLowerCase()
+              if (an === 'href' || an === 'id' || an === 'name' || an === 'type') o[an] = s(at[k + 1])
+            }
+            if (o.href !== undefined && tag === 'a') bump(cnt.hrefs, o.href)
+            if (o.id) bump(cnt.ids, o.id)
+            if (o.name) bump(cnt.names, `${tag}\u0000${o.name}`)
+            if (nd.backendNodeId[ni] != null) domOf.set(nd.backendNodeId[ni], o)
+          }
           const cd = new Map()
           const cdi = nd.contentDocumentIndex
           if (cdi && Array.isArray(cdi.index)) cdi.index.forEach((ni, k) => cd.set(ni, cdi.value[k]))
@@ -630,12 +649,12 @@ export class TabManager extends EventEmitter {
             seen.add(n.nodeId)
             if (!n.ignored) {
               const b = n.backendDOMNodeId != null ? boxOf.get(n.backendDOMNodeId) : null
-              nodes.push({ role: String(n.role?.value ?? ''), name: String(n.name?.value ?? ''), top: b ? b[0] : null, bottom: b ? b[1] : null })
+              nodes.push({ role: String(n.role?.value ?? ''), name: String(n.name?.value ?? ''), top: b ? b[0] : null, bottom: b ? b[1] : null, dom: n.backendDOMNodeId != null ? (domOf.get(n.backendDOMNodeId) ?? null) : null })
             }
             for (const c of n.childIds ?? []) walk(byId.get(c))
           }
           for (const n of ax.nodes) if (!n.parentId) walk(n)
-          return { scrollY: Number(d.scrollOffsetY ?? 0), vh: vh ?? 0, pageH: Number(d.contentHeight ?? 0), nodes, kids }
+          return { scrollY: Number(d.scrollOffsetY ?? 0), vh: vh ?? 0, pageH: Number(d.contentHeight ?? 0), nodes, kids, count: cnt }
         }
         const main = await build(0, lay?.clientHeight)
         if (main && lm) {

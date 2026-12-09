@@ -122,6 +122,59 @@ export function moreHint(v, { frame = false } = {}) {
   return null
 }
 
+// ── 다시 쓸 선택자 loc= (M10-4, G12·G18) ──
+// 스냅숏 줄 중 "쪽 전체에서 하나로 정해지는" 것에만 `loc=` 를 붙인다(화면 밖·숨은 요소도 세어, 다음 호출이 다른 요소에 걸리지 않게). 쪽 DOM 은 바꾸지 않고 viewInfoOf 가 읽어 준 것만 쓴다.
+// 줄과 요소는 (역할, 이름이 정확히 같은) 묶음의 수가 줄·요소에서 같을 때만 차례로 짝짓는다(수가 다르면 그 묶음은 붙이지 않는다). 칸(iframe) 안 줄에는 붙이지 않는다(칸 정체를 loc 글자에 담을 수 없어, 받으면 주 문서로 가 엉뚱한 요소를 누를 수 있다).
+// loc 글자는 href·id·name·역할·이름(쪽 글)에서만 만든다. 칸 값(value)·비밀번호 칸은 쓰지 않는다. 로그인한 탭에서는 href 를 싣지 않는다(주소 속 표 값이 새지 않게).
+const LOC_ROLES = new Set(['link', 'button', 'checkbox', 'radio', 'menuitem', 'tab', 'switch', 'option', 'textbox', 'searchbox', 'combobox'])
+const LOC_ENTRY_ROLES = new Set(['textbox', 'searchbox', 'combobox']) // 글자를 넣는 칸은 css 로만(find 로 채우면 엉뚱한 칸에 들어갈 수 있다)
+const LOC_TOKEN = /^[^\s"'\\[\],`]{1,150}$/
+const LOC_NAME = /^[^"\\[\]\r\n\t]{1,80}$/
+const LOC_IDENT = /^[A-Za-z_][\w-]{0,79}$/
+export function locFor(lines, v, { strict = false } = {}) {
+  const out = new Map()
+  const cnt = v?.count
+  if (!v || !Array.isArray(v.nodes) || !cnt?.hrefs || !cnt.ids || !cnt.names) return out
+  const skip = new Set()
+  for (const t of topIframes(lines)) for (let i = t.i; i < t.end; i++) skip.add(i)
+  const lg = new Map()
+  lines.forEach((l, i) => {
+    if (skip.has(i)) return
+    const k = lineKey(l.raw)
+    if (!k || !LOC_ROLES.has(k.role)) return
+    const key = `${k.role}\u0000${k.name}`
+    if (!lg.has(key)) lg.set(key, [])
+    lg.get(key).push(i)
+  })
+  const ng = new Map()
+  for (const n of v.nodes) {
+    const role = axRole(n.role)
+    if (!LOC_ROLES.has(role)) continue
+    const key = `${role}\u0000${normName(n.name)}`
+    if (!ng.has(key)) ng.set(key, [])
+    ng.get(key).push(n)
+  }
+  for (const [key, idxs] of lg) {
+    const nodes = ng.get(key) ?? []
+    if (nodes.length !== idxs.length) continue
+    const [role, name] = key.split('\u0000')
+    idxs.forEach((li, k) => {
+      if (!lines[li].ref) return
+      const d = nodes[k].dom
+      if (!d || /^password$/i.test(d.type ?? '')) return
+      let loc = null
+      if (role === 'link' && !strict && d.tag === 'a' && d.href !== undefined && LOC_TOKEN.test(d.href) && cnt.hrefs.get(d.href) === 1) loc = `href:${d.href}`
+      else if (d.id && LOC_IDENT.test(d.id) && cnt.ids.get(d.id) === 1) loc = `css:#${d.id}`
+      else if (d.name && LOC_TOKEN.test(d.name) && /^[a-z][a-z0-9]*$/.test(d.tag ?? '') && cnt.names.get(`${d.tag}\u0000${d.name}`) === 1) loc = `css:${d.tag}[name="${d.name}"]`
+      else if (!LOC_ENTRY_ROLES.has(role) && name !== '' && name === name.trim() && LOC_NAME.test(name) && nodes.length === 1) loc = `role:${role}[name="${name}"]`
+      if (loc) out.set(li, loc)
+    })
+  }
+  return out
+}
+// `[ref=e5]` 꼴 대괄호 안 ref 뒤에 loc 를 붙인다(ref 가 없으면 그대로)
+export const withLoc = (raw, loc) => raw.replace(/\bref=e\d+(?=[,\]])/, (m) => `${m}, loc=${loc}`)
+
 const sameArr = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
 const clean = (s, n) => String(s ?? '').replace(/["\r\n]+/g, ' ').trim().slice(0, n)
 
@@ -494,11 +547,12 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const text0 = snapText(r0)
     if (text0 === null) return r0
     const tops0 = topIframes(parseSnapshot(text0))
-    const vi = viewOn ? await Promise.resolve(tabs.viewInfoOf?.(id)).catch(() => null) : null // 화면 안 판정: 탭 디버거로 읽기만(M10-3)
+    const vi = await Promise.resolve(tabs.viewInfoOf?.(id)).catch(() => null) // 화면 안 판정(M10-3)과 loc= 계산(M10-4): 탭 디버거로 읽기만. 자르기는 viewOn 일 때만
+    const strictNow = !!tabs.strictOf?.(id)
     if (tops0.length === 0) {
       st.map = null // 칸이 없는 쪽: 칸 이음 일은 하지 않는다(M10-3 뒤에는 화면 안만 자른 글)
       st.fmap = null
-      return viewOn ? trimOnly(r0, text0, vi) : r0
+      return trimOnly(r0, text0, vi, viewOn, strictNow)
     }
     const gen = genOf(id)
     const lines0 = parseSnapshot(text0)
@@ -511,7 +565,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     let mainData = r0.data
     let out
     if (!needEnter) {
-      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, { ...IN, ...jobOf(o), deadline: dl }) }, [], [], text0, headsOf(id), vi)
+      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, cut: viewOn, strict: strictNow, enter: null, call: (a) => sharedRun(id, endpoint, a, { ...IN, ...jobOf(o), deadline: dl }) }, [], [], text0, headsOf(id), vi)
       st.stale = false
     } else {
       out = await guard(st.lock.exclusive(async () => {
@@ -527,7 +581,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         cur.text = base
         let res
         try {
-          res = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: S.enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id), vi)
+          res = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, cut: viewOn, strict: strictNow, enter: S.enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id), vi)
         } catch (e) {
           await rawC(['frame', 'main']).catch(() => null)
           throw e
@@ -560,14 +614,15 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
 
   // 칸이 없는 쪽: 엔진 스냅숏에서 화면 밖 줄을 빼고 끝 안내를 붙인다(화면 안 정보를 못 읽거나 줄을 못 맞추면 엔진 답 그대로)
-  function trimOnly(r0, text0, vi) {
+  function trimOnly(r0, text0, vi, viewOn, strict) {
     const lines = parseSnapshot(text0)
-    const vk = viewKeep(lines, vi)
-    if (!vk) return r0
-    const out = lines.filter((_, i) => vk.keep[i]).map((l) => l.raw)
-    const hint = moreHint(vi)
+    const vk = viewOn ? viewKeep(lines, vi) : null
+    const locs = locFor(lines, vi, { strict })
+    if (!vk && locs.size === 0) return r0
+    const out = lines.map((l, i) => (locs.has(i) ? withLoc(l.raw, locs.get(i)) : l.raw)).filter((_, i) => !vk || vk.keep[i])
+    const hint = vk ? moreHint(vi) : null
     const text = (hint ? [...out, hint] : out).join('\n')
-    return { ...r0, data: { ...r0.data, refs: pruneRefs(r0.data?.refs, text), snapshot: text } }
+    return { ...r0, data: { ...r0.data, refs: vk ? pruneRefs(r0.data?.refs, text) : r0.data?.refs, snapshot: text } }
   }
 
   // path 칸의 스냅숏 글 text 를 이은 줄들로 바꾼다. 칸 줄은 머리 줄 + 들여 쓴 안쪽으로.
@@ -577,15 +632,16 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const tops = topIframes(lines)
     // 칸 안으로 들어가기 전(지금 칸의 ref 가 살아 있을 때)에 칸마다 정체를 읽는다
     // 화면 안만(M10-3): 이 칸 문서의 화면 밖 줄은 뺀다(칸 머리 줄이 화면 밖이면 그 칸은 들어가 읽지도 않는다)
-    const vk = vnode ? viewKeep(lines, vnode) : null
+    const vk = vnode && c.cut !== false ? viewKeep(lines, vnode) : null
     const keep = vk?.keep ?? null
+    const locs = path.length === 0 && vnode ? locFor(lines, vnode, { strict: !!c.strict }) : null // 주 문서 줄에만(M10-4)
     const idents = tops.length ? await identsOf(c.call, tops) : []
     const byStart = new Map(tops.map((t, k) => [t.i, { t, k }]))
     const out = []
     for (let i = 0; i < lines.length; ) {
       const hit = byStart.get(i)
       if (!hit) {
-        if (!keep || keep[i]) out.push(lines[i].raw)
+        if (!keep || keep[i]) out.push(locs?.has(i) ? withLoc(lines[i].raw, locs.get(i)) : lines[i].raw)
         i++
         continue
       }
@@ -606,7 +662,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         const base = Math.min(...block.filter((l) => l.raw.trim()).map((l) => l.indent))
         inner = block.filter((l) => l.raw.trim()).map((l) => l.raw.slice(base))
         register(c.map, [...path, k], sub, c.snapArgs, parseSnapshot(inner.join('\n')))
-        const ik = kidView ? viewKeep(parseSnapshot(inner.join('\n')), kidView) : null // 칸 안 줄도 그 칸의 화면 안만
+        const ik = kidView && c.cut !== false ? viewKeep(parseSnapshot(inner.join('\n')), kidView) : null // 칸 안 줄도 그 칸의 화면 안만
         if (ik) inner = inner.filter((_, x) => ik.keep[x])
       } else if (c.enter && path.length < (c.maxDepth ?? 6)) {
         const e = await c.enter(path, text, k)
@@ -616,7 +672,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
           inner = await expand(c, [...path, k], sub, e.text, head?.kids, kidView)
         }
       } else inner = ['- (칸 안을 읽지 못함: 너무 깊거나 칸이 너무 많습니다)']
-      if (kidView && !inner.some((l) => l.includes('칸 안을 읽지 못함'))) {
+      if (kidView && c.cut !== false && !inner.some((l) => l.includes('칸 안을 읽지 못함'))) {
         const fh = moreHint(kidView, { frame: true })
         if (fh) inner.push(fh)
       }
