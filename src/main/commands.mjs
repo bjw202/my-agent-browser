@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { clipMark, createFrameLink, DEADLINE_MSG, resolveClips } from './frames.mjs'
 import { HUMAN_TAB, Spaces } from './spaces.mjs'
+import { needsSelectAllAssist, resolveControlOrMeta } from './paths.mjs'
 import { allTabsMessage, classify, strictMessage, unknownMessage } from './strict.mjs'
 
 const isDir = (p) => {
@@ -144,6 +145,35 @@ const ownOptsOut = (view) => {
     out.push(view[i])
   }
   return { out, dangling }
+}
+// M11-2: select --index / 없는 항목 목록, screenshot --clip 의 쓰는 법과 인자 읽기
+const SELECT_USE = (id) => `쓰는 법: mab --tab ${id} select <선택자|@ref> <값|보이는 글> 또는 select <선택자|@ref> --index <N(0부터)>`
+const CLIP_USE = (id) => `쓰는 법: mab --tab ${id} screenshot --clip <x,y,너비,높이(CSS 픽셀, 지금 화면 기준)> [/절대/경로.png]`
+const SELECT_LIST_SHOW = 20
+const oneLineClip = (t, n) => clipMark(oneLine(t), n)
+// select 의 --index 를 읽는다. 돌려줌: null(--index 없음) | { error } | { index, positional }
+export function parseSelectIndex(view) {
+  const at = view.findIndex((a, i) => i >= 1 && (a === '--index' || String(a).startsWith('--index=')))
+  if (at < 0) return null
+  const raw = view[at] === '--index' ? view[at + 1] : String(view[at]).slice(8)
+  const rest = view.filter((_, i) => i >= 1 && i !== at && !(view[at] === '--index' && i === at + 1))
+  const { out } = ownOptsOut(['select', ...rest])
+  const positional = out.slice(1)
+  if (raw === undefined || !/^\d{1,6}$/.test(String(raw))) return { error: 'bad' }
+  return { index: Number(raw), positional }
+}
+// screenshot 의 --clip 을 읽는다. 돌려줌: null(--clip 없음) | { error } | { clip: {x,y,width,height}, path }
+export function parseClipShot(view) {
+  const at = view.findIndex((a, i) => i >= 1 && (a === '--clip' || String(a).startsWith('--clip=')))
+  if (at < 0) return null
+  const raw = view[at] === '--clip' ? view[at + 1] : String(view[at]).slice(7)
+  const pos = view.filter((a, i) => i >= 1 && i !== at && !(view[at] === '--clip' && i === at + 1) && !String(a).startsWith('-'))
+  if (view.some((a) => a === '--full' || a === '-f')) return { error: 'full' }
+  const m = typeof raw === 'string' ? raw.split(',') : []
+  const n = m.map((v) => (/^\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : NaN))
+  if (n.length !== 4 || n.some((v) => !Number.isFinite(v)) || n[2] <= 0 || n[3] <= 0 || n[2] > 20000 || n[3] > 20000) return { error: 'shape' }
+  if (pos.length > 1) return { error: 'extra' }
+  return { clip: { x: n[0], y: n[1], width: n[2], height: n[3] }, path: pos[0] }
 }
 export function argShapeError(id, view) {
   const cmd = view[0]
@@ -656,6 +686,7 @@ export const INPUT_COMMAND_SAMPLES = [
   ['fill', '#t', 'abc'], ['type', '#t', 'abc'],
   ['find', 'label', 'Name', 'fill', 'abc'], ['find', 'placeholder', 'Name', 'type', 'abc'], ['find', 'role', 'textbox', 'fill', 'abc', '--name', 'Name'],
   ['press', 'a'], ['key', 'a'], ['keydown', 'a'], ['keyup', 'a'],
+  ['press', 'ControlOrMeta+a'], ['keydown', 'ControlOrMeta+Shift+a'],
   ['keyboard', 'type', 'abc'], ['keyboard', 'inserttext', 'abc'], ['clipboard', 'paste'],
 ]
 const FINISH_GRACE_MS = 3_000 // 명령 마감 뒤 답을 가리는 끝맺음에 더 주는 시간(마감 55초 + 이것 < 60초)
@@ -960,6 +991,63 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     const error = `칸 안에서 선택자 ${clipMark(sel, 120)} 가 ${n}개에 걸려 아무것도 하지 않았습니다(후보 글은 칸 안이라 보여 주지 못합니다). 고치려면 mab --tab ${id} snapshot 의 @ref 를 쓰거나, 더 좁은 선택자를 쓰거나, "${clipMark(sel, 80)} >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요`
     return { ok: false, code: 'ambiguous', error: await gate(error, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true }), tab: id }
   }
+  // M11-2(G25): select 풀이. --index N 은 앱이 select 의 option 목록(탭 디버거 격리 세계, 읽기만)을 읽어 N 번째의 값으로 엔진 select 를 부른다.
+  // 값·글로 고르는데 어느 항목에도 안 맞으면(목록을 다 읽을 수 있을 때만) 엔진에 보내지 않고 항목 목록과 다시 칠 꼴을 오류로 준다. 항목 글·값은 관문을 지난다.
+  // 돌려줌: null(그대로 진행) | { args }(바뀐 엔진 인자) | { stop }(답)
+  const selectStep = async (id, endpoint, args, view, strict, o) => {
+    const idx = parseSelectIndex(view)
+    const badIdx = () => ({ stop: { ok: false, code: 'usage', error: `select 의 --index 는 0 이상의 정수 하나이고 선택자도 필요합니다. ${SELECT_USE(id)}`, tab: id } })
+    if (idx === null && (strict || typeof tabs.selectOptionsOf !== 'function')) return null
+    if (idx?.error || (idx && idx.positional.length !== 1)) return badIdx()
+    const gateText = (t) => gate(t, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
+    const fail = async (code, error) => ({ stop: { ok: false, code, error: await gateText(error), tab: id } })
+    const given = idx ? idx.positional[0] : view[1]
+    if (typeof given !== 'string' || given === '' || given.startsWith('-')) return idx ? badIdx() : null
+    if (framed.has(id) || args.includes('--frame')) return idx ? fail('usage', `칸 안의 select 는 --index 로 고르지 못합니다. 값이나 보이는 글로 고르세요. ${SELECT_USE(id)}`) : null
+    if (typeof tabs.selectOptionsOf !== 'function') return idx ? fail('unsupported', 'select --index 를 지원하지 않는 탭입니다') : null
+    // 선택자 → CSS: @ref 는 엔진에 id 를 물어 [id=…] 로(없으면 name 으로). 읽기만 한다.
+    let css = given
+    if (given.startsWith('@') || /^e\d+$/.test(given)) {
+      css = null
+      for (const attr of ['id', 'name']) {
+        let ra
+        try { ra = await frameLink.run(id, endpoint, ['get', 'attr', given, attr], { cwd: o.cwd, deadline: o.deadline, user: view, helper: false, gctx: o.gctx }) } catch { ra = null }
+        const v = ra?.success ? String(ra.data?.value ?? ra.data?.result ?? '') : ''
+        if (v) { css = attr === 'id' ? `[id=${JSON.stringify(v)}]` : `select[name=${JSON.stringify(v)}]`; break }
+      }
+      if (!css) return idx ? fail('usage', `@ref 로 고른 select 에 id·name 이 없어 --index 로 읽지 못합니다. CSS 선택자(예: "select#x")로 쓰세요. ${SELECT_USE(id)}`) : null
+    }
+    const want = idx ? Math.max(SELECT_LIST_SHOW, idx.index + 1) : 500
+    const rd = await tabs.selectOptionsOf(id, css, { limit: Math.min(want, 5000) })
+    const rawVals = idx ? [] : ownOptsOut(view).out.slice(2)
+    if (!rd || rd.notSelect || rd.n !== 1) {
+      if (!idx) return null // 읽지 못하면 엔진에 맡긴다
+      if (rd && rd.n > 1) return fail('ambiguous', `선택자 ${clipMark(given, 120)} 가 ${rd.n}개에 걸려 아무것도 고르지 않았습니다. 더 좁은 선택자나 snapshot 의 @ref 를 쓰세요`)
+      return fail('not_found', rd?.notSelect ? `선택자 ${clipMark(given, 120)} 는 select 요소가 아니라 --index 로 고르지 못합니다` : `선택자 ${clipMark(given, 120)} 의 select 를 찾지 못했거나 읽지 못했습니다. snapshot 으로 확인하세요`)
+    }
+    const items = rd.items ?? []
+    const list = () => {
+      const shown = items.slice(0, SELECT_LIST_SHOW).map((it) => `[${it.i}] ${it.value === '' ? '(값 없음)' : `값 ${oneLineClip(it.value, 80)}`} "${oneLineClip(it.text, 80)}"${it.disabled ? ' (고를 수 없음)' : ''}`)
+      return `항목 ${rd.total}개: ${shown.join(' · ')}${rd.total > shown.length ? ` … 더 있음(외 ${rd.total - shown.length}개)` : ''}. 다시: mab --tab ${id} select ${clipMark(given, 80)} "<값 또는 글>" 또는 --index <0~${Math.max(0, rd.total - 1)}>`
+    }
+    if (idx) {
+      if (idx.index >= rd.total) return fail('no_option', `순번 ${idx.index} 의 항목이 없어 아무것도 고르지 않았습니다. ${list()}`)
+      const it = items[idx.index]
+      const val = it.value !== '' ? it.value : it.text
+      const rest = []
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === '--index') { i++; continue }
+        if (String(args[i]).startsWith('--index=')) continue
+        rest.push(args[i])
+      }
+      const at = rest.indexOf(given, 1)
+      return { args: [...rest.slice(0, at + 1), val, ...rest.slice(at + 1)] }
+    }
+    if (rd.total > items.length || rawVals.length === 0) return null
+    const miss = rawVals.find((v) => !items.some((it) => it.value === v || it.text === v || it.text.trim() === String(v).trim()))
+    if (miss === undefined) return null
+    return fail('no_option', `select ${clipMark(given, 80)} 에 "${clipMark(String(miss), 80)}" 에 맞는 값이나 글이 없어 아무것도 고르지 않았습니다. ${list()}`)
+  }
   const multiGuard = async (id, endpoint, args, view, strict) => {
     if (view[0] === 'find' && !framed.has(id) && !args.includes('--frame')) return findGuard(id, endpoint, view, strict)
     if (framed.has(id) && !args.includes('--frame') && MULTI_ACTIONS.has(view[0])) return frameMultiGuard(id, endpoint, view, strict)
@@ -1257,6 +1345,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       const nth = nthSelector(loc ? loc.args : req.args)
       if (nth?.error) return { ok: false, code: 'usage', error: nth.error }
       req = { ...req, args: ceilTimeoutArgs(textSelector(nth ? nth.args : loc ? loc.args : req.args)) }
+      // M11-2(G24): 키 이름의 ControlOrMeta 를 이 컴퓨터 몫(맥 Meta, 그 밖 Control)으로 바꾼다. 아래 모든 판정(비밀번호 칸·넣기 한 자리·분류표)과 엔진이 바뀐 이름을 본다.
+      if (['press', 'key', 'keydown', 'keyup'].includes(req.args[0]) && typeof req.args[1] === 'string') req = { ...req, args: [req.args[0], resolveControlOrMeta(req.args[1]), ...req.args.slice(2)] }
       const blocked = blockedReason(req.args)
       if (blocked) return { ok: false, code: 'usage', error: blocked }
       const id = typeof req.tab === 'string' ? req.tab.trim() : ''
@@ -1270,8 +1360,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (tabs.whenReady) await tabs.whenReady(id) // 새 창으로 막 생긴 탭: 적재 끝이나 대화 상자가 뜰 때까지
       if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
       const endpoint = tabs.endpointOf(id)
-      const args = req.args
-      const view = engineView(args) // 판정은 엔진이 읽는 꼴(공통 옵션을 뺀 명령과 위치 인자)로 한다
+      let args = req.args
+      let view = engineView(args) // 판정은 엔진이 읽는 꼴(공통 옵션을 뺀 명령과 위치 인자)로 한다
       const dialog = tabs.dialogOf?.(id)
       if (dialog && args[0] !== 'dialog') return { ok: false, code: 'dialog_open', error: await maskAll(dialogMessage(id, dialog)), tab: id }
       if (!dialog && args[0] === 'dialog' && args[1] !== 'status' && tabs.dialogOf) return { ok: false, code: 'no_dialog', error: `탭 ${id} 에 떠 있는 대화 상자가 없습니다`, tab: id }
@@ -1317,7 +1407,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           const n = await tabs.countOf(id, view[2])
           if (typeof n === 'number') return { ok: true, data: { count: n }, tab: id }
         }
-        if (view[0] === 'screenshot' && tabs.captureOf) {
+        if (view[0] === 'screenshot' && tabs.captureOf && !view.some((x) => x === '--clip' || String(x).startsWith('--clip='))) {
           const given = view.slice(1).find((x) => !x.startsWith('-'))
           const file = path.resolve(req.cwd ?? '/', given ?? path.join(os.tmpdir(), `mab-shot-${id}-${Date.now()}.png`))
           const png = await tabs.captureOf(id)
@@ -1432,6 +1522,12 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           if (docGen(id) !== genNow) return changed
         }
       }
+      // M11-2(G25): select 의 --index 풀기와 없는 항목 목록. 로그인한 탭은 위 분류표에서 이미 거절됐다(--index 는 표 밖 옵션). 항목은 <select> 요소의 option 만 읽는다.
+      if (view[0] === 'select' && !helperAllowed(req)) {
+        const sres = await selectStep(id, endpoint, args, view, strict, { cwd: req.cwd, deadline: t0 + commandBudgetMs, gctx: { guarded: true, strict, gen: genNow } })
+        if (sres?.stop) return sres.stop
+        if (sres?.args) { args = sres.args; view = engineView(args) }
+      }
       const gctx = { guarded: classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value'), strict, gen: genNow }
       // 엔진 직전 마지막 사람 차례 확인(M8-8 must 1): 위 확인·기다림을 지나는 사이 사람에게 넘겼거나 풀림이 알려졌으면 보내지 않는다
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
@@ -1482,6 +1578,28 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           const rec = await waiting
           r = rec && rec.state === 'completed' ? { success: true, data: rec } : { success: false, mabCode: 'download_failed', error: rec ? `내려받기가 끝나지 않았습니다 (${rec.state}${rec.error ? `: ${rec.error}` : ''})` : `${timeout / 1000}초 안에 내려받기가 시작되지 않았습니다. 누를 곳이 파일 링크인지 snapshot 으로 보세요` }
         }
+      } else if (args[0] === 'screenshot' && (parseClipShot(view) !== null)) {
+        // M11-2(G44): 엔진에 clip 이 없어 앱이 탭 디버거로 그 구석만 찍는다. 절대 경로만, 경로가 없으면 임시 폴더. 창을 앞으로 올리지 않는다.
+        const cs = parseClipShot(view)
+        const why = { full: '--clip 은 --full 과 함께 쓰지 않습니다', shape: '--clip 은 x,y,너비,높이 네 숫자(0 이상, 너비·높이는 0 보다 큼)여야 합니다', extra: '--clip 과 함께는 저장 경로 하나만 적을 수 있습니다(선택자 사진은 --clip 없이)' }
+        if (cs.error) r = { success: false, mabCode: 'usage', error: `${why[cs.error]}. ${CLIP_USE(id)}` }
+        else if (cs.path !== undefined && !path.isAbsolute(cs.path)) r = { success: false, mabCode: 'usage', error: `저장 경로는 절대 경로로 적으세요: ${oneLine(cs.path).slice(0, 200)}. ${CLIP_USE(id)}` }
+        else if (cs.path !== undefined && isDir(cs.path)) r = { success: false, mabCode: 'usage', error: `저장 경로는 파일 이름까지 적으세요(폴더임). ${CLIP_USE(id)}` }
+        else if (typeof tabs.clipCaptureOf !== 'function') r = { success: false, mabCode: 'unsupported', error: '이 탭은 --clip 사진을 지원하지 않습니다' }
+        else {
+          const shot = await tabs.clipCaptureOf(id, cs.clip)
+          const file = cs.path ?? path.join(os.tmpdir(), `mab-shot-${id}-${Date.now()}.png`)
+          if (shot?.out) r = { success: false, mabCode: 'usage', error: `--clip 이 지금 화면(${shot.out.w}×${shot.out.h} CSS 픽셀) 밖으로 나갑니다. x+너비 ≤ ${shot.out.w}, y+높이 ≤ ${shot.out.h} 로 줄이세요. ${CLIP_USE(id)}` }
+          else if (!shot?.png) r = { success: false, mabCode: 'screenshot_failed', error: '화면을 찍지 못했습니다. 잠시 뒤 다시 하세요' }
+          else {
+            try {
+              fs.writeFileSync(file, shot.png)
+              r = { success: true, data: { path: file } }
+            } catch {
+              r = { success: false, mabCode: 'save_failed', error: `사진을 저장하지 못했습니다: ${oneLine(file).slice(0, 200)}` }
+            }
+          }
+        }
       } else if (args[0] === 'wait' && args[1] === '--url' && (!args[2] || args[2].startsWith('--'))) {
         return { ok: false, code: 'usage', error: '쓰는 법: mab --tab <id> wait --url <주소 무늬> [--timeout ms]', tab: id }
       } else if (args[0] === 'wait' && args[1] === '--url' && args[2] && tabs.urlOf && tabs.isLoading) {
@@ -1526,6 +1644,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
         }
       }
+      // M11-2(G24): 맥에서 엔진의 Meta+a 는 전체 선택이 안 되므로(편집 명령 없음) 엔진이 성공한 뒤 앱이 같은 탭에 selectAll 을 건다. 이미 입력 확인(넣기 한 자리)을 지난 명령에만.
+      if (r.success && (view[0] === 'press' || view[0] === 'key') && needsSelectAllAssist(view[1]) && typeof tabs.selectAllOf === 'function') await tabs.selectAllOf(id)
       if (r.success && view[0] === 'find' && !helperAllowed(req)) {
         const wrong = await wrongFillMessage(id, view)
         if (wrong) r = { success: false, data: null, error: wrong, mabCode: 'wrong_field' }

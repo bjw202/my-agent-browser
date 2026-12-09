@@ -74,10 +74,12 @@ mab --tab t3 get title | snapshot -i -c | click "<sel>" | fill "<sel>" "글" | o
 mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "<sel>" a.txt | eval "document.title"
 \`\`\`
 --tab 없는 탭 명령은 거절(종료 코드 2). 답은 JSON 한 줄, 실패는 오류 한 줄 끝에 \`[code url=… committed=…]\`(종료 코드 1). 인자가 틀리면 종료 코드 2 에 '쓰는 법: mab …' 이 같은 줄에 붙음.
-- 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 멈추고 실패 줄에 \`committed\`(true 면 새 쪽 일부)·\`stopped\`·지금 주소.
+- 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 멈추고 실패 줄에 \`committed\`·\`stopped\`·지금 주소.
 - 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 는 \`leave_blocked\`, 링크 click 은 \`receipt.leaveBlocked\`.
 - 이동 중인 탭에 명령하면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\`. \`wait --load\` 로 더 기다린다. eval 10초 넘으면 \`eval_timeout\`.
 - 없는 요소: \`--timeout\` 없는 click·fill·get text 는 요소가 없고 2초 조용하면 \`not_found_quiet\`(바쁘면 기다림). 오래는 \`wait <선택자>\`.
+
+- 키 \`ControlOrMeta+a\` · \`select <sel> --index 2\`(없는 값이면 목록) · \`screenshot --clip x,y,w,h /절대.png\`
 
 사진은 꼭 필요할 때만. 안 함: 로그인·실제 제출.
 `

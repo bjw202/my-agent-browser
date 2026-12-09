@@ -60,3 +60,10 @@ export const engineSocketDir = (env = process.env) =>
 export const loginKeepFile = (env = process.env) => path.join(mabHome(env), 'login', 'session-cookies.bin')
 // 로그인 사이트 목록(호스트 이름만, D-18) 파일. 쿠키 파일 폴더(login/)와 따로 둔다.
 export const loginSitesFile = (env = process.env) => path.join(mabHome(env), 'login-sites.json')
+// 키보드(M11-2, G24): `ControlOrMeta` 는 맥에서 Meta(⌘), 그 밖은 Control. 운영체제 판정은 여기 한 곳에만 둔다.
+export const controlOrMetaKey = (platform = process.platform) => (platform === 'darwin' ? 'Meta' : 'Control')
+// 키 이름(`ControlOrMeta+Shift+a` 같은 조합 포함)에서 ControlOrMeta 낱말만 바꾼다. `+` 자체를 누르는 꼴(`ControlOrMeta++`)도 지킨다.
+export const resolveControlOrMeta = (key, platform = process.platform) =>
+  String(key).replace(/(^|\+)ControlOrMeta(?=\+|$)/gi, (_, lead) => lead + controlOrMetaKey(platform))
+// 맥 Chromium 은 CDP 로 보낸 Meta+a 키 이벤트에 편집 명령(selectAll)이 따라오지 않으면 전체 선택을 하지 않는다(M11-2 실제 앱에서 확인). 그때만 앱이 초점 칸에 selectAll 을 한 번 더 건다. 판정은 여기 한 곳.
+export const needsSelectAllAssist = (key, platform = process.platform) => platform === 'darwin' && /^Meta\+(a|KeyA)$/i.test(String(key))

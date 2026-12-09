@@ -738,6 +738,68 @@ export class TabManager extends EventEmitter {
     return Promise.race([shot, limit]).finally(() => clearTimeout(timer))
   }
 
+  // M11-2(G24): 초점 칸 안 글 전체 선택(편집 명령 selectAll). 엔진이 보낸 Meta+a 키가 맥에서 전체 선택을 못 할 때 뒤에 거는 보조. 글자를 넣지도 읽지도 않는다.
+  async selectAllOf(id) {
+    const wc = this.#tabs.get(id)?.view.webContents
+    if (!wc || wc.isDestroyed()) return false
+    try { wc.selectAll(); return true } catch { return false }
+  }
+
+  // M11-2(G25): <select> 의 항목 목록(순번·값·글)을 읽는다. 격리된 세계에서 읽기만 한다(쪽 DOM 을 바꾸지 않음).
+  // <select> 요소만 읽는다: <input> 의 value 나 다른 요소는 읽지 않는다(null). 항목은 앞 limit 개만 담고 전체 수(total)를 함께 준다.
+  // 선택자는 CSS(주 문서, 열린 shadow 는 안 봄). 못 읽거나 select 가 아니거나 여러 개 걸리면 null.
+  async selectOptionsOf(id, selector, { limit = 30, timeoutMs = 2000 } = {}) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog || tab.basicAuth) return null
+    const code = `((sel, lim) => { try {
+      const all = document.querySelectorAll(sel)
+      if (all.length !== 1) return { n: all.length }
+      const el = all[0]
+      if (!(el instanceof HTMLSelectElement)) return { n: 1, notSelect: true }
+      const opts = Array.from(el.options)
+      return { n: 1, multiple: el.multiple, total: opts.length, items: opts.slice(0, lim).map((o, i) => ({ i, value: o.value, text: (o.text || '').trim().slice(0, 400), disabled: o.disabled })) }
+    } catch { return null } })(${JSON.stringify(String(selector))}, ${Number(limit)})`
+    let timer
+    const lim = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = Promise.resolve().then(() => wc.executeJavaScriptInIsolatedWorld(QUIET_WORLD, [{ code }])).catch(() => null)
+    const r = await Promise.race([run, lim]).finally(() => clearTimeout(timer))
+    return r && typeof r === 'object' && !wc.isDestroyed() ? r : null
+  }
+
+  // M11-2(G44): 화면 한 구석(clip: x,y,width,height, CSS 픽셀, 지금 보이는 화면 기준)만 PNG 로. 탭 디버거의 Page.captureScreenshot 의 clip 을 쓴다(창을 앞으로 올리지 않음).
+  // 돌려줌: { png } | { out: { w, h } }(화면 밖: 지금 화면 크기) | null(못 찍음).
+  async clipCaptureOf(id, clip, timeoutMs = 5000) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog || tab.basicAuth) return null
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = async () => {
+      const dbg = wc.debugger
+      const mine = !dbg.isAttached()
+      try {
+        if (mine) dbg.attach('1.3')
+        const lm = await dbg.sendCommand('Page.getLayoutMetrics')
+        const v = lm?.cssVisualViewport ?? lm?.visualViewport
+        const w = Math.floor(v?.clientWidth ?? 0)
+        const h = Math.floor(v?.clientHeight ?? 0)
+        if (!(w > 0 && h > 0)) return null
+        if (clip.x + clip.width > w + 0.5 || clip.y + clip.height > h + 0.5) return { out: { w, h } }
+        const sx = Number(v.pageX ?? 0)
+        const sy = Number(v.pageY ?? 0)
+        // 화면 좌표 → 쪽 좌표(스크롤 위치를 더한다): captureScreenshot 의 clip 은 쪽 기준이다
+        const r = await dbg.sendCommand('Page.captureScreenshot', { format: 'png', clip: { x: clip.x + sx, y: clip.y + sy, width: clip.width, height: clip.height, scale: 1 }, captureBeyondViewport: false })
+        return r?.data ? { png: Buffer.from(r.data, 'base64') } : null
+      } catch {
+        return null
+      } finally {
+        if (mine) try { dbg.detach() } catch {}
+      }
+    }
+    return Promise.race([run(), limit]).finally(() => clearTimeout(timer))
+  }
+
   // M10-3(D-16 A): 화면 안 판정에 쓸 읽기 전용 정보. 탭 디버거로 읽기만 한다(쪽 스크립트·표지 속성·스크롤 옮기기 없음).
   // 돌려주는 것: 문서마다 { scrollY, vh, pageH, nodes: [{ role, name, top, bottom }](접근성 트리 앞순서), kids: [칸 문서 | null] }.
   // kids 는 그 문서 안 iframe 요소를 DOM 순서로 담고, 다른 프로세스 칸은 null(읽지 못함 → 자르지 않음). 못 읽으면 null.
