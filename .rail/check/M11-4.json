@@ -2,15 +2,18 @@
  "must": [
   {
    "what": "tests/m11-3-app.test.mjs·tests/m11-3-fix-app.test.mjs 가 osascript System Events 'count windows of every process'(보조 접근 권한 필요)로 창 수를 세어, 권한 상태에 따라 -25211 로 실패하고(전체 node --test 8건 실패) 권한 허락 창을 띄울 수 있다 — 큰 약속 ③(시험은 운영체제 창을 띄우지 않고 주인 컴퓨터 상태에 갈리지 않음) 위반. 또 tests/m11-2-app.test.mjs:127 은 화면 색을 정확히 [255,0,0] 으로 기대해 [255,0,22] 로 실패(색 허용 오차 필요)",
-   "repro": ".rail/check/M11-4/no-osa-window-count.test.mjs (지금 실패해야 함); 색은 tests/m11-2-app.test.mjs:127"
+   "repro": ".rail/check/M11-4/no-osa-window-count.test.mjs (지금 실패해야 함); 색은 tests/m11-2-app.test.mjs:127",
+   "fixed": "M11-4-fix f6d6324"
   }
  ],
  "nice": [
   {
-   "what": "dialog accept 글 없이(기본값) 수락할 때 prompt 기본값이 300자로 잘려 쪽이 잘린 값을 받는다(기본값 500자 → 300자 받음, 실제 브라우저와 다름). tab-preload 는 2000자, tabs 는 300자로 자른 값을 그대로 돌려줌. 돌려줄 값은 안 자른 원본을 따로 들고, 보이는 글만 자를 것"
+   "what": "dialog accept 글 없이(기본값) 수락할 때 prompt 기본값이 300자로 잘려 쪽이 잘린 값을 받는다(기본값 500자 → 300자 받음, 실제 브라우저와 다름). tab-preload 는 2000자, tabs 는 300자로 자른 값을 그대로 돌려줌. 돌려줄 값은 안 자른 원본을 따로 들고, 보이는 글만 자를 것",
+   "fixed": "M11-4-fix f6d6324"
   },
   {
-   "what": "tab-preload.cjs 주석·보고와 달리 다리 이름(__mabAsk<무작위>)이 쪽 window 에 남는다(contextBridge 속성은 delete 가 안 됨; 쪽 스크립트가 이름 열거로 찾아 mab:prompt 를 직접 부를 수 있음). 해로움은 쪽이 직접 prompt() 를 부르는 것과 같아 낮지만 '이름이 지워진다'는 설명은 거짓. ask 를 클로저로만 쓰는 방식(ipcRenderer 를 쪽 세계에 노출하지 않고 prompt 를 격리 세계에서 정의 못 하므로 문서에 한계로 적을 것)"
+   "what": "tab-preload.cjs 주석·보고와 달리 다리 이름(__mabAsk<무작위>)이 쪽 window 에 남는다(contextBridge 속성은 delete 가 안 됨; 쪽 스크립트가 이름 열거로 찾아 mab:prompt 를 직접 부를 수 있음). 해로움은 쪽이 직접 prompt() 를 부르는 것과 같아 낮지만 '이름이 지워진다'는 설명은 거짓. ask 를 클로저로만 쓰는 방식(ipcRenderer 를 쪽 세계에 노출하지 않고 prompt 를 격리 세계에서 정의 못 하므로 문서에 한계로 적을 것)",
+   "fixed": "M11-4-fix f6d6324 (주석을 사실대로, 한계 적음)"
   },
   {
    "what": "prompt 가 뜨면 앱 창에 상자가 안 보이고 쪽이 멈춰(최대 180초 뒤 null) 사람이 대신 눌러 줄 수 없다. 사람 차례·사람이 쓰는 탭에서 쪽이 얼어 보이는 점은 alert 도 같은 한계이므로 D-13 위반은 아니라고 봄(사람 차례 탭은 엄격이라 글 넣기도 거절, 읽기·dialog dismiss 는 됨). 다시 볼 조건 문서에 적기 권장"
