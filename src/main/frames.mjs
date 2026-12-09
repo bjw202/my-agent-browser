@@ -78,10 +78,15 @@ export function viewKeep(lines, v) {
   if (!v || !Array.isArray(v.nodes) || !(v.vh > 0)) return null
   const lo = v.scrollY
   const hi = v.scrollY + v.vh
-  const nodes = v.nodes.map((n) => ({ role: axRole(n.role), name: normName(n.name), top: n.top, bottom: n.bottom }))
+  // 가로도 본다(M10-7 must 1): 화면 너비를 알 때(vw>0) 가로로 화면 밖인 줄(left:5000px 등)도 뺀다. 가로로 뺀 줄이 하나라도 있으면 side 가 켜져 끝 안내가 붙는다.
+  const loX = Number(v.scrollX) || 0
+  const hiX = loX + (Number(v.vw) || 0)
+  const useX = v.vw > 0
+  const nodes = v.nodes.map((n) => ({ role: axRole(n.role), name: normName(n.name), top: n.top, bottom: n.bottom, left: n.left, right: n.right }))
   const dec = new Array(lines.length).fill(null)
   let p = 0
   let matched = 0
+  let side = false
   for (let i = 0; i < lines.length; i++) {
     const k = lineKey(lines[i].raw)
     if (!k) continue
@@ -90,7 +95,12 @@ export function viewKeep(lines, v) {
       if (n.role !== k.role || !nameFits(k.name, n.name)) continue
       p = j + 1
       matched++
-      if (n.top != null) dec[i] = n.bottom > n.top ? n.bottom > lo && n.top < hi : n.top >= lo && n.top < hi
+      if (n.top != null) {
+        const inY = n.bottom > n.top ? n.bottom > lo && n.top < hi : n.top >= lo && n.top < hi
+        const inX = !useX || n.left == null ? true : n.right > n.left ? n.right > loX && n.left < hiX : n.left >= loX && n.left < hiX
+        dec[i] = inY && inX
+        if (inY && !inX) side = true
+      }
       break
     }
   }
@@ -112,22 +122,23 @@ export function viewKeep(lines, v) {
     let ind = lines[i].indent
     for (let j = i - 1; j >= 0 && ind > 0; j--) if (lines[j].raw.trim() && lines[j].indent < ind) { keep[j] = true; ind = lines[j].indent }
   }
-  return { keep, cut: keep.some((x, i) => !x && lines[i].raw.trim()) }
+  return { keep, cut: keep.some((x, i) => !x && lines[i].raw.trim()), side }
 }
 // 끝 안내 한 줄: 아래에 더 있을 때(쪽이 지금 화면 아래로 더 이어질 때) 반드시. 위만 잘렸으면 위쪽 안내.
-export function moreHint(v, { frame = false } = {}) {
+export function moreHint(v, { frame = false, side = false } = {}) {
   if (!v) return null
   const r = (x) => Math.round(Number(x) || 0)
   const where = `지금 위치 scrollY=${r(v.scrollY)}px, ${frame ? '칸 ' : ''}화면 높이 ${r(v.vh)}px, ${frame ? '칸 ' : ''}쪽 높이 ${r(v.pageH)}px`
   if (v.pageH > v.scrollY + v.vh + 2) return `- (${frame ? '칸 안 ' : ''}아래에 더 있음: ${where}. 아래를 보려면 scroll down 한 뒤 snapshot, 쪽 전체는 snapshot --full)`
   if (v.scrollY > 2) return `- (${frame ? '칸 안 ' : ''}위에 더 있음: ${where}. 위를 보려면 scroll up 한 뒤 snapshot, 쪽 전체는 snapshot --full)`
+  if (side) return `- (${frame ? '칸 안 ' : ''}가로로 화면 밖인 줄을 뺐음: ${where}, ${frame ? '칸 ' : ''}화면 너비 ${r(v.vw)}px. 쪽 전체는 snapshot --full)`
   return null
 }
 
 // ── 다시 쓸 선택자 loc= (M10-4, G12·G18) ──
 // 스냅숏 줄 중 "쪽 전체에서 하나로 정해지는" 것에만 `loc=` 를 붙인다(화면 밖·숨은 요소도 세어, 다음 호출이 다른 요소에 걸리지 않게). 쪽 DOM 은 바꾸지 않고 viewInfoOf 가 읽어 준 것만 쓴다.
 // 줄과 요소는 (역할, 이름이 정확히 같은) 묶음의 수가 줄·요소에서 같을 때만 차례로 짝짓는다(수가 다르면 그 묶음은 붙이지 않는다). 칸(iframe) 안 줄에는 붙이지 않는다(칸 정체를 loc 글자에 담을 수 없어, 받으면 주 문서로 가 엉뚱한 요소를 누를 수 있다).
-// loc 글자는 href·id·name·역할·이름(쪽 글)에서만 만든다. 칸 값(value)·비밀번호 칸은 쓰지 않는다. 로그인한 탭에서는 href 를 싣지 않는다(주소 속 표 값이 새지 않게).
+// loc 글자는 href·id·name·역할·이름(쪽 글)에서만 만든다. 칸 값(value)·비밀번호 칸은 쓰지 않는다. <input> 은 value 가 접근성 이름이 되므로(submit·button 등) loc=role 이름에 쓰지 않는다(M10-7 must 5). 로그인한 탭에서는 href 를 싣지 않는다(주소 속 표 값이 새지 않게).
 const LOC_ROLES = new Set(['link', 'button', 'checkbox', 'radio', 'menuitem', 'tab', 'switch', 'option', 'textbox', 'searchbox', 'combobox'])
 const LOC_ENTRY_ROLES = new Set(['textbox', 'searchbox', 'combobox']) // 글자를 넣는 칸은 css 로만(find 로 채우면 엉뚱한 칸에 들어갈 수 있다)
 const LOC_TOKEN = /^[^\s"'\\[\],`]{1,150}$/
@@ -170,7 +181,7 @@ export function locFor(lines, v, { strict = false } = {}) {
       if (role === 'link' && !strict && d.tag === 'a' && d.href !== undefined && LOC_TOKEN.test(d.href) && !SECRET_HREF.test(d.href) && cnt.hrefs.get(d.href) === 1) loc = `href:${d.href}`
       else if (d.id && LOC_IDENT.test(d.id) && cnt.ids.get(d.id) === 1) loc = `css:#${d.id}`
       else if (d.name && LOC_TOKEN.test(d.name) && /^[a-z][a-z0-9]*$/.test(d.tag ?? '') && cnt.names.get(`${d.tag}\u0000${d.name}`) === 1) loc = `css:${d.tag}[name="${d.name}"]`
-      else if (!LOC_ENTRY_ROLES.has(role) && name !== '' && name === name.trim() && LOC_NAME.test(name) && nodes.length === 1) loc = `role:${role}[name="${name}"]`
+      else if (!LOC_ENTRY_ROLES.has(role) && d.tag !== 'input' && name !== '' && name === name.trim() && LOC_NAME.test(name) && nodes.length === 1) loc = `role:${role}[name="${name}"]`
       if (loc) out.set(li, loc)
     })
   }
@@ -179,15 +190,29 @@ export function locFor(lines, v, { strict = false } = {}) {
 // `[ref=e5]` 꼴 대괄호 안 ref 뒤에 loc 를 붙인다(ref 가 없으면 그대로)
 export const withLoc = (raw, loc) => raw.replace(/\bref=e\d+(?=[,\]])/, (m) => `${m}, loc=${loc}`)
 
+// 관문 앞 자르기 막기(M10-7 must 6, 조정자 판정): 쪽·사람 글을 80자 등으로 자르는 자리는 먼저 자르지 않고 "여기서 n자로 자름" 표지로 싸 둔다.
+// 마지막 출력 관문(commands 의 gate)이 온 글로 가린 뒤 표지를 풀며 자른다 — 경계에 걸친 비밀번호 앞 조각이 남지 않는다. 표지는 관문을 지나기 전 글에만 있다.
+const CLIP_RE = /\uE000(\d+)\uE001([\s\S]*?)\uE002/g
+export const clipMark = (text, n) => `\uE000${n}\uE001${String(text ?? '')}\uE002`
+export const resolveClips = (v) => {
+  if (typeof v === 'string') return v.includes('\uE000') ? v.replace(CLIP_RE, (_, n, t) => t.slice(0, Number(n))) : v
+  if (Array.isArray(v)) return v.map(resolveClips)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveClips(x)]))
+  return v
+}
 const sameArr = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
-const clean = (s, n) => String(s ?? '').replace(/["\r\n]+/g, ' ').trim().slice(0, n)
+// clip 이 있으면(commands 가 clipMark 를 넘김) 자르지 않고 표지로 싼다: 칸 이름·출처는 쪽 글이라 관문이 온 글로 가린 뒤 자른다
+const clean = (s, n, clip) => {
+  const t = String(s ?? '').replace(/["\r\n]+/g, ' ').trim()
+  return clip ? clip(t, n) : t.slice(0, n)
+}
 
 // 칸 머리 줄: `- frame "이름" (출처) [ref=eN]:`
-export function headerLine(indent, { name, origin, ref }) {
+export function headerLine(indent, { name, origin, ref }, clip = null) {
   const parts = ['- frame']
-  const n = clean(name, 60)
+  const n = clean(name, 60, clip)
   if (n) parts.push(`"${n}"`)
-  const o = clean(origin, 80)
+  const o = clean(origin, 80, clip)
   if (o) parts.push(`(${o})`)
   if (ref) parts.push(`[ref=${ref}]`)
   return `${' '.repeat(indent)}${parts.join(' ')}:`
@@ -255,7 +280,7 @@ function makeLock() {
 }
 
 // inputKind(args): 글자를 넣는 명령인지 가르는 commands 의 판정(넣는 순간 확인 M9-5 와 같은 기준). messages: 거절 글(commands 의 것).
-export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () => null, messages = {}, gateFor = null }) {
+export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () => null, targetOf = (a) => a[1], messages = {}, gateFor = null, clip = null }) {
   const cfg = { ...STITCH_DEFAULTS, ...opts }
   const IN = { timeoutMs: 10_000 } // 앱이 칸을 옮기며 하는 일 하나의 시간 한도(D-14: 60초 넘게 멈춘 명령 없음)
   const states = new Map()
@@ -289,19 +314,72 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     if (tabs.sawPasswordOf?.(id) === true && typeof tabs.focusPlainOf === 'function' && !(await tabs.focusPlainOf(id))) return refuse // 비밀번호 칸이 있었던 탭만: 주 문서 초점이 일반 입력 칸이 아니면 확인 못 함(M9-5 와 같은 기준)
     return null
   }
+  // 넣기 명령 확인 한 자리(M10-7 must 8, 주인 결정 "모든 넣기를 한 자리에서"): 글자를 넣는 명령(commands 의 inputKind 가 null 이 아닌 모든 명령)은 이 함수 하나로
+  // 세대와 상관없이 늘 대상 칸을 확인하고, 모르면 보내지 않는다. 종류 셋: target(선택자·ref 로 고른 칸: 엔진에 속성 type 을 물음, 칸 안 ref 도 같은 길),
+  // focus(초점 칸: focusUnsafe), find(find … fill|type: 어느 칸이 걸릴지 미리 모르므로 그 순간 비밀번호 칸이 하나라도 있으면 거절). target·find 는 비밀번호 칸이 한 번도 없던 탭이면 엔진 물음 없이 통과한다. 모르는 종류는 거절(새 넣기 명령이 생겨도 닫힌 채 시작).
+  // 이 확인부터 송신까지는 탭 독점 자물쇠 안이다(sharedRun 이 inputKind 가 있는 명령을 독점으로 지나게 한다). 확인 함수가 없는 가짜 탭은 앞 단계 확인에 맡긴다.
+  const verifyInput = async (id, endpoint, args, o, kind) => {
+    const refuse = { code: 'secret_input', error: messages.secretInput ?? SECRET_FRAME_INPUT_MSG }
+    if (kind === 'focus') {
+      const bad = await focusUnsafe(id, args, o)
+      return bad ? { stop: bad } : null
+    }
+    const hasInfo = typeof tabs.passwordInfo === 'function'
+    const saw = tabs.sawPasswordOf?.(id) === true
+    if (!hasInfo && !saw) return null // 확인 함수가 없는 가짜 탭
+    if (kind === 'find') {
+      if (!hasInfo) return null
+      const info = await tabs.passwordInfo(id)
+      if (!info || info.count > 0 || saw) return { stop: { code: 'secret_input', error: messages.findFill ?? refuse.error } }
+      return null
+    }
+    if (kind === 'target') {
+      // 모든 프레임에 비밀번호 칸이 지금 하나도 없고 있었던 적도 엄격 표지도 없으면 대상은 비밀번호 칸일 수 없다(엔진 물음 없이 통과). 하나라도 있거나 모르면 엔진에 속성 type 을 묻는다.
+      if (hasInfo) {
+        const info = await tabs.passwordInfo(id)
+        if (!info) return { stop: { code: 'secret_unreadable', error: messages.unconfirmed ?? SECRET_FRAME_INPUT_MSG } }
+        if (info.count === 0 && !saw && !tabs.strictOf?.(id)) return null
+      }
+      const t = targetOf(args)
+      if (typeof t !== 'string' || t === '') return { stop: refuse }
+      let ty
+      try {
+        ty = await sendRaw(id, endpoint, ['get', 'attr', t, 'type'], { cwd: o?.cwd, timeoutMs: IN.timeoutMs, deadline: o?.deadline })
+      } catch {
+        ty = null
+      }
+      if (!ty?.success) {
+        // 엔진이 모르는 ref·마감이면 어차피 이 입력도 같은 이유로 실패한다: 그 답을 그대로 돌려 준다(안내 글을 바꾸는 길을 그대로 탄다)
+        if (ty?.mabCode === DEADLINE_CODE || /^Unknown ref: /.test(String(ty?.error ?? '').trim())) return { reply: ty }
+        return { stop: { code: 'secret_unreadable', error: messages.unconfirmed ?? SECRET_FRAME_INPUT_MSG } }
+      }
+      return /password/i.test(JSON.stringify(ty.data ?? '')) ? { stop: refuse } : null
+    }
+    return { stop: refuse }
+  }
+  const DEAD = Symbol('dead')
+  // 확인이 마감 안에서만 돈다(M10-7 must 9): 마감까지 못 끝내면 엔진에 보내지 않고 마감 답으로 돌아온다
+  const within = (dl, p) =>
+    new Promise((resolve) => {
+      const t = dl == null ? null : setTimeout(() => resolve(DEAD), Math.max(0, dl - Date.now()))
+      t?.unref?.()
+      p.then(
+        (v) => (clearTimeout(t), resolve(v)),
+        () => (clearTimeout(t), resolve({ stop: { code: 'secret_input', error: messages.secretInput ?? SECRET_FRAME_INPUT_MSG } })),
+      )
+    })
   const rawRun = (id, endpoint, args, o) => {
     const gate = () => (gateFor && !o?.cleanup ? gateFor(id, o?.user ?? args, !!o?.helper, o?.gctx) : null)
     const stop = gate()
     if (stop) return Promise.resolve(stopped(o, stop))
-    if (!o?.helper && !o?.cleanup && inputKind(args) === 'focus') {
-      return focusUnsafe(id, args, o)
-        .catch(() => ({ code: 'secret_input', error: messages.secretInput ?? 'secret_input' }))
-        .then((bad) => {
-          const again = bad ?? gate() // 확인하는 사이 생긴 사람 차례·대화 상자도 한 번 더 본다
-          return again ? stopped(o, again) : sendRaw(id, endpoint, args, o)
-        })
-    }
-    return sendRaw(id, endpoint, args, o)
+    const kind = !o?.helper && !o?.cleanup ? inputKind(args) : null
+    if (!kind) return sendRaw(id, endpoint, args, o)
+    return within(o?.deadline, verifyInput(id, endpoint, args, o, kind)).then((bad) => {
+      if (bad === DEAD) return deadlineFail()
+      if (bad?.reply) return bad.reply
+      const again = bad?.stop ?? gate() // 확인하는 사이 생긴 사람 차례·대화 상자도 한 번 더 본다
+      return again ? stopped(o, again) : sendRaw(id, endpoint, args, o)
+    })
   }
   const sendRaw = (id, endpoint, args, o) => {
     const dl = o?.deadline
@@ -347,8 +425,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     return r === LOCK_TIMEOUT ? deadlineFail() : r
   }
   const sharedRun = (id, endpoint, args, o) => {
-    // 초점에 글자를 넣는 명령은 같은 탭의 앞 일(공유로 엔진에 줄 선 것 포함)이 끝난 뒤에 대상을 확인해야 하므로 독점으로 지난다(M10-1-gen, 앞 일 뒤에 생긴 칸의 초점을 놓치지 않게).
-    const mode = inputKind(args) === 'focus' && !o?.helper ? 'exclusive' : 'shared'
+    // 글자를 넣는 모든 명령(target·focus·find)은 같은 탭의 앞 일(공유로 엔진에 줄 선 것 포함)이 끝난 뒤에 대상을 확인해야 하므로 독점으로 지난다(M10-1-gen 에서 focus, M10-7 에서 전체).
+    const mode = inputKind(args) && !o?.helper ? 'exclusive' : 'shared'
     return guard(
       stateOf(id).lock[mode](() => {
         // 마감은 자물쇠를 기다렸든 안 기다렸든 같다: 이미 지났으면 엔진에 보내지 않고, 남았으면 엔진 한도는 남은 시간 안(D-14)
@@ -638,7 +716,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     st.fmap = fmap
     st.gen = gen
     st.snapArgs = snapArgs
-    const hint = viewOn ? moreHint(vi) : null
+    const hint = viewOn ? moreHint(vi, { side: !!out.side }) : null
     const text = (hint ? [...out, hint] : out).join('\n')
     const refs = pruneRefs({ ...frameRefs, ...(mainData.refs ?? {}) }, viewOn && vi ? text : null)
     return { ...r0, data: { ...mainData, refs, snapshot: text } }
@@ -651,13 +729,13 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const locs = locFor(lines, vi, { strict })
     if (!vk && locs.size === 0) return r0
     const out = lines.map((l, i) => (locs.has(i) ? withLoc(l.raw, locs.get(i)) : l.raw)).filter((_, i) => !vk || vk.keep[i])
-    const hint = vk ? moreHint(vi) : null
+    const hint = vk ? moreHint(vi, { side: vk.side }) : null
     const text = (hint ? [...out, hint] : out).join('\n')
     return { ...r0, data: { ...r0.data, refs: vk ? pruneRefs(r0.data?.refs, text) : r0.data?.refs, snapshot: text } }
   }
 
   // path 칸의 스냅숏 글 text 를 이은 줄들로 바꾼다. 칸 줄은 머리 줄 + 들여 쓴 안쪽으로.
-  async function expand(c, path, chain, text, heads, vnode = null) {
+  async function expand(c, path, chain, text, heads, vnode = null, cnts = []) {
     const lines = parseSnapshot(text)
     register(c.map, path, chain, c.snapArgs, lines)
     const tops = topIframes(lines)
@@ -687,6 +765,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
       const block = lines.slice(t.i + 1, t.end)
       const kidView = vnode && Array.isArray(vnode.kids) && vnode.kids.length === tops.length ? vnode.kids[k] : null
       let inner
+      let innerSide = false
       const complete = block.length > 0 && !block.some((l) => l.isIframe)
       let name = ident?.name ?? head?.name ?? ''
       if (complete) {
@@ -695,27 +774,30 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         register(c.map, [...path, k], sub, c.snapArgs, parseSnapshot(inner.join('\n')))
         const ik = kidView && c.cut !== false ? viewKeep(parseSnapshot(inner.join('\n')), kidView) : null // 칸 안 줄도 그 칸의 화면 안만
         if (ik) inner = inner.filter((_, x) => ik.keep[x])
+        innerSide = !!ik?.side
       } else if (c.enter && path.length < (c.maxDepth ?? 6)) {
         const e = await c.enter(path, text, k)
         if (e.error) inner = [`- (칸 안을 읽지 못함: ${e.error})`]
         else {
           if (!name && e.name) name = e.name
-          inner = await expand(c, [...path, k], sub, e.text, head?.kids, kidView)
+          inner = await expand(c, [...path, k], sub, e.text, head?.kids, kidView, [...cnts, tops.length])
+          innerSide = !!inner.side
         }
       } else inner = ['- (칸 안을 읽지 못함: 너무 깊거나 칸이 너무 많습니다)']
       if (kidView && c.cut !== false && !inner.some((l) => l.includes('칸 안을 읽지 못함'))) {
-        const fh = moreHint(kidView, { frame: true })
+        const fh = moreHint(kidView, { frame: true, side: innerSide })
         if (fh) inner.push(fh)
       }
       if (t.ref && c.fmap) {
         const op = [...path, k]
         const old = c.fmap.get(t.ref)
-        c.fmap.set(t.ref, { path: op, chain: sub, ref: t.ref, name, origin: head?.origin, poison: (old && !sameArr(old.path, op)) || old?.poison === true || sub.some((x) => !x) })
+        c.fmap.set(t.ref, { path: op, chain: sub, cnts: [...cnts, tops.length], ref: t.ref, name, origin: head?.origin, poison: (old && !sameArr(old.path, op)) || old?.poison === true || sub.some((x) => !x) })
       }
-      out.push(headerLine(t.indent, { name, origin: head?.origin, ref: t.ref }))
+      out.push(headerLine(t.indent, { name, origin: head?.origin, ref: t.ref }, clip))
       for (const l of inner) out.push(l.trim() ? ' '.repeat(t.indent + 2) + l : l)
       i = t.end
     }
+    out.side = !!vk?.side // 이 칸 문서에서 가로로 화면 밖이라 뺀 줄이 있었나(끝 안내용)
     return out
   }
 
@@ -792,8 +874,34 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     return heads
   }
 
+  // 칸 문서의 화면 정보(M10-7 must 2): 맨 문서의 viewInfoOf 에서 칸 쪽 차례(path)로 kids 를 따라 내려간다. 칸 쪽 iframe 수가 snapshot 때와 다르면 짝을 못 믿으니 null(자르지 않음).
+  const viewOfEnt = (vi, ent) => {
+    let v = vi
+    const cn = ent?.cnts
+    if (!v || !Array.isArray(cn) || cn.length !== ent.path.length) return null
+    for (let d = 0; d < ent.path.length; d++) {
+      if (!Array.isArray(v.kids) || v.kids.length !== cn[d]) return null
+      v = v.kids[ent.path[d]]
+      if (!v) return null
+    }
+    return v
+  }
+  // `frame @eN` 으로 칸을 고른 뒤 엔진이 뜬 snapshot 도 그 칸의 화면 안만 남긴다(칸 쪽 읽기 실패·못 맞춤이면 엔진 답 그대로)
+  async function trimCtx(id, r, ent) {
+    if (!r?.success || typeof r.data?.snapshot !== 'string') return r
+    const vi = await Promise.resolve(tabs.viewInfoOf?.(id)).catch(() => null)
+    const vnode = viewOfEnt(vi, ent)
+    const lines = parseSnapshot(r.data.snapshot)
+    const vk = vnode ? viewKeep(lines, vnode) : null
+    if (!vk) return r
+    const out = lines.filter((_, i) => vk.keep[i]).map((l) => l.raw)
+    const hint = moreHint(vnode, { frame: true, side: vk.side })
+    const text = (hint ? [...out, hint] : out).join('\n')
+    return { ...r, data: { ...r.data, refs: pruneRefs(r.data.refs, text), snapshot: text } }
+  }
+
   // snapshot --frame @eN: 칸 머리 줄의 ref 가 가리키는 칸의 글만(그 안 칸은 들여 이어 붙임). 엔진 snapshot 에는 이 옵션이 없어 앱이 칸 정체로 찾아 들어가 떠 온다.
-  async function frameView(id, endpoint, tok, rest, o) {
+  async function frameView(id, endpoint, tok, rest, o, fullPage = false) {
     const st = stateOf(id)
     const dl = o?.deadline
     const rawC = rawCFor(id, endpoint, dl == null ? undefined : dl + CLEANUP_MS, jobOf(o))
@@ -810,13 +918,18 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         const map = new Map()
         const fmap = new Map()
         const c = { id, endpoint, args: rest, map, fmap, snapArgs: rest, frameRefs: S.frameRefs, enter: S.enter, call: (a) => S.raw(a, IN), maxDepth: cfg.maxDepth }
-        const inner = await expand(c, ent.path, ent.chain, w.text, headsFor(id, ent.chain))
+        // 화면 안만(M10-7 must 2): 칸 문서 화면 정보를 읽어 이 칸의 화면 밖 줄을 뺀다(--full 이면 자르지 않는다)
+        const vi = fullPage ? null : await Promise.resolve(tabs.viewInfoOf?.(id)).catch(() => null)
+        const vnode = viewOfEnt(vi, ent)
+        const inner = await expand(c, ent.path, ent.chain, w.text, headsFor(id, ent.chain), vnode, ent.cnts ?? [])
         if (expired(dl)) return deadlineFail()
-        const out = [headerLine(0, { name: ent.name, origin: ent.origin, ref: tok.replace(/^@/, '') }), ...inner.map((l) => (l.trim() ? '  ' + l : l))]
+        const fh = vnode && !inner.some((l) => l.includes('칸 안을 읽지 못함')) ? moreHint(vnode, { frame: true, side: inner.side }) : null
+        const out = [headerLine(0, { name: ent.name, origin: ent.origin, ref: tok.replace(/^@/, '') }, clip), ...inner.map((l) => (l.trim() ? '  ' + l : l)), ...(fh ? ['  ' + fh] : [])]
         st.map = new Map([...(st.map ?? []), ...map])
         st.fmap = new Map([...(st.fmap ?? []), ...fmap])
-        const refs = { ...S.frameRefs, ...(w.data?.refs ?? {}) }
-        return { success: true, data: { ...(w.data ?? {}), refs, snapshot: out.join('\n') } }
+        const text = out.join('\n')
+        const refs0 = { ...S.frameRefs, ...(w.data?.refs ?? {}) }
+        return { success: true, data: { ...(w.data ?? {}), refs: vnode ? pruneRefs(refs0, text) : refs0, snapshot: text } }
       } finally {
         await back(st, rawC, expired(dl))
         st.stale = true
@@ -906,7 +1019,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         const tok = String(eq ? args[fi].slice(8) : (args[fi + 1] ?? ''))
         if (!/^@?e\d+$/.test(tok)) return failR('--frame 에는 칸 머리 줄(- frame …)의 ref(@eN)만 쓸 수 있습니다. mab --tab <id> snapshot 으로 보고 고르세요')
         const rest = args.filter((_, i) => i !== fi && (eq || i !== fi + 1))
-        return frameView(id, endpoint, tok.startsWith('@') ? tok : '@' + tok, rest, o)
+        return frameView(id, endpoint, tok.startsWith('@') ? tok : '@' + tok, rest, o, fullPage)
       }
     }
     const at = st.map ? refIndex(args) : -1
@@ -919,7 +1032,9 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     if (cmd === 'snapshot') {
       const sel = args.some((a, i) => i > 0 && (a === '-s' || a === '--selector' || a.startsWith('--selector=') || a === '--delta' || a === '--frame'))
       if (!sel && !st.ctx) return stitch(id, endpoint, args, o, !fullPage)
+      const ctxEnt = !sel && !fullPage ? st.ctxEnt : null // `frame @eN` 으로 고른 칸이면 그 칸의 화면 안만(M10-7 must 2)
       st.map = null
+      if (ctxEnt) return trimCtx(id, await sharedRun(id, endpoint, args, o), ctxEnt)
     }
     return sharedRun(id, endpoint, args, o)
   }
@@ -931,6 +1046,8 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     forget(id) {
       states.delete(id)
     },
+    // `frame @eN` 으로 고른 칸(앱이 정체로 기억한 것). 이름·번호로 고른 칸이나 고르지 않았으면 null
+    ctxEntOf: (id) => states.get(id)?.ctxEnt ?? null,
     // 시험·보고용
     stateOf,
   }

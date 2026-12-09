@@ -567,17 +567,25 @@ export const TASKS = {
   // ── M10-2 (S12 기준 재기). 에이전트처럼 스냅숏을 읽어 고를 것을 찾고(eval 지름길 없음), 판정은 따로 읽은 값과 견준다. 읽기·누르기만(제출·로그인 없음). ──
   // T14: books.toscrape.com 의 Poetry 분류 → 목록에서 Olio → 상세 표의 UPC·가격(세금 전)·재고. 판정은 같은 상세 쪽을 fetch 로 따로 읽어 견줌.
   async T14(d) {
-    const snapOf = async (p) => String((await d.run(p, ['snapshot'])).snapshot ?? '')
+    const snapOf = async (p, ...extra) => String((await d.run(p, ['snapshot', ...extra])).snapshot ?? '')
+    // 에이전트가 하듯(M10-7 must 10): 기본 snapshot 끝에 "쪽 전체는 snapshot --full" 안내가 있고 찾는 것이 없으면 안내대로 snapshot --full 로 다시 읽는다. eval 로 답만 뽑지 않는다.
+    const hintFull = (t) => /snapshot --full\)\s*$/.test(String(t).trim())
+    const readUntil = async (p, ok) => {
+      let t = await snapOf(p)
+      if (!ok(t) && hintFull(t)) t = await snapOf(p, '--full')
+      return t
+    }
     const p = await d.newPage(BOOKS)
-    const s1 = await snapOf(p)
+    const s1 = await readUntil(p, (t) => refOf(t, 'link', 'Poetry'))
     const poetry = refOf(s1, 'link', 'Poetry')
     must(poetry, `첫 쪽 snapshot 에 Poetry 링크가 없음: ${s1.slice(0, 200)}`)
     await d.run(p, ['click', `@${poetry}`])
-    const s2 = await snapOf(p)
+    const s2 = await readUntil(p, (t) => refOf(t, 'link', 'Olio'))
     const olio = refOf(s2, 'link', 'Olio', { after: 'heading "Olio"' }) ?? refOf(s2, 'link', 'Olio')
     must(olio, `Poetry 목록 snapshot 에 Olio 링크가 없음: ${s2.slice(0, 200)}`)
     await d.run(p, ['click', `@${olio}`])
-    const s3 = await snapOf(p)
+    const complete = (t) => ['UPC', 'Price (excl. tax)', 'Availability'].every((k) => bookRowsFromSnapshot(t)[k])
+    const s3 = await readUntil(p, complete)
     const got = bookRowsFromSnapshot(s3)
     const url = (await d.run(p, ['get', 'url'])).url
     must(/olio/i.test(url), `상세 쪽 주소 ${url}`)

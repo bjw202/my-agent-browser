@@ -84,7 +84,7 @@ const elementProbeCode = (selector) => `((sel) => {
 // 후보 글은 요소 글 앞 80자만: 칸·글상자·선택 상자는 값(value)을 읽지 않고 aria-label·placeholder·name·id 만, 비밀번호 칸은 후보에서 뺀다. 숨은 요소는 글을 싣지 않는다.
 const candidatesCode = (selector) => `((sel) => {
   const shown = (e) => { try { const r = e.getClientRects(); if (!r.length) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && (r[0].width > 0 || r[0].height > 0) } catch { return false } }
-  const clip = (s) => String(s || '').replace(/\\s+/g, ' ').trim().slice(0, 80)
+  const clip = (s) => String(s || '').replace(/\\s+/g, ' ').trim().slice(0, 1000) // 넉넉히 읽고 80자 자르기는 commands 가 관문 뒤에(M10-7 must 6)
   const textOf = (e) => { let out = ''; const w = (n) => { if (out.length > 400) return; for (const c of n.childNodes) { if (c.nodeType === 3) out += c.nodeValue + ' '; else if (c.nodeType === 1 && !/^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|OPTION|NOSCRIPT)$/.test(c.tagName)) w(c) } }; w(e); return out }
   const label = (e) => { const t = e.tagName.toLowerCase(); return t === 'input' || t === 'textarea' || t === 'select' ? clip(e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.getAttribute('name') || e.id) : clip(e.getAttribute('aria-label') || textOf(e) || e.getAttribute('title')) }
   let all = []
@@ -762,15 +762,15 @@ export class TabManager extends EventEmitter {
         const cssW = size?.width ?? lay?.clientWidth
         const rawW = Number(snap.documents[0]?.contentWidth)
         const dpr = cssW > 0 && rawW > 0 ? Math.max(1, Math.round((rawW / cssW) * 4) / 4) : 1
-        const build = async (di, vh) => {
+        const build = async (di, vh, vw) => {
           const d = snap.documents[di]
           const nd = d?.nodes
           if (!d || !nd || !Array.isArray(nd.backendNodeId) || !Array.isArray(d.layout?.nodeIndex)) return null
-          const boxOf = new Map() // backendNodeId → [위, 아래]
+          const boxOf = new Map() // backendNodeId → [위, 아래, 왼쪽, 오른쪽](문서 좌표, CSS 픽셀)
           d.layout.nodeIndex.forEach((ni, k) => {
             const b = d.layout.bounds?.[k]
             const bid = nd.backendNodeId[ni]
-            if (Array.isArray(b) && b.length >= 4 && bid != null) boxOf.set(bid, [b[1] / dpr, (b[1] + b[3]) / dpr])
+            if (Array.isArray(b) && b.length >= 4 && bid != null) boxOf.set(bid, [b[1] / dpr, (b[1] + b[3]) / dpr, b[0] / dpr, (b[0] + b[2]) / dpr])
           })
           // M10-4: 다시 쓸 선택자(loc=)용. 읽기만 하고 href·id·name·type 네 속성만 꺼낸다(value 등 나머지 속성은 밖으로 내지 않는다).
           // 쪽 전체(화면 밖·숨은 요소 포함)에서 같은 href 의 a·같은 id·같은 태그+name 이 몇 개인지 센다(받는 쪽 CSS 가 찾는 범위와 같다).
@@ -778,8 +778,8 @@ export class TabManager extends EventEmitter {
           const cnt = { hrefs: new Map(), ids: new Map(), names: new Map() }
           const bump = (m, k) => m.set(k, (m.get(k) ?? 0) + 1)
           for (let ni = 0; ni < nd.nodeName.length; ni++) {
-            const at = nd.attributes?.[ni]
-            if (!Array.isArray(at) || at.length === 0) continue
+            const at = nd.attributes?.[ni] ?? []
+            if (!Array.isArray(at)) continue
             const tag = s(nd.nodeName[ni]).toLowerCase()
             const o = { tag }
             for (let k = 0; k + 1 < at.length; k += 2) {
@@ -800,11 +800,11 @@ export class TabManager extends EventEmitter {
             if (s(nd.nodeName[ni]).toLowerCase() !== 'iframe' && s(nd.nodeName[ni]).toLowerCase() !== 'frame') continue
             const sub = cd.get(ni)
             const box = boxOf.get(nd.backendNodeId[ni])
-            kids.push(sub === undefined || !box ? null : await build(sub, box[1] - box[0]))
+            kids.push(sub === undefined || !box ? null : await build(sub, box[1] - box[0], box[3] - box[2]))
           }
           let ax = null
           try {
-            ax = await dbg.sendCommand('Accessibility.getFullAXTree', di === 0 ? {} : { frameId: d.frameId })
+            ax = await dbg.sendCommand('Accessibility.getFullAXTree', di === 0 ? {} : { frameId: s(d.frameId) })
           } catch {
             return null
           }
@@ -817,19 +817,69 @@ export class TabManager extends EventEmitter {
             seen.add(n.nodeId)
             if (!n.ignored) {
               const b = n.backendDOMNodeId != null ? boxOf.get(n.backendDOMNodeId) : null
-              nodes.push({ role: String(n.role?.value ?? ''), name: String(n.name?.value ?? ''), top: b ? b[0] : null, bottom: b ? b[1] : null, dom: n.backendDOMNodeId != null ? (domOf.get(n.backendDOMNodeId) ?? null) : null })
+              nodes.push({ role: String(n.role?.value ?? ''), name: String(n.name?.value ?? ''), top: b ? b[0] : null, bottom: b ? b[1] : null, left: b ? b[2] : null, right: b ? b[3] : null, dom: n.backendDOMNodeId != null ? (domOf.get(n.backendDOMNodeId) ?? null) : null })
             }
             for (const c of n.childIds ?? []) walk(byId.get(c))
           }
           for (const n of ax.nodes) if (!n.parentId) walk(n)
-          return { scrollY: Number(d.scrollOffsetY ?? 0), vh: vh ?? 0, pageH: Number(d.contentHeight ?? 0), nodes, kids, count: cnt }
+          // DOMSnapshot 의 쪽 크기·스크롤은 기기 픽셀(레티나 2배)이라 위 좌표와 같이 CSS 픽셀로 나눈다(칸 문서는 아래에서 덮어쓰지 않으므로 여기서 맞춘다)
+          return { scrollY: Number(d.scrollOffsetY ?? 0) / dpr, scrollX: Number(d.scrollOffsetX ?? 0) / dpr, vh: vh ?? 0, vw: vw ?? 0, pageH: Number(d.contentHeight ?? 0) / dpr, nodes, kids, count: cnt }
         }
-        const main = await build(0, lay?.clientHeight)
+        const main = await build(0, lay?.clientHeight, lay?.clientWidth)
         if (main && lm) {
           if (vis && Number.isFinite(vis.pageY)) main.scrollY = vis.pageY
+          if (vis && Number.isFinite(vis.pageX)) main.scrollX = vis.pageX
           if (size && Number.isFinite(size.height)) main.pageH = size.height
         }
         return main
+      } catch {
+        return null
+      } finally {
+        if (mine) try { dbg.detach() } catch {}
+      }
+    }
+    return Promise.race([run(), limit]).finally(() => clearTimeout(timer))
+  }
+
+  // M10-7(must 4): `frame @eN` 으로 고른 칸 문서 안에서 CSS 선택자에 맞는 요소 수. 엔진의 get count 는 고른 칸을 따르지 않고 주 문서를 세므로(2026-12-09 확인) 탭 디버거의 DOM 읽기로 센다(쪽 DOM·스크립트 불변).
+  // ent: 앱이 기억한 칸 { path(칸 쪽 차례), cnts(그 칸 쪽 iframe 수) }. 돌려주는 것: 수(정수), CSS 가 아니면 { css: false }, 칸을 못 찾음·못 읽음·짝이 안 맞음이면 null.
+  async frameCountOf(id, ent, selector, timeoutMs = 4000) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!wc || wc.isDestroyed() || tab.basicAuth || !ent || !Array.isArray(ent.path) || !Array.isArray(ent.cnts) || ent.cnts.length !== ent.path.length) return null
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = async () => {
+      const dbg = wc.debugger
+      const mine = !dbg.isAttached()
+      try {
+        if (mine) dbg.attach('1.3')
+        const { root } = await dbg.sendCommand('DOM.getDocument', { depth: -1, pierce: true })
+        const iframesOf = (doc) => {
+          const out = []
+          const walk = (n) => {
+            for (const c of [...(n.shadowRoots ?? []), ...(n.children ?? [])]) {
+              const nm = String(c.nodeName ?? '').toLowerCase()
+              if (nm === 'iframe' || nm === 'frame') out.push(c)
+              else walk(c)
+            }
+          }
+          walk(doc)
+          return out
+        }
+        let doc = root
+        for (let d = 0; d < ent.path.length; d++) {
+          const ifs = iframesOf(doc)
+          if (ifs.length !== ent.cnts[d]) return null
+          doc = ifs[ent.path[d]]?.contentDocument
+          if (!doc) return null
+        }
+        try {
+          const q = await dbg.sendCommand('DOM.querySelectorAll', { nodeId: doc.nodeId, selector: String(selector) })
+          return Array.isArray(q?.nodeIds) ? q.nodeIds.length : null
+        } catch {
+          return { css: false }
+        }
       } catch {
         return null
       } finally {

@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createFrameLink } from './frames.mjs'
+import { clipMark, createFrameLink, DEADLINE_MSG, resolveClips } from './frames.mjs'
 import { HUMAN_TAB, Spaces } from './spaces.mjs'
 import { allTabsMessage, classify, strictMessage, unknownMessage } from './strict.mjs'
 
@@ -66,6 +66,7 @@ export function locSelector(args) {
 // `선택자 >> nth=N`(M10-5, G15): 여러 개 걸린 선택자에서 몇째인지 고른다(0부터). 엔진은 이 꼴을 모르므로 엔진이 아는 `find nth N 선택자 동작` 으로 바꾼다(바꾼 뒤 인자로 막기 검사).
 // 쓰지 못하는 동작과 다른 `>>` 꼴은 엔진에 생 글자로 보내지 않고 한 줄로 거절한다.
 const NTH_ACTIONS = new Set(['click', 'fill', 'check', 'hover'])
+export const LOC_IN_FRAME_MSG = '칸을 고른 상태에서는 loc= 를 쓰지 않습니다(loc= 는 주 문서 snapshot 줄에서 받은 것이라 칸 안의 같은 선택자는 다른 요소입니다). mab --tab <id> frame main 으로 나온 뒤 쓰거나, 칸 안에서는 snapshot 의 @ref 를 쓰세요'
 export const NTH_USAGE = '`선택자 >> nth=N` 은 click·fill·check·hover 의 첫 선택자 자리에만 쓰고 N 은 0부터 셉니다(예: click "li.item >> nth=2"). 다른 동작은 snapshot 의 @ref 를 쓰세요'
 export function nthSelector(args) {
   const first = args[1]
@@ -339,7 +340,7 @@ const isCharKey = (k) => {
 
 // 대화 상자가 뜬 탭에 다른 명령을 보내면 엔진이 60초 멈추므로 곧바로 이 한 줄로 거절한다(D-07 A).
 export function dialogMessage(id, d) {
-  const what = `${d.type}${d.message ? ` "${d.message.slice(0, 80)}"` : ''}`
+  const what = `${d.type}${d.message ? ` "${clipMark(d.message, 80)}"` : ''}`
   return `대화 상자가 떠 있습니다 (${what}). 먼저 mab --tab ${id} dialog accept 또는 dialog dismiss`
 }
 
@@ -573,6 +574,26 @@ export const humanTurnMessage = (id, reason) =>
     ? `사람 차례입니다(에이전트가 사람에게 넘김). 사람이 앱 창에서 할 일을 마치고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리거나 mab --tab ${id} takeover 로 되찾으세요`
     : `사람 차례입니다(로그인 필요). 사람이 앱 창에서 로그인하고 "다 했음"을 누를 때까지 이 탭에서는 읽기(snapshot, get, screenshot)만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`
 
+// 글자를 넣을 수 있는 엔진 명령(엔진 도움말 0.43.0 에서 찾음): fill, type, find … fill|type, press(별칭 key), keydown, keyup,
+// keyboard type|inserttext, clipboard paste. 앞의 둘(fill·type·find)은 "선택자가 비밀번호 칸인가", 나머지는 "초점이 비밀번호 칸인가"로 본다.
+export const inputKind = (args) => {
+  const [a0, a1] = args
+  if ((a0 === 'fill' || a0 === 'type') && a1) return 'target'
+  if (a0 === 'find' && args.slice(2).some((x) => x === 'fill' || x === 'type')) return 'find'
+  if ((a0 === 'press' || a0 === 'key' || a0 === 'keydown' || a0 === 'keyup') && isCharKey(a1)) return 'focus'
+  if (a0 === 'keyboard' && (a1 === 'type' || a1 === 'inserttext')) return 'focus'
+  if (a0 === 'clipboard' && a1 === 'paste') return 'focus'
+  return null
+}
+// 넣기 명령 한 곳(M10-7 must 8): 글자를 넣는 명령은 위 inputKind 가 null 이 아닌 것 전부이고, 엔진 직전 한 자리(frames 의 rawRun)가 이 판정으로 대상 칸을 확인한 뒤에만 보낸다.
+// 아래는 종류마다 대표 명령 꼴(시험이 이 목록 전체를 돌려 "확인 없이 엔진에 가는 넣기 명령"이 없음을 본다). 넣기 명령을 더하면 inputKind 와 이 목록을 같이 고친다.
+export const INPUT_COMMAND_SAMPLES = [
+  ['fill', '#t', 'abc'], ['type', '#t', 'abc'],
+  ['find', 'label', 'Name', 'fill', 'abc'], ['find', 'placeholder', 'Name', 'type', 'abc'], ['find', 'role', 'textbox', 'fill', 'abc', '--name', 'Name'],
+  ['press', 'a'], ['key', 'a'], ['keydown', 'a'], ['keyup', 'a'],
+  ['keyboard', 'type', 'abc'], ['keyboard', 'inserttext', 'abc'], ['clipboard', 'paste'],
+]
+const FINISH_GRACE_MS = 3_000 // 명령 마감 뒤 답을 가리는 끝맺음에 더 주는 시간(마감 55초 + 이것 < 60초)
 // realTabs: 진짜 탭 관리자(앱)와 함께 돌 때만 true(main.mjs 가 createAppHandler 로 넘김). 비밀번호 탐침 함수가 없거나 주입되지 않은 진짜 탭은 로그인한 탭으로 센다(D-18 정의 4, 조정자 조건 1).
 // 앱 없이 도는 가짜 탭(잠긴 시험)은 탐침 함수가 없으면 로그인 안 한 탭이다.
 export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS, commandBudgetMs = COMMAND_BUDGET_MS }) {
@@ -846,20 +867,45 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (!c || c.total <= 1) return null
     }
     const items = c.items.map((it) => `<${it.tag}>${it.vis ? '' : ' (숨김)'}`)
-    const shown = f.kind === 'role' ? `role ${f.value.slice(0, 40)}${f.name !== undefined ? ` 이름 "${f.name.slice(0, 60)}"` : ''}` : `${f.kind} "${f.value.slice(0, 80)}"`
+    const shown = f.kind === 'role' ? `role ${clipMark(f.value, 40)}${f.name !== undefined ? ` 이름 "${clipMark(f.name, 60)}"` : ''}` : `${f.kind} "${clipMark(f.value, 80)}"`
     const error = `find ${shown} 가 ${f.kind === 'text' || f.kind === 'role' || f.kind === 'label' ? c.vis : c.total}개에 걸려 아무것도 하지 않았습니다(엔진은 여러 개 중 첫째를 말없이 고릅니다). 후보: ${items.join(' · ')}${c.items.length < (c.vis ?? c.total) ? ` … 외 ${(c.vis ?? c.total) - c.items.length}개` : ''}. 고치려면 mab --tab ${id} snapshot 의 @ref 를 쓰거나, 더 좁은 CSS 선택자를 쓰거나, "선택자 >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요`
+    return { ok: false, code: 'ambiguous', error: await gate(error, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true }), tab: id }
+  }
+  // 칸을 고른 상태(frame)의 여러 개 걸림(M10-7 must 4): candidatesOf 는 주 문서뿐이라 칸 문서는 tabs.frameCountOf 로 센다.
+  // 둘 이상이면 거절, 셀 수 없으면(진짜 앱에서) 누르지 않고 거절한다. 후보 글은 칸 안이라 싣지 않는다.
+  const frameMultiGuard = async (id, endpoint, view, strict) => {
+    const sel = view[1]
+    if (typeof sel !== 'string' || sel === '' || sel.startsWith('-') || sel.startsWith('@') || /^e\d+$/.test(sel) || sel.includes(' >> ')) return null
+    if (strict && VALUE_ATTR_SELECTOR.test(sel)) return null
+    // 엔진의 get count 는 고른 칸을 따르지 않고 주 문서를 센다: 앱이 탭 디버거로 그 칸 문서를 직접 센다(칸을 ref 로 고른 경우만 어느 칸인지 안다)
+    let n = null
+    const ent = frameLink.ctxEntOf(id)
+    if (ent && typeof tabs.frameCountOf === 'function') {
+      try {
+        const c = await tabs.frameCountOf(id, ent, sel)
+        if (c && c.css === false) return null // CSS 선택자가 아님: 엔진이 풀게 둔다(주 문서 길과 같다)
+        if (Number.isInteger(c)) n = c
+      } catch {}
+    }
+    if (n === null) {
+      if (!realTabs) return null // 앱 없는 옛 가짜 탭(잠긴 시험)은 센 값을 못 준다
+      return { ok: false, code: 'ambiguous', error: await gate(`칸 안에서 선택자 ${clipMark(sel, 120)} 가 몇 개에 걸리는지 셀 수 없어(칸을 frame @eN 으로 고르지 않았거나 칸을 읽지 못함) 아무것도 하지 않았습니다. mab --tab ${id} frame main 뒤 snapshot 으로 칸 머리 줄의 @eN 을 frame 으로 고르거나, snapshot 의 @ref 를 쓰세요`, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true }), tab: id }
+    }
+    if (n <= 1) return null
+    const error = `칸 안에서 선택자 ${clipMark(sel, 120)} 가 ${n}개에 걸려 아무것도 하지 않았습니다(후보 글은 칸 안이라 보여 주지 못합니다). 고치려면 mab --tab ${id} snapshot 의 @ref 를 쓰거나, 더 좁은 선택자를 쓰거나, "${clipMark(sel, 80)} >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요`
     return { ok: false, code: 'ambiguous', error: await gate(error, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true }), tab: id }
   }
   const multiGuard = async (id, endpoint, args, view, strict) => {
     if (view[0] === 'find' && !framed.has(id) && !args.includes('--frame')) return findGuard(id, endpoint, view, strict)
+    if (framed.has(id) && !args.includes('--frame') && MULTI_ACTIONS.has(view[0])) return frameMultiGuard(id, endpoint, view, strict)
     if (typeof tabs.candidatesOf !== 'function' || framed.has(id) || args.includes('--frame') || !MULTI_ACTIONS.has(view[0])) return null
     const sel = view[1]
     if (typeof sel !== 'string' || sel === '' || sel.startsWith('-') || sel.startsWith('@') || /^e\d+$/.test(sel) || sel.includes(' >> ')) return null
     if (strict && VALUE_ATTR_SELECTOR.test(sel)) return null
     const c = await tabs.candidatesOf(id, sel)
     if (!c || c.total <= 1) return null
-    const items = c.items.map((it) => (it.vis ? `${it.n != null ? `[nth=${it.n}] ` : ''}<${it.tag}>${it.text ? ` "${it.text}"` : ''}` : `${it.n != null ? `[nth=${it.n}] ` : ''}<${it.tag}> (숨김)`))
-    const error = `선택자 ${sel.slice(0, 120)} 가 ${c.total}개에 걸려(보이는 것 ${c.vis}개·숨은 것 ${c.total - c.vis}개) 아무것도 하지 않았습니다. 후보: ${items.join(' · ')}${c.total > items.length ? ` … 외 ${c.total - items.length}개` : ''}. 고치려면 mab --tab ${id} snapshot 의 @ref 를 쓰거나, 더 좁은 선택자를 쓰거나, "${sel.slice(0, 80)} >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요`
+    const items = c.items.map((it) => (it.vis ? `${it.n != null ? `[nth=${it.n}] ` : ''}<${it.tag}>${it.text ? ` "${clipMark(it.text, 80)}"` : ''}` : `${it.n != null ? `[nth=${it.n}] ` : ''}<${it.tag}> (숨김)`))
+    const error = `선택자 ${clipMark(sel, 120)} 가 ${c.total}개에 걸려(보이는 것 ${c.vis}개·숨은 것 ${c.total - c.vis}개) 아무것도 하지 않았습니다. 후보: ${items.join(' · ')}${c.total > items.length ? ` … 외 ${c.total - items.length}개` : ''}. 고치려면 mab --tab ${id} snapshot 의 @ref 를 쓰거나, 더 좁은 선택자를 쓰거나, "${clipMark(sel, 80)} >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요`
     return { ok: false, code: 'ambiguous', error: await gate(error, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true }), tab: id }
   }
   // 엉뚱한 칸 채우기(M10-5): 엔진 find 의 fill 은 찾은 요소가 채울 수 없으면 초점 있는 다른 칸을 채우고도 성공이라 답한다. 동작 뒤 찾은 칸에 들어갔는지 읽어 아니면 오류 글을, 맞으면 null.
@@ -894,20 +940,9 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     if (!r?.success) return true
     return /password/i.test(JSON.stringify(r.data ?? ''))
   }
-  // 글자를 넣을 수 있는 엔진 명령(엔진 도움말 0.43.0 에서 찾음): fill, type, find … fill|type, press(별칭 key), keydown, keyup,
-  // keyboard type|inserttext, clipboard paste. 앞의 둘(fill·type·find)은 "선택자가 비밀번호 칸인가", 나머지는 "초점이 비밀번호 칸인가"로 본다.
-  const inputKind = (args) => {
-    const [a0, a1] = args
-    if ((a0 === 'fill' || a0 === 'type') && a1) return 'target'
-    if (a0 === 'find' && args.slice(2).some((x) => x === 'fill' || x === 'type')) return 'find'
-    if ((a0 === 'press' || a0 === 'key' || a0 === 'keydown' || a0 === 'keyup') && isCharKey(a1)) return 'focus'
-    if (a0 === 'keyboard' && (a1 === 'type' || a1 === 'inserttext')) return 'focus'
-    if (a0 === 'clipboard' && a1 === 'paste') return 'focus'
-    return null
-  }
   // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 앞 확인 때의 엔진 물음(get attr @ref …)도 같은 길이라 칸 안 ref 를 알아본다.
-  const frameLink = createFrameLink({ engine: rawEngine, tabs, inputKind: (a) => inputKind(engineView(a)), messages: { unconfirmed: INPUT_UNCONFIRMED_MSG, secretInput: SECRET_INPUT_MSG }, gateFor: (id, user, helper, gctx) => recheckFrameSend(id, user, helper, gctx) })
+  const frameLink = createFrameLink({ engine: rawEngine, tabs, inputKind: (a) => inputKind(engineView(a)), targetOf: (a) => engineView(a)[1], clip: clipMark, messages: { unconfirmed: INPUT_UNCONFIRMED_MSG, secretInput: SECRET_INPUT_MSG, findFill: FIND_FILL_REFUSED_MSG }, gateFor: (id, user, helper, gctx) => recheckFrameSend(id, user, helper, gctx) })
   const engine = frameLink.engine
   // 칸 안 ref 를 누르러 칸을 도는 동안 사람 차례·대화 상자가 생겼는지: 엔진 바로 앞에서 한 번 더 본다(M8-8 과 같은 약속)
   // D-19 가(엔진 직전 한 자리): 사람 차례·대화 상자에 더해, 로그인 안 한 탭에서만 되는 명령(gctx.guarded)은 문서 세대와 엄격 표지도 다시 본다(D-18). 엄격 감지 함수는 부르기만 한다.
@@ -918,13 +953,15 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     if (d) return { code: 'dialog_open', error: dialogMessage(id, d) }
     return null
   }
+  // 작업 공간의 온전한 이름(spaces 가 만들 때 40자로 잘라 label 에 조각이 박히므로, 머리말은 온전한 이름을 관문에 보여 가린 뒤 40자로 자른다, M10-7 must 6)
+  const spaceFull = new Map()
   // 머리말 한 줄: 탭 id · 작업 공간(id "이름") · 같은 작업 공간의 탭 수(작업 공간이 없으면 열린 탭 전체 수)
   const snapshotHeader = (id) => {
     const all = tabs.list?.() ?? []
     const me = all.find((t) => t.id === id)
     const sp = me?.space
     const n = sp ? all.filter((t) => t.space === sp).length : all.length
-    const space = sp ? `${sp}${me.owner ? ` "${String(me.owner).replace(/["\r\n]+/g, ' ').slice(0, 40)}"` : ''}` : '없음'
+    const space = sp ? `${sp}${me.owner ? ` "${clipMark(String(spaceFull.get(sp) ?? me.owner).replace(/["\r\n]+/g, ' '), 40)}"` : ''}` : '없음'
     return `[탭 ${id} · 작업 공간 ${space} · ${sp ? '' : '전체 '}탭 ${n}개]`
   }
   const secretGuard = async (id, endpoint, args, info, unreadable) => {
@@ -997,7 +1034,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     const context = cookieContextForms([...items, ...all])
     const storage = await storageSecrets(id, fresh)
     const tokens = [...new Set([tokenOf(endpoint), ...allTokens()].filter(Boolean))]
-    return maskPolicy.apply(value, { tokens, passwords, cookies, context, storage, tickets: [...tickets] })
+    return resolveClips(maskPolicy.apply(value, { tokens, passwords, cookies, context, storage, tickets: [...tickets] })) // 관문이 가린 뒤에 표지 자리를 자른다(M10-7 must 6)
   }
   const maskAll = async (v) => gate(v, { secrets: await allSecrets() })
   // ── 로그인한 탭(D-18): 정의 넷 가운데 하나라도 겪으면 닫힐 때까지 풀리지 않는다 ──
@@ -1084,6 +1121,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     // 작업 공간(D-09 A): 만들기·목록·끝내기, 사람 탭 받아 쓰기·돌려주기
     if (op === 'space-create') {
       const made = await spaces.create({ name: req.name ?? req.session, url: typeof req.url === 'string' && req.url ? req.url : undefined })
+      if (made?.space && typeof (req.name ?? req.session) === 'string' && String(req.name ?? req.session).trim()) spaceFull.set(made.space, String(req.name ?? req.session).trim().slice(0, 400))
       // 첫 탭이 곧바로 로그인 쪽이어도 tab-create 와 같게 판정한다(M6-7)
       const lo = made?.tab && req.url && typeof tabs.loginCheck === 'function' ? await tabs.loginCheck(made.tab, { count: 0, t0: 0 }) : null
       return { ok: true, data: await maskAll(lo ? { ...made, receipt: { loggedOut: lo } } : made) }
@@ -1160,6 +1198,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (!id) return { ok: false, code: 'need_tab', error: NEED_TAB }
       const miss = tabOrError(id)
       if (miss) return miss
+      // loc= 는 주 문서 줄에서만 나간다(칸 안 줄에는 붙이지 않음). 칸을 고른 상태에서 쓰면 다른 문서의 같은 선택자를 누르게 되므로, 그 칸에서 같은 요소임을 확인할 길이 없어 거절한다(M10-7 must 3).
+      if (loc && framed.has(id)) return { ok: false, code: 'usage', error: LOC_IN_FRAME_MSG, tab: id }
       if (tabs.whenReady) await tabs.whenReady(id) // 새 창으로 막 생긴 탭: 적재 끝이나 대화 상자가 뜰 때까지
       if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
       const endpoint = tabs.endpointOf(id)
@@ -1223,7 +1263,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
             }
           }
         }
-        const data = sub === 'url' ? { url: authWait.url } : sub === 'title' ? { title: note } : sub === 'text' ? { text: note, origin: authWait.url } : sub === 'snapshot' ? { snapshot: note, origin: authWait.url, refs: {} } : null
+        const data = sub === 'url' ? { url: authWait.url } : sub === 'title' ? { title: note } : sub === 'text' ? { text: note, origin: authWait.url } : sub === 'snapshot' ? { snapshot: `${snapshotHeader(id)}\n${note}`, origin: authWait.url, refs: {} } : null
         if (data) return { ok: true, data: await maskAll(data), tab: id }
         return { ok: false, code: 'human_turn', error: `${note}입니다. 이 탭은 기본 인증 입력을 기다리는 동안 쪽이 열리지 않아 ${view[0]} 는 할 수 없습니다. get url·title·text·count, snapshot, screenshot 만 됩니다. mab --tab ${id} wait-human 으로 기다리세요`, tab: id }
       }
@@ -1334,14 +1374,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         const kind = inputKind(view)
         const unconfirmed = { ok: false, code: 'secret_unreadable', error: INPUT_UNCONFIRMED_MSG, tab: id }
         if (kind === 'target') {
-          let ty
-          try {
-            ty = await engine.run(id, endpoint, ['get', 'attr', view[1], 'type'], { deadline: t0 + commandBudgetMs })
-          } catch {
-            return unconfirmed
-          }
-          if (!ty?.success) return unconfirmed
-          if (/password/i.test(JSON.stringify(ty.data ?? ''))) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG, tab: id }
+          // 대상 확인은 엔진 직전 한 자리(frames 의 rawRun)가 한다(M10-7 must 8). 여기서 따로 묻지 않는다.
         } else if (kind === 'find') {
           // M10-1(셋째 고침, 판정 다): 엔진의 find 채우기는 어느 칸에 들어갈지 앱이 넣는 순간 확인할 수 없다(표지 붙인 칸이 채울 수 없으면 쪽의 다른 초점 칸에 들어감). 모르면 막는다: 엔진에 아무것도 보내지 않고 거절.
           return { ok: false, code: 'secret_input', error: FIND_FILL_REFUSED_MSG, tab: id }
@@ -1460,27 +1493,31 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         r.data = maskStorageAnswer(r.data, { list: !keyed })
       }
       if (r.data && typeof r.data === 'object') delete r.data.lifecycle // 엔진 내부 사정(주소도 들어 있다): 내보내지 않는다
-      const [receipt0, loggedOut] = await Promise.all([receiptOf(id, args, urlBefore, !!r.nav), loginBegin ? tabs.loginCheck(id, loginBegin) : null])
-      const leftOn = leaveWatch && (tabs.leaveBlockCountOf?.(id) ?? 0) > leaveWatch.leave0 && (tabs.commitCountOf?.(id) ?? 0) === leaveWatch.commit0
-      const receipt1 = loggedOut ? { ...(receipt0 ?? {}), loggedOut } : receipt0
-      const receipt = leftOn ? { ...(receipt1 ?? {}), leaveBlocked: true } : receipt1
-      // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
-      const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? []), ...(tabs.lastSecretsOf?.(id) ?? [])] : []
-      // 출력 관문: 명령이 끝난 지금의 쿠키·저장소 값(이 명령이 새로 받은 것 포함)을 새로 읽어 가린다
-      const out = (v) => gate(v, { id, endpoint, secrets, fresh: true })
-      if (!r.success) {
-        // 멈춘 이동 답: 지금 주소도 다른 출력과 같은 관문을 거친다(표·토큰 가림)
-        const nav = r.nav ? { code: 'nav_timeout', committed: r.nav.committed, stopped: r.nav.stopped, url: await out(r.nav.url) } : {}
-        const leave = r.leave ? { code: 'leave_blocked', url: await out(tabs.urlOf?.(id) ?? '') } : {}
-        const cut = r.evalCut ? { code: 'eval_timeout', late: true } : {}
-        return { ok: false, ...(r.mabCode ? { code: r.mabCode } : {}), ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+      // 끝맺음(영수증·비밀번호 칸 값 다시 읽기·출력 관문)도 명령의 마감 안에서만 돈다(M10-7 must 9): 마감 뒤 3초까지 못 끝내면 가리지 않은 답을 내지 않고 고정 글의 command_timeout 으로 닫는다.
+      const finish = async () => {
+        const [receipt0, loggedOut] = await Promise.all([receiptOf(id, args, urlBefore, !!r.nav), loginBegin ? tabs.loginCheck(id, loginBegin) : null])
+        const leftOn = leaveWatch && (tabs.leaveBlockCountOf?.(id) ?? 0) > leaveWatch.leave0 && (tabs.commitCountOf?.(id) ?? 0) === leaveWatch.commit0
+        const receipt1 = loggedOut ? { ...(receipt0 ?? {}), loggedOut } : receipt0
+        const receipt = leftOn ? { ...(receipt1 ?? {}), leaveBlocked: true } : receipt1
+        // 내보내기 직전의 비밀번호 칸 값 + 명령 앞의 값(명령이 칸을 비우고 읽는 경우)
+        const secrets = typeof tabs.passwordInfo === 'function' ? [...(info?.values ?? []), ...((await tabs.passwordInfo(id))?.values ?? []), ...(tabs.lastSecretsOf?.(id) ?? [])] : []
+        // 출력 관문: 명령이 끝난 지금의 쿠키·저장소 값(이 명령이 새로 받은 것 포함)을 새로 읽어 가린다
+        const out = (v) => gate(v, { id, endpoint, secrets, fresh: true })
+        if (!r.success) {
+          // 멈춘 이동 답: 지금 주소도 다른 출력과 같은 관문을 거친다(표·토큰 가림)
+          const nav = r.nav ? { code: 'nav_timeout', committed: r.nav.committed, stopped: r.nav.stopped, url: await out(r.nav.url) } : {}
+          const leave = r.leave ? { code: 'leave_blocked', url: await out(tabs.urlOf?.(id) ?? '') } : {}
+          const cut = r.evalCut ? { code: 'eval_timeout', late: true } : {}
+          return { ok: false, ...(r.mabCode ? { code: r.mabCode } : {}), ...nav, ...cut, ...leave, error: await out(r.error), tab: id, ...(receipt ? { receipt: await out(receipt) } : {}) }
+        }
+        const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
+        // M10-3(G11): 스냅숏 첫 줄 머리말 — 탭 id·작업 공간·탭 수(따로 tab list 를 부르지 않게). 아래 out(관문)을 지나 나간다.
+        if (view[0] === 'snapshot' && typeof data.snapshot === 'string') data.snapshot = `${snapshotHeader(id)}\n${data.snapshot}`
+        if (receipt) data.receipt = receipt
+        const __o = await out(data)
+        return { ok: true, data: __o, tab: id }
       }
-      const data = r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? { ...r.data } : { result: r.data }
-      // M10-3(G11): 스냅숏 첫 줄 머리말 — 탭 id·작업 공간·탭 수(따로 tab list 를 부르지 않게). 아래 out(관문)을 지나 나간다.
-      if (view[0] === 'snapshot' && typeof data.snapshot === 'string') data.snapshot = `${snapshotHeader(id)}\n${data.snapshot}`
-      if (receipt) data.receipt = receipt
-      const __o = await out(data)
-      return { ok: true, data: __o, tab: id }
+      return Promise.race([finish(), new Promise((resolve) => { const tm = setTimeout(() => resolve({ ok: false, code: 'command_timeout', error: DEADLINE_MSG, tab: id }), Math.max(0, t0 + commandBudgetMs + FINISH_GRACE_MS - Date.now())); tm.unref?.() })])
     }
     return { ok: false, code: 'usage', error: `모르는 요청입니다: ${op}` }
   }
