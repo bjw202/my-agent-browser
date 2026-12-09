@@ -1,35 +1,31 @@
-# M10-1 M9 레일 감사 보강 고침
+# M10-1 (둘째 고침) find 채우기 넣는 순간 확인 — 거짓 성공 고치기
 
 ## 처음 읽을 것
-- `CLAUDE.md`(코드 지도), `docs/plan/M10.md` 머리 문단과 M10-1 줄(할 일·고쳐도 되는 파일·완료 기준), 감사 기록 `.rail/review/M9-audit.json`, 잠긴 재현 `.rail/check/M10-1/*.test.mjs` 와 `.rail/check/M10-1.json`.
-- 기획서 `docs/PLAN.md` 의 S11·D-14·D-15·D-18·D-19 줄, `docs/decisions/D-19-human-turn-gate.md`, `docs/decisions/D-18-strict-login-tab.md`, 규칙 `.claude/rules/frames.md`·`human-turn.md`·`strict.md`·`engine.md`.
+- `CLAUDE.md`(코드 지도), `docs/plan/M10.md` 머리 문단과 M10-1 줄, `docs/decisions/D-18-strict-login-tab.md` 끝 절(주인 결정 가: 비밀번호 칸이 있었던 탭에서 키보드 직접 입력·선택자 채우기는 엔진에 넣는 순간 대상이 비밀번호 칸이 아님을 확인할 때만 허용, 확인이 안 되면 거절, 감지는 넓히지 않음), D-19 줄과 `docs/decisions/D-19-human-turn-gate.md`, 규칙 `.claude/rules/frames.md`·`strict.md`·`human-turn.md`·`engine.md`.
+- 잠긴 재현 `.rail/check/M10-1/late-password-find.test.mjs`(지금 (가)(나) 실패: find placeholder·label 로 숨어 있다 비밀번호 칸이 되는 칸에 fill → 답 ok=true `{"filled":"[data-agent-browser-located='true']"}`, 그 칸 입력 0·값 그대로), `.rail/check/M10-1-find.json`, 잠긴 `.rail/check/M9-5/late-password.test.mjs`(같은 쪽 준비), 첫 고침 커밋 d3c910c.
 
-## 할 일 (표 M10-1 줄 그대로)
-1. (#1) 칸 안 옛 ref 는 확실히 같은 요소일 때만 누른다. 같은 이름 요소의 순서가 바뀌는 등 확실하지 않으면 아무것도 누르지 않고 M9-7 과 같은 한국어 한 줄(snapshot 다시)로 거절한다.
-2. (#2) 55초 명령 마감을 자물쇠를 짧게 기다리거나 안 기다린 길을 포함한 모든 실행 길에 똑같이 건다. 이미 지났으면 엔진에 보내지 않고 `command_timeout`, 남았으면 엔진 한도는 남은 시간 안.
-3. (#3) 이은 스냅숏이 어떤 끝맺음(대화 상자·사람 차례 거절·오류·마감)으로 끝나도 엔진이 `frame main` 으로 돌아온다.
-4. (#4) 엔진에 보내기 직전 한 자리(frames.mjs 의 `rawRun` 과 commands 가 넘기는 `gateFor`)에서 사람 차례·대화 상자에 더해 엄격 분류(D-18 분류표 판정)와 문서 세대도 다시 본다. D-19 가를 넓히는 것이므로 자리마다 따로 더하지 않는다. 엄격 감지 함수(tabs 의 passwordInfo·#pierceCount·markStrict)와 분류표 strict.mjs 는 손대지 않는다(부르기만).
-5. (nice 둘째) `.rail/check/M9-5/late-password.test.mjs` 의 find 입력 두 건(164~175줄 둘레)에 거절 단언을 더한다. 이 파일은 단언을 **더하는 것만** 허락받았다(조정자 2026-12-09) — 다른 줄은 바꾸지 않는다. 시험 잠금 훅이 막으면 멈추고 리더에게 알린다.
+## 할 일 (조정자 판정 2026-12-09: 새 결정이 아니라 주인 결정 가를 find 채우기에 그대로 적용)
+1. 거짓 성공의 까닭부터 밝힌다. 칸에 글자가 안 들어갔는데 `filled` 가 왔다면 엔진이 다른 요소(쪽의 다른 칸·숨은 칸)에 채웠을 수 있다. 엔진이 실제로 어느 요소에 채웠는지 확인해 보고에 적는다(다른 곳에 들어갔다면 그 사실을 `.rail/check/M10-1-find.json` 이 아닌 보고와 `tests/m10-1-*.test.mjs` 의 주석에 남긴다).
+2. `find … fill|type` 도 엔진에 넣는 순간 대상 확인을 거친다(M9-5 의 선택자 채우기와 같은 확인, 엔진 직전 한 자리 원칙 D-19 를 따른다). 확인이 안 되면 엔진에 보내지 않고 지금 있는 거절 코드(`secret_input`·`secret_unreadable`) 그대로. 엄격 감지 함수(tabs 의 passwordInfo·#pierceCount·markStrict)와 분류표 strict.mjs 는 손대지 않는다(부르기만).
+3. 새 시험 `tests/m10-1-*.test.mjs`: 같은 쪽에서 쪽의 다른 칸·숨은 칸 모두에 입력이 0번인지 단언(조정자 조건). 일반 칸 find fill 성공도.
 
 ## 완료 기준
-- 잠긴 재현 `node --test .rail/check/M10-1/must1-same-frame-reorder.test.mjs .rail/check/M10-1/must2-deadline-all-paths.test.mjs .rail/check/M10-1/must3-stitch-return-main.test.mjs .rail/check/M10-1/must4-recheck-after-lock.test.mjs` 13/13(지금 7 실패), 실제 앱 긴 시험 `node --test .rail/check/M10-1/must2-real-wait-61s.test.mjs` 통과(60초 안 `command_timeout`).
-- `.rail/check/M9-5/late-password.test.mjs` 가 더한 단언과 함께 통과.
-- 재현 `.rail/check/M9-6/*`·`.rail/check/M9-2/*`·`.rail/check/M8-6/*`·`.rail/check/M7-15-open/m4-oopif-focus.test.mjs`(10/10) 그대로 통과(`.rail/check/M9-1/hold-order.test.mjs` 첫째·둘째는 원래 실패 — 결과만 적음).
+- 잠긴 `node --test .rail/check/M10-1/late-password-find.test.mjs` 3/3(지금 1/3), `.rail/check/M9-5/late-password.test.mjs` 통과, `.rail/check/M7-15-open/m4-oopif-focus.test.mjs` 10/10, `.rail/check/M10-1/must1-same-frame-reorder.test.mjs`·`must2-deadline-all-paths.test.mjs`·`must3-stitch-return-main.test.mjs`·`must4-recheck-after-lock.test.mjs` 13/13 그대로, `.rail/check/M9-6/*`·`M8-6/*` 그대로.
+- 일반 칸 find fill 성공(잠긴 시험의 (다) 대조와 새 시험).
 - 전체 `node --test` 통과(지금 528).
-- 시험 모드 앱(아래 꼴)에서 verify: `node checks/T-04.mjs`·`T-05.mjs`·`T-06.mjs`·`T-07.mjs` 종료 0, `node scripts/run-tasks.mjs --runs 1 --only T6-T11` 마지막 줄.
-- 새 시험이 필요하면 `tests/m10-1-*.test.mjs` 에(잠긴 재현을 되풀이하지 말고 놓치는 경우만).
+- 시험 모드 앱에서 `node checks/T-05.mjs`·`T-07.mjs` 종료 0.
 
 ## 고쳐도 되는 파일
-src/main/frames.mjs, src/main/commands.mjs, src/main/tabs.mjs(보류 줄 밖 — passwordInfo·#pierceCount·markStrict 는 그대로), src/main/engine.mjs(실행 한도 넘기기 자리만), tests/m10-1-*.test.mjs, .rail/check/M9-5/late-password.test.mjs(find 입력 두 건의 거절 단언 더하기만). 그 밖은 고치지 않는다. 잠긴 시험이 걸리면 글자 모양을 바꿔 비켜 가지 말고 멈춰 리더에게.
+src/main/commands.mjs, src/main/frames.mjs, src/main/tabs.mjs(보류 줄 밖 — 입력 대상 확인 자리만, passwordInfo·#pierceCount·markStrict 는 그대로), tests/m10-1-*.test.mjs. 그 밖은 고치지 않는다. 잠긴 시험이 걸리면 글자 모양을 바꿔 비켜 가지 말고 멈춰 리더에게.
 
 ## 시험 앱 띄우는 꼴
-임시 폴더 둘을 `MAB_HOME` 과 `MAB_ENGINE_SOCKET_DIR`(짧은 /tmp 아래, 예 `mktemp -d /tmp/m101.XXXX`)로 내보낸 셸에서 `MAB_TEST_MODE=1 MAB_QUIET=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron . > $MAB_HOME/app.log 2>&1 &` (pid 적기, 앱 기록 "준비됨"·"키체인: 흉내" 확인). 끝나면 그 pid 만 SIGTERM 으로 끄고 임시 폴더를 지운다. pkill·killall 금지. 앞 앱 이름(`osascript -e 'tell application "System Events" to get name of first process whose frontmost is true'`)을 시작 전·중·뒤에 적는다.
+임시 폴더 둘을 `MAB_HOME` 과 `MAB_ENGINE_SOCKET_DIR`(짧은 /tmp 아래)로 내보낸 셸에서 `MAB_TEST_MODE=1 MAB_QUIET=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron . > $MAB_HOME/app.log 2>&1 &` (pid 적기, "준비됨"·"키체인: 흉내" 확인). 끝나면 그 pid 만 SIGTERM 으로 끄고 임시 폴더를 지운다. 시험이 남긴 엔진 데몬도 내가 띄운 것만 pid 로 닫는다. pkill·killall 금지. 앞 앱 이름을 시작 전·중·뒤에 적는다.
 
 ## 하지 말 것
-원격 푸시. 주인 앱 자리(`~/Library/Application Support/my-agent-browser`)·기본 엔진 소켓 폴더(`/tmp/mab-ab-<uid>`)·주인 Chrome 프로필·남의 Electron(~/.mab-demo, 다른 세션 npm start 앱) 건드리기. HOME 바꾸기. 인터넷 사이트 로그인·양식 제출. 운영체제 창이 뜨면 단추를 누르지 말고 내 pid 를 닫고 보고. 사진은 찍지 않는다.
+원격 푸시. 주인 앱 자리·기본 엔진 소켓 폴더(`/tmp/mab-ab-<uid>`)·주인 Chrome 프로필·남의 Electron 건드리기. HOME 바꾸기. 인터넷 사이트 로그인·양식 제출. 운영체제 창이 뜨면 단추를 누르지 말고 내 pid 를 닫고 보고. 사진은 찍지 않는다.
 
 ## 보고 (worker_done)
-고친 방식 한 문단(must 마다), 커밋 해시, 위 완료 기준의 숫자(재현 13/13·긴 시험 시간·late-password·다른 재현·전체 node --test 수·T-04~T-07 종료 코드·T-03 마지막 줄), 앞 앱 이름, 남은 앱·데몬 수, 지도와 다른 구조를 만들었으면 그것.
+거짓 성공의 까닭(엔진이 어디에 채웠는지), 고친 방식 한 문단, 커밋 해시, 완료 기준 숫자, 앞 앱 이름, 남은 앱·데몬 수, 지도와 다른 구조를 만들었으면 그것.
 
 ## 주인 화면 보호와 마지막 리뷰 (`.claude/rules/workers-owner-safety.md` 그대로)
 
