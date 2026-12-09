@@ -193,7 +193,7 @@ export const failShapeWith = (tabs, mask = async (v) => v) => async (res) => {
   if (out.code === 'dialog_open' && out.dialog === undefined && out.tab) {
     const d = tabs.dialogOf?.(out.tab)
     // 글은 기존 오류 글(dialogMessage)과 같은 길로: 모든 탭의 비밀번호 칸 값을 그 자리에서 새로 읽어 가린 뒤 자른다
-    if (d) out.dialog = await mask({ type: String(d.type ?? ''), ...(d.message ? { message: clipMark(oneLine(d.message), 80) } : {}) })
+    if (d) out.dialog = await mask({ type: String(d.type ?? ''), ...(d.message ? { message: clipMark(oneLine(d.message), 80) } : {}), ...(d.defaultPrompt ? { defaultPrompt: clipMark(oneLine(d.defaultPrompt), 80) } : {}) })
   }
   if (out.code === 'human_turn' && out.reason === undefined && out.tab) {
     const why = tabs.humanTurnOf?.(out.tab)?.reason
@@ -440,7 +440,7 @@ const isCharKey = (k) => {
 // 대화 상자가 뜬 탭에 다른 명령을 보내면 엔진이 60초 멈추므로 곧바로 이 한 줄로 거절한다(D-07 A).
 export function dialogMessage(id, d) {
   const what = `${d.type}${d.message ? ` "${clipMark(oneLine(d.message), 80)}"` : ''}`
-  return `대화 상자가 떠 있습니다 (${what}). 먼저 mab --tab ${id} dialog accept 또는 dialog dismiss`
+  return `대화 상자가 떠 있습니다 (${what}). 먼저 mab --tab ${id} dialog accept${d.type === 'prompt' ? ' [글]' : ''} 또는 dialog dismiss`
 }
 
 // 영수증(receipt)을 붙일 동작: 누르기·입력·이동처럼 새 창·대화 상자·내려받기를 부를 수 있는 것
@@ -1417,6 +1417,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       const refused = await secretGuard(id, endpoint, view, info, unreadable)
       if (refused) return refused
       const strict = isStrict(id, info, unreadable)
+      // M11-4(G5): 로그인한 탭에서는 에이전트가 대화 상자(prompt)에 글을 넣지 않는다. 수락·거절·글 없는 수락은 된다. 엔진·디버거 전에 거절한다.
+      if (strict && args[0] === 'dialog' && args[1] === 'accept' && args.length > 2) return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 대화 상자에 글을 넣지 않습니다. 글 없이 dialog accept 로 수락하거나 dialog dismiss 로 거절하세요', tab: id }
       // 사람 차례인 탭: 읽기 말고는 엔진에 닿기 전에 거절한다(비밀번호 칸 입력 거절이 먼저, 시험 도우미는 지나간다)
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !KNOWN_COMMANDS.has(view[0])) return { ok: false, code: 'usage', error: `모르는 명령입니다: ${String(view[0]).slice(0, 40)} (쓰는 법: mab skill)`, tab: id }
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }

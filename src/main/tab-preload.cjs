@@ -1,0 +1,18 @@
+// 탭 쪽에 미리 읽히는 스크립트(M11-4, G5). Electron 에는 window.prompt() 가 없어 던진다("prompt() is not supported").
+// 이 스크립트가 쪽의 prompt 를 대신해, 앱(tabs.mjs)에 동기로 묻고 에이전트의 `dialog accept <글>` 답이 올 때까지 쪽을 멈춘다.
+// 비밀번호·쪽 값은 읽지 않는다. 앱으로 가는 것은 쪽이 넘긴 문구·기본값뿐이다.
+const { contextBridge, ipcRenderer, webFrame } = require('electron')
+
+const text = (v) => (v === undefined ? '' : String(v)).slice(0, 2000)
+const KEY = '__mabAsk' + Math.random().toString(36).slice(2)
+contextBridge.exposeInMainWorld(KEY, (message, defaultValue) => {
+  const r = ipcRenderer.sendSync('mab:prompt', text(message), text(defaultValue))
+  return typeof r === 'string' ? r : null
+})
+// 쪽 글자보다 먼저 돈다. 다리 함수는 쓰자마자 지워 쪽에 이름을 남기지 않는다.
+webFrame.executeJavaScript(`(() => {
+  const ask = window[${JSON.stringify(KEY)}]
+  try { delete window[${JSON.stringify(KEY)}] } catch {}
+  const prompt = function prompt(message, defaultValue) { return ask(message === undefined ? '' : message, defaultValue === undefined ? '' : defaultValue) }
+  Object.defineProperty(window, 'prompt', { value: prompt, configurable: true, writable: true, enumerable: true })
+})()`)

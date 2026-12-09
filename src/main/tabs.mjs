@@ -1,6 +1,8 @@
 // 탭 관리: 탭 하나 = WebContentsView 하나 + 그 탭만 조종하는 다리(CdpWsProxy) 하나.
 // 다리 주소(토큰 포함)는 이 파일 밖으로 내보내지 않고 engine 이 환경 변수로만 쓴다.
 import { EventEmitter } from 'node:events'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { WebContentsView } from 'electron'
 import { HumanTurns, maskPolicy, cookieContextForms, cookieSecretForms, countGrew, isLocalOrigin, pickReason, storageSecretForms, ticketValuesIn } from './commands.mjs'
 import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
@@ -11,6 +13,9 @@ const LATE_CHECK_MS = 200
 const BAND_NOTE_AUTH = '아직 기본 인증 입력이 남아 있습니다 — 아이디·비밀번호를 넣고 "넣기"를 누르세요'
 const BAR_FIELDS = new Set(['#mab-basic-user', '#mab-basic-pass', '#mab-basic-submit', '#mab-basic-cancel'])
 const TIMED_OUT = Symbol('timed-out')
+// M11-4(G5): 탭 쪽에 미리 읽히는 스크립트(window.prompt 를 앱에 동기로 묻는 것으로 바꿈)와, 답이 안 올 때 쪽을 풀어 주는 한도(null 을 돌려줌)
+const TAB_PRELOAD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'tab-preload.cjs')
+const PROMPT_TIMEOUT_MS = Number(process.env.MAB_PROMPT_TIMEOUT_MS) > 0 ? Number(process.env.MAB_PROMPT_TIMEOUT_MS) : 180_000
 
 // 한 프레임 안의 비밀번호 칸을 읽는 글(열린 shadow root 안까지 돈다)
 const PASSWORD_PROBE = `(() => {
@@ -230,7 +235,7 @@ export class TabManager extends EventEmitter {
   // space 는 작업 공간 id, openedBy 는 'agent' | 'human'(사람이 열었거나 돌려받은 탭, spaces.mjs).
   async create({ url = 'about:blank', owner = null, activate = true, opener = null, space = null, openedBy = 'agent' } = {}) {
     const id = `t${this.#next++}`
-    const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } })
+    const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false, preload: TAB_PRELOAD } })
     const tab = { id, view, owner, space, openedBy, proxy: null, endpoint: null, dialog: null, popups: [], downloads: [], opener: opener?.id ?? null }
     let markReady
     tab.ready = new Promise((r) => (markReady = r))
@@ -256,6 +261,7 @@ export class TabManager extends EventEmitter {
       tab.proxy = new CdpWsProxy(wc)
       tab.endpoint = await tab.proxy.start()
       this.#watchDialogs(tab)
+      this.#watchPrompts(tab)
     } catch (e) {
       markReady()
       throw e
@@ -1055,6 +1061,28 @@ export class TabManager extends EventEmitter {
     })
   }
 
+  // M11-4(G5): 쪽의 prompt() 는 탭 미리 읽기 스크립트가 앱에 동기로 묻는다(쪽이 멈춘다). 다른 대화 상자처럼 tab.dialog 에 type prompt·문구·기본값을 두고,
+  // 에이전트의 dialog accept [글] | dismiss 가 오면 그 값(글 없으면 기본값 | null)을 돌려준다. 넣은 글은 이 함수 밖 어디에도 남기지 않는다.
+  #watchPrompts(tab) {
+    const wc = tab.view.webContents
+    wc.ipc?.on?.('mab:prompt', (event, message, defaultValue) => {
+      if (tab.dialog || tab.promptPending || event.senderFrame !== wc.mainFrame) { event.returnValue = null; return }
+      const def = String(defaultValue ?? '').slice(0, 300)
+      let timer = null
+      const settle = (value) => {
+        clearTimeout(timer)
+        if (tab.promptPending?.settle === settle) tab.promptPending = null
+        tab.dialog = null
+        event.returnValue = value
+      }
+      timer = setTimeout(() => settle(null), PROMPT_TIMEOUT_MS)
+      tab.promptPending = { settle, def }
+      tab.dialog = { type: 'prompt', message: String(message ?? '').slice(0, 300), ...(def ? { defaultPrompt: def } : {}) }
+      tab.onDialog?.()
+      this.#changed()
+    })
+  }
+
   // 다리가 붙을 때까지 기다린다(새 창으로 막 생긴 탭에 곧바로 명령이 와도 되게). 없는 탭이면 false.
   async whenReady(id, timeoutMs = 15_000) {
     const tab = this.#tabs.get(id)
@@ -1067,6 +1095,13 @@ export class TabManager extends EventEmitter {
   async handleDialog(id, accept, promptText) {
     const tab = this.#tabs.get(id)
     const wc = tab?.view.webContents
+    if (tab?.promptPending && wc && !wc.isDestroyed()) {
+      // 앱이 붙들고 있는 prompt: 디버거를 거치지 않고 멈춘 쪽에 값을 돌려준다
+      const { settle, def } = tab.promptPending
+      settle(accept ? (promptText === undefined ? def : String(promptText)) : null)
+      this.#changed()
+      return true
+    }
     if (!tab?.dialog || !wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
     await wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept, ...(promptText === undefined ? {} : { promptText }) })
     tab.dialog = null

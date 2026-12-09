@@ -237,7 +237,6 @@ export const TASKS = {
     return { pages: [p, w], note: `새 탭 ${w} "${t.text}"` }
   },
   // 대화 상자: alert 수락, confirm 수락·거절. 뜬 채 다른 명령은 곧바로 거절(60초 멈춤 없음).
-  // Electron 에는 prompt() 창이 없어(null 을 돌려줌) prompt 는 넣지 않는다.
   async T7(d) {
     const p = await d.newPage(`${NET}/javascript_alerts`)
     const seen = []
@@ -254,7 +253,12 @@ export const TASKS = {
     await d.run(p, ['click', "button[onclick='jsConfirm()']"])
     await d.run(p, ['dialog', 'dismiss'])
     seen.push((await d.run(p, ['get', 'text', '#result'])).text)
-    must(JSON.stringify(seen) === JSON.stringify(['You successfully clicked an alert', 'You clicked: Ok', 'You clicked: Cancel']), `결과 ${seen}`)
+    // M11-4(G5): prompt 는 뜬 채 글을 넣어 수락한다(공개 연습 쪽 안 결과 글만 바뀜, 양식 제출 아님). 넣는 글은 뜻 없는 시험 글
+    const pr = await d.run(p, ['click', "button[onclick='jsPrompt()']"])
+    must(pr.receipt?.dialog?.type === 'prompt', `prompt 영수증 ${JSON.stringify(pr.receipt)}`)
+    await d.run(p, ['dialog', 'accept', 'zz-mab-test-7'])
+    seen.push((await d.run(p, ['get', 'text', '#result'])).text)
+    must(JSON.stringify(seen) === JSON.stringify(['You successfully clicked an alert', 'You clicked: Ok', 'You clicked: Cancel', 'You entered: zz-mab-test-7']), `결과 ${seen}`)
     return { pages: [p], note: seen.join(' / ') }
   },
   // 내려받기: 첫 .txt 파일 링크(없으면 첫 링크)를 정한 경로에 저장.

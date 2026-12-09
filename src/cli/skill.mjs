@@ -42,7 +42,7 @@ EOF
 선택자: CSS, \`text=보이는 글\`(동작에만), ref \`@e12\`, \`xpath=…\`, 스냅샷 줄 \`[ref=e5, loc=…]\` 의 \`loc=href:…\`·\`loc=css:…\`·\`loc=role:역할[name="…"]\`(쪽에서 하나일 때만 붙음. role 은 click·fill·check·hover 만). 여러 개 걸리면 거절·후보 셋: ref 나 \`선택자 >> nth=N\`(0부터)으로 고른다.
 
 ## 화면 안만 (snapshot)
-- 첫 줄은 머리말 \`[탭 t3 · 작업 공간 s1 "이름" · 탭 N개]\`. snapshot 은 지금 화면 안만 보이고, 잘렸으면 끝에 \`- (아래에 더 있음 …)\` 줄이 붙는다: \`scroll down\` 뒤 다시 snapshot 하거나 \`snapshot --full\`(쪽 전체).
+- 첫 줄은 머리말 \`[탭 t3 · 작업 공간 s1 "이름" · 탭 N개]\`. 지금 화면 안만 보이고, 잘렸으면 끝에 \`- (아래에 더 있음 …)\` 줄이 붙는다: \`scroll down\` 뒤 다시 snapshot 하거나 \`snapshot --full\`(쪽 전체).
 - \`-s <선택자>\`·\`--delta\` 는 자르지 않아 화면 밖도 나온다.
 
 ## 칸(frame·iframe)
@@ -51,8 +51,8 @@ snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [re
 
 ## 영수증(receipt)
 동작 답에는 일이 있을 때만 \`receipt\` 가 붙는다.
-- \`popups: ["t7"]\` 새 창이 새 탭 t7 로 열림(원래 탭은 그대로) → \`tab(r.receipt.popups[0])\`
-- \`dialog: { type, message }\` 대화 상자(alert·confirm, prompt 는 없음)가 떠 있음 → 먼저 \`acceptDialog()\`·\`dismissDialog()\`. 그동안 다른 명령은 거절
+- \`popups: ["t7"]\` 새 창이 새 탭 t7 로 열림 → \`tab(r.receipt.popups[0])\`
+- \`dialog: { type, message }\` 대화 상자(alert·confirm·prompt)가 떠 있음 → 먼저 \`acceptDialog()\`(prompt 는 \`acceptDialog("글")\`, 로그인 탭은 글 거절)·\`dismissDialog()\`. 다른 명령은 거절
 - \`url\` 누른 뒤 주소가 바뀜 · \`downloads: [{ file, path, size }]\` 누르기로 받은 파일(앱 내려받기 폴더)
 
 ## 작업 공간과 끝내기
