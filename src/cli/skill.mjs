@@ -62,10 +62,10 @@ snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [re
 - 끊긴 에이전트·끝낸 작업 공간(\`--keep\` 탭)의 탭 되찾기: \`space reclaim\`(목록)·\`--into\`(받기).
 
 ## 사람 차례 (로그인이 풀렸을 때)
-- 동작 답에 \`receipt.loggedOut\`이 오거나 명령이 \`사람 차례입니다\` 로 거절되면(code \`human_turn\`, 종료 코드 1) 서버가 로그인을 잊은 것이다. 사람이 앱 창에서 로그인한다. **AI 는 로그인하지 않는다**.
-- 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증 대기 탭은 get url·title·text·count 와 snapshot·screenshot). 동작·eval·open·\`frame\` 은 거절.
-- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`. 사람이 "다 했음"을 누르면 \`{waited:true, before, now}\`, 아니면 \`{waited:false}\`(30분 뒤 종료 1).
-- 넘기기: \`mab --tab t3 handoff "메모"\`(\`p.handoff\`)로 사람 차례를 열고 wait-human. \`takeover\`는 스스로 넘긴 탭만.
+- 동작 답에 \`receipt.loggedOut\`이 오거나 \`human_turn\`으로 거절되면 로그인이 풀린 것이다. **다른 명령 없이 곧바로** \`wait-human\`(반복문은 답을 보고 멈춤). 사람이 앱 창에서 로그인한다. **AI 는 로그인하지 않는다**.
+- 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다. 동작·eval·open·\`frame\` 은 거절.
+- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`. "다 했음"이면 \`{waited:true, before, now}\`. 곧바로 \`{waited:false}\`면 이미 풀린 것이니 이어서 한다. 세션 끊김이 alert 면 \`dialog accept\` 뒤 \`wait-human\`.
+- 넘기기: \`mab --tab t3 handoff "메모"\` 로 사람 차례를 열고 wait-human. \`takeover\`는 스스로 넘긴 탭만.
 
 ## 한 줄 명령
 \`\`\`
