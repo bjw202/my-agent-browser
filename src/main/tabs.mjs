@@ -37,6 +37,9 @@ const FOCUS_PROBE = `(() => {
   return a.isContentEditable === true
 })()`
 
+// M10-1: find 채우기용. 같지만 초점이 없으면(body) false — find 가 방금 누른 칸에 초점이 실제로 있어야 확인된 것으로 본다.
+const FOCUS_PROBE_STRICT = FOCUS_PROBE.replace("=== document.documentElement) return true", "=== document.documentElement) return false")
+
 // 풀림 알아채기(D-12 D): 한 프레임 안의 "보이는" 비밀번호 칸 수만 센다(값은 읽지 않는다). 프레임 창이 0×0 이면 그 프레임 칸은 안 센다.
 // 안 보임 = 크기 0·display:none·visibility:hidden·불투명도 0(조상 포함). 이 프레임의 iframe/frame 요소가 같은 잣대로 숨겨졌는지도 kids 에 돌려준다
 // (window[i] 번째 자식 프레임 ↔ 그 요소, 다른 출처여도 WindowProxy 비교는 된다). 부모가 자식 프레임 목록과 같은 차례로 짝지어 숨은 프레임 속 칸을 뺀다.
@@ -730,14 +733,14 @@ export class TabManager extends EventEmitter {
   }
   // M9-5: 지금 키보드 초점이 "비밀번호 칸이 아닌 일반 입력 칸(또는 초점 없음)"임을 주 문서에서 끝까지 따라가 확인할 수 있나.
   // iframe·닫힌 shadow 의 host 처럼 앱이 끝까지 못 따라가는 곳, 입력 칸이 아닌 요소, 못 읽음은 모두 false(확인 못 함).
-  async focusPlainOf(id, timeoutMs = 1500) {
+  async focusPlainOf(id, timeoutMs = 1500, requireFocus = false) {
     const tab = this.#tabs.get(id)
     const wc = tab?.view.webContents
     if (!tab || !wc || wc.isDestroyed() || tab.dialog) return false
     let timer
     const limit = new Promise((r) => (timer = setTimeout(() => r(false), timeoutMs)))
     const run = Promise.resolve()
-      .then(() => wc.mainFrame.executeJavaScript(FOCUS_PROBE))
+      .then(() => wc.mainFrame.executeJavaScript(requireFocus ? FOCUS_PROBE_STRICT : FOCUS_PROBE))
       .then((v) => v === true)
       .catch(() => false)
     return Promise.race([run, limit]).finally(() => clearTimeout(timer))

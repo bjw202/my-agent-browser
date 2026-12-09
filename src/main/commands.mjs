@@ -1216,6 +1216,20 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           }
           if (!ty?.success) return unconfirmed
           if (/password/i.test(JSON.stringify(ty.data ?? ''))) return { ok: false, code: 'secret_input', error: SECRET_INPUT_MSG, tab: id }
+        } else if (kind === 'find') {
+          // M10-1(둘째 고침): 엔진의 find 채우기는 찾은 칸에 표지를 붙였다가 지금 그 칸이 채울 수 없으면 쪽의 다른 초점 칸에 글자를 넣고도 성공을 낸다(진단: tests/m10-1-find-confirm).
+          // 그래서 같은 찾기에서 채우기 뒤 인자를 뗀 find(기본 동작 click)로 그 칸에 초점을 옮기고, 초점이 실제 있는 일반 칸일 때만 원래 명령을 보낸다. 확인 못 하면 거절.
+          const ai = view[1] === 'nth' ? 4 : 3
+          if ((view[ai] !== 'fill' && view[ai] !== 'type') || typeof tabs.focusPlainOf !== 'function') return unconfirmed
+          const focusFind = [...view.slice(0, ai), ...view.slice(ai + 2)]
+          let fr
+          try {
+            fr = await engine.run(id, endpoint, focusFind, { deadline: t0 + commandBudgetMs, user: view })
+          } catch {
+            return unconfirmed
+          }
+          if (!fr?.success) return unconfirmed
+          if (!(await tabs.focusPlainOf(id, undefined, true))) return unconfirmed
         } else if (kind === 'focus' && typeof tabs.focusPlainOf === 'function') {
           if (!(await tabs.focusPlainOf(id))) return unconfirmed
         }
