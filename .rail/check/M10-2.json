@@ -1,2 +1,21 @@
-{"must":[{"what":"마일스톤 자동 확인 명령 `node scripts/compare.mjs --runs 3 --only T14-T16` 이 범위 꼴을 못 읽어(run-tasks.mjs 와 달리 쉼표만 나눔) 과제를 하나도 안 고르고 0/0 '성공'(종료 0)으로 끝난다. M10-6 의 S12 확인이 빈 통과가 된다.","repro":".rail/check/M10-2/compare-only-range.test.mjs"}],
-"nice":[{"what":"T16 판정이 약하다: tasks.mjs 의 `clicked.every(/^@e\\d+$/)` 는 직전에 `@${ref}` 로 만든 값이라 항상 참이고, compare 의 T16 은 스크립트가 스스로 적은 sel 문자열만 보며, #edit 주소는 어느 줄의 edit 를 눌러도 같아 Iuvaret4 줄인지 가려내지 못한다. 실제 누른 선택자·줄을 따로 확인하면 좋다."},{"what":"ego T15 는 `#table2 thead .dues` CSS 선택자로 누르고 mab 는 ref 로 누른다(T14~T16 읽기 방식이 도구마다 다름). 바이트 견줌에는 영향 적으나 문서에 한 줄 적으면 좋다."},{"what":"배포 뒤 볼 것: M10-3 이후 T22 가 '아래에 더 있음 … --full' 안내를 실제로 따라 `snapshot --full` 로 찾는지(지금은 안내 줄이 없어 그 길을 실제로 돌려 보지 못함, 판정 함수 단위 시험만 있음)."}]}
+{
+ "must": [
+  {
+   "what": "마일스톤 자동 확인 명령 `node scripts/compare.mjs --runs 3 --only T14-T16` 이 범위 꼴을 못 읽어(run-tasks.mjs 와 달리 쉼표만 나눔) 과제를 하나도 안 고르고 0/0 '성공'(종료 0)으로 끝난다. M10-6 의 S12 확인이 빈 통과가 된다.",
+   "repro": ".rail/check/M10-2/compare-only-range.test.mjs",
+   "fixed": "M10-2-fix f3ce6f1"
+  }
+ ],
+ "nice": [
+  {
+   "what": "T16 판정이 약하다: tasks.mjs 의 `clicked.every(/^@e\\d+$/)` 는 직전에 `@${ref}` 로 만든 값이라 항상 참이고, compare 의 T16 은 스크립트가 스스로 적은 sel 문자열만 보며, #edit 주소는 어느 줄의 edit 를 눌러도 같아 Iuvaret4 줄인지 가려내지 못한다. 실제 누른 선택자·줄을 따로 확인하면 좋다.",
+   "fixed": "M10-2-fix f3ce6f1"
+  },
+  {
+   "what": "ego T15 는 `#table2 thead .dues` CSS 선택자로 누르고 mab 는 ref 로 누른다(T14~T16 읽기 방식이 도구마다 다름). 바이트 견줌에는 영향 적으나 문서에 한 줄 적으면 좋다."
+  },
+  {
+   "what": "배포 뒤 볼 것: M10-3 이후 T22 가 '아래에 더 있음 … --full' 안내를 실제로 따라 `snapshot --full` 로 찾는지(지금은 안내 줄이 없어 그 길을 실제로 돌려 보지 못함, 판정 함수 단위 시험만 있음)."
+  }
+ ]
+}
