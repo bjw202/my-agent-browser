@@ -1905,7 +1905,32 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 마지막 거름망(M7-1): 어떤 길로 나가든(run·탭 목록·사람 차례·오류·영수증) 쿠키 값과 로그인 표 꼴 값을 가린다.
   // 쿠키 값은 모든 탭이 닿는 것을 모아 본다(한 탭의 값이 다른 탭 답에 섞여 나오는 경우까지).
   const failShape = failShapeWith(tabs, maskAll)
+  // M12-4(G39): 상주 실행이 보내는 요청의 묶기 검사. 앱이 직접 판정한다(엄격 감지는 strictOf·localStrict 를 부르기만).
+  // 묶인 작업 공간 밖 탭·작업 공간, 목록 밖 요청은 거절하고, 묶인 탭이 로그인한 탭이 되면 그 뒤 호출은 모두 거절한다.
+  const BIND_OPS = new Set(['run', 'wait-human', 'handoff', 'takeover', 'tab-create', 'tab-list', 'space-list', 'tab-close', 'tab-show', 'tab-release', 'tab-adopt', 'space-finish'])
+  const bindCheck = (req) => {
+    const b = req.bind
+    const fail = (code, error, tab) => ({ ok: false, code, error, ...(tab ? { tab } : {}) })
+    if (typeof b !== 'string' || !spaces.get(b)) return fail('bind_outside', '묶인 작업 공간이 없습니다(끝났거나 앱이 다시 떴음). 상주 실행을 끄고(mab js --stop <이름>) 새로 시작하세요')
+    if (!BIND_OPS.has(req.op)) return fail('bind_outside', '묶인 상주 실행에서는 쓸 수 없는 요청입니다')
+    if (req.op === 'tab-list' || req.op === 'space-list') return null
+    if (req.op === 'tab-create' || req.op === 'space-finish' || req.op === 'tab-adopt') {
+      if (req.space !== b) return fail('bind_outside', `묶인 작업 공간(${b}) 밖에는 닿을 수 없습니다`)
+      if (req.op !== 'tab-adopt') return null
+    }
+    const id = typeof req.tab === 'string' ? req.tab.trim() : ''
+    if (!id) return null // 탭 없는 요청은 안쪽이 거절한다
+    const t = tabs.get?.(id)
+    if (!t) return null
+    if (req.op !== 'tab-adopt' && t.space !== b) return fail('bind_outside', `탭 ${id} 는 묶인 작업 공간(${b}) 밖입니다`, id)
+    if (tabs.strictOf?.(id) || localStrict.has(id)) return fail('strict_tab', `탭 ${id} 는 로그인한 탭이라 상주 실행이 더 닿지 못합니다. 상주 실행을 끄고(mab js --stop <이름>) 사람 차례로 두세요`, id)
+    return null
+  }
   return async function handle(req) {
+    if (req && req.bind !== undefined) {
+      const refused = bindCheck(req)
+      if (refused) return refused
+    }
     // M12-2: 그 작업 공간이나 그 탭에 닿는 명령이 도는 동안 작업 공간은 살아 있고, 시작·끝 때 마지막 활동을 갱신한다.
     const t = typeof req?.tab === 'string' ? tabs.get?.(req.tab.trim()) : null
     const ends = [...new Set([req?.space, req?.into, t?.space].filter((x) => typeof x === 'string'))].map((x) => spaces.begin(x))

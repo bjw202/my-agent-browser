@@ -1,0 +1,252 @@
+// mab js 상주 실행(M12-4, G39): 이름 붙인 Node 프로세스 하나가 호출 사이 변수를 들고 산다.
+// D-05: 앱 안이 아니라 명령줄 쪽 프로세스다. 걸음마다 지금 mab js 와 같은 앱 소켓 요청을 보내므로 분류표·응답 관문·rawRun 한 자리를 그대로 받는다.
+// 명령줄과는 앱 자리 아래 res/ 폴더(0700)의 0600 소켓으로만 말한다. 다리 주소·토큰은 이 프로세스의 환경·인자·답에 없다(띄울 때 환경에서 뺀다).
+// 운영체제를 모르는 층이다: 소켓·path·프로세스 신호만 쓴다.
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
+import vm from 'node:vm'
+import { fileURLToPath } from 'node:url'
+import { WAIT_HUMAN_DEFAULT_MS, errorTail } from '../main/commands.mjs'
+import { mabHome, socketPath } from '../main/paths.mjs'
+import { send } from './mab.mjs'
+import { makeApi } from './script.mjs'
+
+const WAIT_HUMAN_MAX_MS = 600_000
+const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/
+export const IDLE_MS = 30 * 60_000
+const envInt = (k, d) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d)
+export const residentDir = (env = process.env) => path.join(mabHome(env), 'res')
+const sockOf = (name) => path.join(residentDir(), `${name}.sock`)
+const metaOf = (name) => path.join(residentDir(), `${name}.json`)
+export const validName = (n) => typeof n === 'string' && NAME_RE.test(n)
+const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const oneLine = (s) => String(s ?? '').replace(/\s*[\r\n]+\s*/g, ' ').slice(0, 300)
+const failLine = (e) => `mab js: ${oneLine(String(e?.message ?? e).split('\n')[0])} ${errorTail({ code: e?.code ?? 'script_error', url: e?.url, committed: e?.committed, stopped: e?.stopped, dialog: e?.dialog, reason: e?.reason, late: e?.late })}`
+
+// ── 한 줄 JSON 말하기(명령줄 ↔ 상주 실행) ──
+function ask(sock, msg, timeoutMs) {
+  return new Promise((resolve) => {
+    const c = net.createConnection(sock)
+    let buf = ''
+    const timer = setTimeout(() => { c.destroy(); resolve({ ok: false, code: 'resident_timeout', error: '상주 실행이 제때 답하지 않았습니다' }) }, timeoutMs)
+    c.setEncoding('utf8')
+    c.on('connect', () => c.write(JSON.stringify(msg) + '\n'))
+    c.on('data', (d) => (buf += d))
+    c.on('end', () => { clearTimeout(timer); try { resolve(JSON.parse(buf)) } catch { resolve({ ok: false, code: 'bad_reply', error: '상주 실행의 답을 읽지 못했습니다' }) } })
+    c.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, gone: ['ENOENT', 'ECONNREFUSED'].includes(e.code), code: 'resident_gone', error: e.message }) })
+  })
+}
+
+// ── 상주 실행 프로세스 쪽 ──
+// 점(.)이 아닌 꼭대기 선언(var/let/const 이름 =)을 globalThis 로 바꿔, await 를 쓰는 호출에서도 변수가 이어지게 한다.
+export function hoistTopLevel(code) {
+  let out = ''
+  let depth = 0
+  let stmtStart = true
+  for (let i = 0; i < code.length; ) {
+    const ch = code[i]
+    if (ch === '/' && code[i + 1] === '/') { const j = code.indexOf('\n', i); const e = j < 0 ? code.length : j; out += code.slice(i, e); i = e; continue }
+    if (ch === '/' && code[i + 1] === '*') { const j = code.indexOf('*/', i + 2); const e = j < 0 ? code.length : j + 2; out += code.slice(i, e); i = e; continue }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      let j = i + 1
+      while (j < code.length && code[j] !== ch) j += code[j] === '\\' ? 2 : 1
+      out += code.slice(i, j + 1); i = j + 1; stmtStart = false; continue
+    }
+    if (depth === 0 && stmtStart) {
+      const m = /^(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=(?!=)/.exec(code.slice(i, i + 200))
+      if (m) { out += `globalThis.${m[1]} =`; i += m[0].length; stmtStart = false; continue }
+    }
+    if ('([{'.includes(ch)) { depth++; stmtStart = false }
+    else if (')]}'.includes(ch)) { depth = Math.max(0, depth - 1); stmtStart = depth === 0 && ch === '}' }
+    else if (ch === ';' || ch === '\n') stmtStart = depth === 0
+    else if (!/\s/.test(ch)) stmtStart = false
+    out += ch; i++
+  }
+  return out
+}
+
+const show = (value) => (value === undefined ? null : (typeof value === 'string' ? value : JSON.stringify(value)) + '\n')
+
+async function serve(name, space) {
+  for (const k of Object.keys(process.env)) if (/^AGENT_BROWSER|CDP/i.test(k)) delete process.env[k]
+  const dir = residentDir()
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  fs.chmodSync(dir, 0o700)
+  const sock = sockOf(name)
+  const stepSend = (req) => {
+    const r = { ...req, bind: space }
+    if (r.op === 'tab-create' && !r.space) r.space = space
+    return send(r, r.op === 'wait-human' ? { timeoutMs: Math.min(r.timeoutMs ?? WAIT_HUMAN_DEFAULT_MS, WAIT_HUMAN_MAX_MS) + 30_000 } : undefined)
+  }
+  process.stdout.on('error', () => {})
+  const fail = (code, error) => { process.stdout.write(JSON.stringify({ ok: false, code, error }) + '\n'); process.exit(1) }
+  // 묶기 시작 검사: 작업 공간이 있고, 그 안에 로그인한 탭(엄격)이 없어야 한다(판정은 앱의 탭 목록 답에서)
+  const sl = await stepSend({ op: 'space-list' })
+  if (sl.down) fail('app_down', '앱이 꺼져 있습니다')
+  if (!sl.ok || !(sl.data?.spaces ?? []).some((s) => s.id === space)) fail('usage', `작업 공간 ${oneLine(space).slice(0, 20)} 가 없습니다 (mab space list)`)
+  const tl = await send({ op: 'tab-list' })
+  if (!tl.ok) fail(tl.code ?? 'engine_error', oneLine(tl.error))
+  if ((tl.data?.tabs ?? []).some((t) => t.space === space && t.strict)) fail('strict_tab', `작업 공간 ${space} 에 로그인한 탭이 있어 상주 실행을 묶지 못합니다. 로그인한 탭은 한 줄 명령(mab --tab …)으로 하세요`)
+
+  const api = makeApi({ send: stepSend })
+  const ctx = vm.createContext({ ...api, console: { log() {}, error() {} }, setTimeout, clearTimeout })
+  const importer = vm.constants?.USE_MAIN_CONTEXT_DEFAULT_LOADER
+  const opts = importer ? { importModuleDynamically: importer } : {}
+  let busy = Promise.resolve()
+  let idle
+  const idleMs = envInt('MAB_RESIDENT_IDLE_MS', IDLE_MS)
+  const bye = (code = 0) => { try { fs.unlinkSync(sock) } catch {} try { fs.unlinkSync(metaOf(name)) } catch {} process.exit(code) }
+  const arm = () => { clearTimeout(idle); idle = setTimeout(() => bye(0), idleMs); idle.unref?.() }
+
+  const runOne = async (code, timeoutMs) => {
+    const limited = (p) => (timeoutMs ? Promise.race([p, new Promise((_, rej) => { const t = setTimeout(() => { const e = new Error(`${timeoutMs}ms 한도를 넘겨 상주 실행을 멈춥니다 (이미 연 탭은 그대로 있습니다: mab tab list)`); e.code = 'script_timeout'; e.fatal = true; rej(e) }, timeoutMs); t.unref?.() })]) : p)
+    let script = null
+    try { script = new vm.Script(code, opts) } catch {}
+    let value
+    if (script) {
+      try { value = script.runInContext(ctx, timeoutMs ? { timeout: timeoutMs } : undefined) } catch (e) { if (e?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') { const t = new Error(`${timeoutMs}ms 한도를 넘겨 이 호출을 멈췄습니다 (이미 연 탭은 그대로 있습니다: mab tab list)`); t.code = 'script_timeout'; throw t } throw e }
+    } else {
+      // await 가 든 한 식이면 그 값을 돌려주고(return (식)), 여러 문장이면 return 으로 값을 낸다
+      const body = hoistTopLevel(code)
+      let fn
+      try { fn = new vm.Script(`(async () => (\n${body.trim().replace(/;+\s*$/, '')}\n))`, opts).runInContext(ctx) } catch { fn = new vm.Script(`(async () => {\n${body}\n})`, opts).runInContext(ctx) }
+      value = fn()
+    }
+    return show(await limited(Promise.resolve(value)))
+  }
+
+  const server = net.createServer((c) => {
+    let buf = ''
+    c.setEncoding('utf8')
+    c.on('error', () => {})
+    c.on('data', (d) => {
+      buf += d
+      const nl = buf.indexOf('\n')
+      if (nl < 0) return
+      let req
+      try { req = JSON.parse(buf.slice(0, nl)) } catch { return void c.end(JSON.stringify({ ok: false, code: 'usage', error: '요청을 읽지 못했습니다' }) + '\n') }
+      buf = ''
+      if (req.stop) return void c.end(JSON.stringify({ ok: true }) + '\n', () => bye(0))
+      // 같은 이름의 호출은 차례로(한 번에 하나)
+      busy = busy.then(async () => {
+        clearTimeout(idle)
+        let reply
+        let die = false
+        try {
+          reply = { ok: true, out: await runOne(String(req.code ?? ''), Number(req.timeoutMs) > 0 ? Number(req.timeoutMs) : 0) }
+        } catch (e) {
+          if (e?.code === 'app_down') die = true
+          if (e?.fatal) die = true // 한도를 넘긴 비동기 호출은 남은 걸음이 계속 나가지 않게 이 상주 실행을 끈다
+          reply = { ok: false, line: failLine(e), receipt: e?.receipt ?? null, exit: e?.code === 'app_down' ? 3 : e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1 }
+        }
+        if (!c.destroyed) c.end(JSON.stringify(reply) + '\n', () => die && bye(1))
+        else if (die) bye(1)
+        arm()
+      })
+    })
+  })
+  try { fs.unlinkSync(sock) } catch {}
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(sock, resolve) }).catch((e) => fail('resident_start', oneLine(e.message)))
+  fs.chmodSync(sock, 0o600)
+  fs.writeFileSync(metaOf(name), JSON.stringify({ name, space, pid: process.pid, at: Date.now() }), { mode: 0o600 })
+  // 앱 소켓이 사라지면 스스로 끝낸다(연결이 안 되는 것이 두 번 이어질 때)
+  let misses = 0
+  const poll = setInterval(async () => {
+    const r = await new Promise((res) => { const c = net.createConnection(socketPath()); c.on('connect', () => { c.destroy(); res(true) }); c.on('error', () => res(false)) })
+    misses = r ? 0 : misses + 1
+    if (misses >= 2) bye(0)
+  }, envInt('MAB_RESIDENT_POLL_MS', 2000))
+  poll.unref?.()
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => bye(0))
+  arm()
+  process.stdout.write(JSON.stringify({ ok: true, pid: process.pid }) + '\n')
+}
+
+// ── 명령줄 쪽 ──
+const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^AGENT_BROWSER|CDP/i.test(k)))
+
+async function start(name, space) {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--serve', name, space], { detached: true, stdio: ['ignore', 'pipe', 'ignore'], env: cleanEnv() })
+  const line = await new Promise((resolve) => {
+    let buf = ''
+    const timer = setTimeout(() => resolve(null), 15_000)
+    child.stdout.on('data', (d) => { buf += d; const nl = buf.indexOf('\n'); if (nl >= 0) { clearTimeout(timer); resolve(buf.slice(0, nl)) } })
+    child.on('exit', () => { clearTimeout(timer); resolve(buf.split('\n')[0] || null) })
+  })
+  child.stdout.destroy()
+  child.unref()
+  let r = null
+  try { r = JSON.parse(line) } catch {}
+  if (!r?.ok) { try { if (child.exitCode === null) process.kill(child.pid) } catch {} }
+  return r ?? { ok: false, code: 'resident_start', error: '상주 실행이 뜨지 않았습니다' }
+}
+
+export async function listResidents() {
+  const dir = residentDir()
+  let names = []
+  try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')) } catch {}
+  const rows = []
+  for (const f of names) {
+    try {
+      const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
+      if (validName(m.name) && alive(m.pid)) rows.push({ name: m.name, space: m.space, pid: m.pid })
+      else { try { fs.unlinkSync(path.join(dir, f)) } catch {} try { fs.unlinkSync(sockOf(f.slice(0, -5))) } catch {} }
+    } catch {}
+  }
+  return rows
+}
+
+// 명령줄에서 부른다: p = { keep | stop | list, space, timeoutMs, code }. 종료 코드를 돌려준다.
+export async function runResident(p, { out, err }) {
+  if (p.list) {
+    const rows = await listResidents()
+    out.write(JSON.stringify({ residents: rows }) + '\n')
+    return 0
+  }
+  const name = p.keep ?? p.stop
+  if (!validName(name)) return err.write('mab js: 이름은 영문자·숫자·-·_ 24자 안으로 적으세요. 쓰는 법: mab js --keep <이름> [--space <s>] -e \'<코드>\' | --stop <이름> | --list [usage]\n'), 2
+  const sock = sockOf(name)
+  if (p.stop) {
+    let pid = null
+    try { pid = JSON.parse(fs.readFileSync(metaOf(name), 'utf8')).pid } catch {}
+    const r = await ask(sock, { stop: true }, 5000)
+    if (r.gone && pid === null) return err.write(`mab js: 상주 실행 ${name} 이 없습니다 (mab js --list) [usage]\n`), 2
+    if (pid) {
+      for (let i = 0; i < 40 && alive(pid); i++) await sleep(50)
+      if (alive(pid)) { try { process.kill(pid, 'SIGKILL') } catch {} } // 내가 띄운 pid 만
+    }
+    try { fs.unlinkSync(sock) } catch {}
+    try { fs.unlinkSync(metaOf(name)) } catch {}
+    out.write(JSON.stringify({ stopped: name }) + '\n')
+    return 0
+  }
+  let r = await ask(sock, { code: p.code, timeoutMs: p.timeoutMs }, (p.timeoutMs ?? 0) > 0 ? p.timeoutMs + 10_000 : 600_000)
+  if (r.gone) {
+    // 없거나 낡은 소켓: 새로 띄운다. 먼저 앱이 떠 있는지 본다.
+    const probe = await send({ op: 'space-list' })
+    if (probe.down) return err.write('mab js: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요. [app_down]\n'), 3
+    let space = p.space
+    if (!space) {
+      const made = await send({ op: 'space-create', name })
+      if (!made.ok) return err.write(`mab js: ${oneLine(made.error)} ${errorTail(made)}\n`), 1
+      space = made.data?.space
+    }
+    const s = await start(name, space)
+    if (!s.ok) return err.write(`mab js: ${oneLine(s.error)} ${errorTail(s)}\n`), s.code === 'app_down' ? 3 : s.code === 'usage' ? 2 : 1
+    r = await ask(sock, { code: p.code, timeoutMs: p.timeoutMs }, (p.timeoutMs ?? 0) > 0 ? p.timeoutMs + 10_000 : 600_000)
+  }
+  if (!r.ok) {
+    err.write((r.line ?? `mab js: ${oneLine(r.error)} ${errorTail(r)}`) + '\n')
+    if (r.receipt) err.write(`receipt ${JSON.stringify(r.receipt)}\n`)
+    return r.exit ?? 1
+  }
+  if (r.out !== null && r.out !== undefined) out.write(r.out)
+  return 0
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--serve') {
+  serve(process.argv[3], process.argv[4]).catch((e) => { process.stdout.write(JSON.stringify({ ok: false, code: 'resident_start', error: oneLine(e?.message) }) + '\n'); process.exit(1) })
+}

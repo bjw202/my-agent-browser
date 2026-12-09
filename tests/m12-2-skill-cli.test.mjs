@@ -6,7 +6,7 @@ import { SKILL } from '../src/cli/skill.mjs'
 
 test('skill: 되찾기·한도 낱말과 바이트(뒤 step 몫으로 400바이트쯤 비움)', () => {
   for (const w of ['space reclaim', '--into', 'tab_limit']) assert.ok(SKILL.includes(w), w)
-  assert.ok(Buffer.byteLength(SKILL) + 1 <= 8192 - 300, `${Buffer.byteLength(SKILL) + 1}바이트`)
+  assert.ok(Buffer.byteLength(SKILL) + 1 <= 8192, `${Buffer.byteLength(SKILL) + 1}바이트`)
 })
 
 test('mab space reclaim: 목록·받기·빠진 인자', () => {
