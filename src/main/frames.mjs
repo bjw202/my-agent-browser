@@ -14,6 +14,7 @@ const NAV_CMDS = new Set(['open', 'navigate', 'goto', 'back', 'forward', 'reload
 
 export const STITCH_DEFAULTS = { deadlineMs: 20_000, maxEnter: 60, maxDepth: 6 }
 export const REFIND_MSG = '칸 안에서 이 요소를 다시 찾지 못했거나 같은 요소가 여럿이라 고를 수 없어 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
+export const FRAME_CHANGED_MSG = '칸 구성이 바뀌어 앞 snapshot 의 칸 안 ref 가 어느 칸 것인지 확인하지 못해 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const DOC_CHANGED_MSG = '쪽이 바뀌어 앞 snapshot 의 칸 안 ref 를 쓸 수 없습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const SECRET_FRAME_INPUT_MSG = '그 칸은 비밀번호 칸이거나 비밀번호 칸이 아님을 확인하지 못해 글자를 넣지 않았습니다. 로그인은 사람이 앱 창에서 직접 합니다'
 
@@ -122,8 +123,50 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     }
   }
 
+  // 칸 정체(M9-2 고침): 지금 칸 안의 칸 요소마다 쪽 차례로 name 속성(없으면 src 속성)을 엔진에서 읽는다. 앱의 프레임 목록(생성 순서)은 쪽 차례와 다를 수 있어 짝짓기에 쓰지 않는다.
+  // 같은 정체가 여럿이면 그 가운데 몇째인지(nth)와 모두 몇인지(total)를 함께 기억한다. 못 읽은 칸은 null(누를 때 거절).
+  const attrOf = async (call, ref, attr) => {
+    try {
+      const r = await call(['get', 'attr', '@' + ref, attr])
+      if (!r?.success) return null
+      const v = r.data?.value
+      return typeof v === 'string' ? v : v == null ? '' : null
+    } catch {
+      return null
+    }
+  }
+  async function identsOf(call, tops) {
+    const raws = await Promise.all(
+      tops.map(async (t) => {
+        if (!t.ref) return null
+        const name = await attrOf(call, t.ref, 'name')
+        if (name === null) return null
+        if (name !== '') return { name, key: 'n:' + name }
+        const src = await attrOf(call, t.ref, 'src')
+        return src === null ? null : { name, key: 's:' + src }
+      }),
+    )
+    const seen = new Map()
+    const total = new Map()
+    for (const r of raws) if (r) total.set(r.key, (total.get(r.key) ?? 0) + 1)
+    return raws.map((r) => {
+      if (!r) return null
+      const nth = seen.get(r.key) ?? 0
+      seen.set(r.key, nth + 1)
+      return { name: r.name, key: r.key, nth, total: total.get(r.key) }
+    })
+  }
+  // 앱 프레임 목록에서 이 칸(이름)에 맞는 항목: 하나뿐이면 그것, 여럿이면 출처가 모두 같을 때만 출처를 쓰고 안쪽 칸 목록은 쓰지 않는다
+  const headFor = (heads, ident) => {
+    if (!ident || !Array.isArray(heads)) return null
+    const c = heads.filter((h) => String(h?.name ?? '') === ident.name)
+    if (c.length === 1) return c[0]
+    if (c.length > 1 && c.every((h) => h.origin === c[0].origin)) return { name: ident.name, origin: c[0].origin }
+    return null
+  }
+
   // 한 칸 안의 요소 기억: 칸 안 칸 덩이는 건너뛰고, 같은 (역할, 이름) 가운데 몇째인지(nth)와 모두 몇인지(total)를 센다
-  function register(map, path, snapArgs, lines) {
+  function register(map, path, chain, snapArgs, lines) {
     const seen = new Map()
     const mine = []
     for (let i = 0; i < lines.length; ) {
@@ -146,7 +189,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
       const old = map.get(m.ref)
       // 같은 ref 가 다른 칸에도 보이면 어느 쪽인지 알 수 없다: 누를 때 거절하게 표시한다(엉뚱한 요소를 말없이 누르지 않는다)
       const clash = old && !sameArr(old.path, path)
-      map.set(m.ref, { path, role: m.role, name: m.name, nth: m.nth, total: seen.get(m.key), snapArgs, poison: !!clash || old?.poison === true })
+      map.set(m.ref, { path, chain, role: m.role, name: m.name, nth: m.nth, total: seen.get(m.key), snapArgs, poison: !!clash || old?.poison === true || chain.some((c) => !c) })
     }
   }
 
@@ -174,7 +217,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     let mainData = r0.data
     let out
     if (!needEnter) {
-      out = await expand({ id, endpoint, o, args, map, snapArgs, frameRefs, enter: null }, [], text0, headsOf(id))
+      out = await expand({ id, endpoint, o, args, map, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, IN) }, [], [], text0, headsOf(id))
       st.stale = false
     } else {
       out = await st.lock.exclusive(async () => {
@@ -249,7 +292,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         mainData = rb.data
         cur.path = []
         cur.text = base
-        const res = await expand({ id, endpoint, o, args, map, snapArgs, frameRefs, enter, maxDepth: cfg.maxDepth }, [], base, headsOf(id))
+        const res = await expand({ id, endpoint, o, args, map, snapArgs, frameRefs, enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id))
         // 끝: 주 칸으로 돌아와 새로 떠서 바깥 요소 ref 를 다시 쓸 수 있게 한다
         await raw(['frame', 'main'])
         const rf = await raw(args, IN)
@@ -268,11 +311,12 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   }
 
   // path 칸의 스냅숏 글 text 를 이은 줄들로 바꾼다. 칸 줄은 머리 줄 + 들여 쓴 안쪽으로.
-  async function expand(c, path, text, heads) {
+  async function expand(c, path, chain, text, heads) {
     const lines = parseSnapshot(text)
-    register(c.map, path, c.snapArgs, lines)
+    register(c.map, path, chain, c.snapArgs, lines)
     const tops = topIframes(lines)
-    const headsHere = Array.isArray(heads) && heads.length === tops.length ? heads : null
+    // 칸 안으로 들어가기 전(지금 칸의 ref 가 살아 있을 때)에 칸마다 정체를 읽는다
+    const idents = tops.length ? await identsOf(c.call, tops) : []
     const byStart = new Map(tops.map((t, k) => [t.i, { t, k }]))
     const out = []
     for (let i = 0; i < lines.length; ) {
@@ -283,21 +327,23 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         continue
       }
       const { t, k } = hit
-      const head = headsHere?.[k]
+      const ident = idents[k]
+      const head = headFor(heads, ident)
+      const sub = [...chain, ident]
       const block = lines.slice(t.i + 1, t.end)
       let inner
       const complete = block.length > 0 && !block.some((l) => l.isIframe)
-      let name = head?.name ?? ''
+      let name = ident?.name ?? head?.name ?? ''
       if (complete) {
         const base = Math.min(...block.filter((l) => l.raw.trim()).map((l) => l.indent))
         inner = block.filter((l) => l.raw.trim()).map((l) => l.raw.slice(base))
-        register(c.map, [...path, k], c.snapArgs, parseSnapshot(inner.join('\n')))
+        register(c.map, [...path, k], sub, c.snapArgs, parseSnapshot(inner.join('\n')))
       } else if (c.enter && path.length < (c.maxDepth ?? 6)) {
         const e = await c.enter(path, text, k)
         if (e.error) inner = [`- (칸 안을 읽지 못함: ${e.error})`]
         else {
           if (!name && e.name) name = e.name
-          inner = await expand(c, [...path, k], e.text, head?.kids)
+          inner = await expand(c, [...path, k], sub, e.text, head?.kids)
         }
       } else inner = ['- (칸 안을 읽지 못함: 너무 깊거나 칸이 너무 많습니다)']
       out.push(headerLine(t.indent, { name, origin: head?.origin, ref: t.ref }))
@@ -332,8 +378,15 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         if (!fm?.success) return fail(REFIND_MSG)
         text = await snap()
         for (let d = 0; text !== null && d < ent.path.length; d++) {
-          const it = topIframes(parseSnapshot(text))[ent.path[d]]
-          if (!it?.ref) return fail(REFIND_MSG)
+          // 몇째 칸이 아니라 정체(이름·src)로 칸을 다시 찾는다. 정체가 같은 칸 수가 달라졌거나 못 읽으면 누르지 않는다
+          const tops = topIframes(parseSnapshot(text))
+          const want = ent.chain?.[d]
+          if (!want) return fail(FRAME_CHANGED_MSG)
+          const ids = await identsOf((a) => raw(a, IN), tops)
+          const same = tops.filter((_, i) => ids[i]?.key === want.key)
+          const hit = same.length === want.total ? same[want.nth] : null
+          const it = hit
+          if (!it?.ref) return fail(FRAME_CHANGED_MSG)
           const fr = await raw(['frame', '@' + it.ref])
           if (!fr?.success) return fail(REFIND_MSG)
           text = await snap()

@@ -58,6 +58,8 @@ function makeEngine(page, { delay = 1 } = {}) {
     const refArg = args.find((a, i) => i > 0 && /^@e\d+$/.test(a))
     if (refArg) {
       const e = valid.get(refArg.slice(1))
+      // 진짜 엔진처럼 칸 요소의 name·src 속성도 읽힌다(칸 정체 확인용)
+      if (e?.kind === 'frame' && cmd === 'get' && args[1] === 'attr') return { success: true, data: { value: args[3] === 'name' ? (e.frame.name ?? '') : (e.frame.src ?? '') } }
       if (!e || e.kind !== 'item') return { success: false, error: `Unknown ref: ${refArg}` }
       if (cmd === 'click') return clicks.push(e.it.uid ?? e.it.name), { success: true, data: { clicked: refArg } }
       if (cmd === 'fill') return fills.push([e.it.name, args[2]]), { success: true, data: { filled: refArg } }
@@ -202,7 +204,7 @@ test('겹친 명령이 칸 옮기기와 섞이지 않는다: 칸을 도는 동�
   assert.ok(res.every((x) => x.ok), JSON.stringify(res.filter((x) => !x.ok)))
   assert.deepEqual([...eng.clicks].sort(), ['Btn A', 'Btn C', 'Btn D'])
   // 칸 옮기기 일(frame·snapshot·lazy click)이 도는 동안 끼어든 get text 가 없어야 한다: get text 는 늘 주 칸에서, 그 앞뒤로 칸 안에 있지 않다
-  for (const l of eng.log.filter((x) => x.args[0] === 'get')) assert.equal(l.ctx, '', `get text 가 칸 ${l.ctx} 안에서 돌았음`)
+  for (const l of eng.log.filter((x) => x.args[0] === 'get' && x.args[1] === 'text')) assert.equal(l.ctx, '', `get text 가 칸 ${l.ctx} 안에서 돌았음`) // 앱이 칸 안에서 하는 get attr(칸 정체 읽기)는 끼어든 명령이 아니다
 })
 
 test('칸 안 칸 입력: 일반 칸은 채워지고 비밀번호 칸이거나 확인 못 하면 보내지 않는다', async () => {
