@@ -37,6 +37,12 @@ const cookieOf = (req, name) => {
   return null
 }
 // (M9-1) 다른 출처 칸 쪽 전용 합성 값(진짜 계정·쿠키와 무관, 시험이 이 값이 답에 없는지 본다)
+// (M10-2) 긴 사내 목록: 행 i(1부터)의 값. 번호와 따로 정해져 값만으로 번호를 짐작할 수 없다(과제 T22 와 시험이 같은 식을 쓴다)
+export const m10Value = (i) => `V${(i * 7919) % 9973}-${String.fromCharCode(65 + (i % 26))}`
+export const m10ListHtml = (n) => {
+  const rows = Array.from({ length: n }, (_, k) => `<tr><td>${k + 1}</td><td>항목 ${k + 1}</td><td>${m10Value(k + 1)}</td></tr>`).join('')
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>M10 긴 목록</title></head><body><h1>긴 사내 목록</h1><table><thead><tr><th>번호</th><th>이름</th><th>값</th></tr></thead><tbody>${rows}</tbody></table></body></html>`
+}
 export const M9_PASSWORD = 'SYNTHPWm9x7q2k9'
 export const M9_COOKIE = 'SYNTHCOOKIEm9a1b2c3d4'
 export const M9_TICKET = 'SYNTHTICKETm9z8y7x6'
@@ -123,7 +129,12 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
   //  /m9/xpw         : frameset — 같은 출처 칸 SAME + 다른 출처 칸 CELL PW(비밀번호 칸 안)
   //  /m9/cellcookie  : 이 쪽 전용 합성 쿠키(M9_COOKIE)를 심고 그 값과 표 꼴 글(M9_TICKET 이 든 주소)을 글로 보여 주는 칸
   //  /m9/xc          : frameset — 같은 출처 칸 SAME + 다른 출처 칸 CELL COOKIE
+  // (M10-2) /m10/list?n=200 : 로그인 없이 열리는 긴 표(기본 200행, 최대 1000행). 행마다 번호·이름("항목 N")·값(m10Value)
   const routeM9Pages = (req, res, path) => {
+    if (path === '/m10/list') {
+      const n = Math.min(1000, Math.max(1, Number(new URL(req.url, 'http://127.0.0.1').searchParams.get('n') ?? 200) || 200))
+      return send(res, 200, m10ListHtml(n)), true
+    }
     if (!path.startsWith('/m9/')) return false
     const url = new URL(req.url, 'http://127.0.0.1')
     const inner = `http://localhost:${req.socket.localPort}`

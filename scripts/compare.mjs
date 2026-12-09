@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { bookRowsFromHtml, checkBook } from './tasks.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIR = path.join(ROOT, 'scripts', 'compare')
@@ -14,7 +15,7 @@ const arg = (name, dflt) => (process.argv.includes(name) ? process.argv[process.
 const runs = Number(arg('--runs', 1)) || 1
 const tools = arg('--tools', 'mab,ego').split(',')
 const only = arg('--only', null)?.split(',') ?? null
-const TASKS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11'].filter((t) => !only || only.includes(t))
+const TASKS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T14', 'T15', 'T16'].filter((t) => !only || only.includes(t))
 
 const CMD = {
   mab: (code) => [process.execPath, [path.join(ROOT, 'bin', 'mab.mjs'), 'js'], code],
@@ -33,6 +34,10 @@ const CHECK = {
   T8: (r) => r.size > 0 && fs.statSync(r.path).size === r.size,
   T9: (r) => r.name === 'upload.txt',
   T10: (r) => r.n === 32,
+  // (M10-2) T14~T16: 판정은 쪽 값을 따로 읽어 견준다(T14 는 상세 쪽 html 을 fetch 해 tasks.mjs 의 checkBook 으로, T15 는 스크립트가 표 2 를 따로 정렬해 낸 firstOk, T16 은 주소와 선택자 꼴)
+  T14: async (r) => /olio/.test(r.url ?? '') && checkBook({ UPC: r.upc, 'Price (excl. tax)': r.price, Availability: r.stock }, bookRowsFromHtml(await (await fetch(r.url)).text())) === null,
+  T15: (r) => r.due === '$50.00' && r.firstOk === true,
+  T16: (r) => String(r.url).endsWith('#edit') && /^(@e?\d+|loc=(role|href):.*)$/.test(r.sel ?? ''), // 버튼 id(#…)·CSS 가 아니라 ref 나 loc= 로 눌렀을 때만
   T11: (r) => JSON.stringify(r.cells) === JSON.stringify(['LEFT', 'MIDDLE', 'RIGHT', 'BOTTOM']) && r.editor === 'mab 프레임 글',
 }
 
@@ -87,7 +92,7 @@ async function runTask(tool, task, work) {
   const out = lastJson(`${main.stderr}\n${main.stdout}`) // ego-browser 는 console.log 를 표준 오류로 낸다
   let ok = false
   try {
-    ok = main.code === 0 && !!out && CHECK[task](out)
+    ok = main.code === 0 && !!out && !!(await CHECK[task](out))
   } catch {}
   if (out?.space !== undefined) steps.push(await call(tool, fs.readFileSync(path.join(DIR, tool, 'finish.js'), 'utf8').replaceAll('__SPACE__', String(out.space))))
   if (out?.space === undefined) await cleanup(tool, task, before) // 실패로 작업 공간 id 를 못 받으면 이름으로 찾아 닫는다(세지 않음)

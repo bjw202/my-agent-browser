@@ -24,9 +24,12 @@ const only = onlyArg
     })
   : null
 
+const stats = { calls: 0, bytes: 0 } // (M10-2) 셸 명령 한 번 = 호출 1, 바이트 = 표준 출력 + 표준 오류
 function mab(args) {
+  stats.calls++
   return new Promise((resolve, reject) => {
     execFile(process.execPath, [MAB, '--session', SESSION, ...args], { timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      stats.bytes += Buffer.byteLength(stdout ?? '') + Buffer.byteLength(stderr ?? '')
       if (err) return reject(new Error(String(stderr).trim() || err.message))
       try {
         resolve(JSON.parse(stdout))
@@ -39,6 +42,7 @@ function mab(args) {
 
 const made = []
 const driver = {
+  stats: () => ({ ...stats }),
   async newPage(url) {
     const t = await mab(['tab', 'create', '--url', url])
     made.push(t.id)

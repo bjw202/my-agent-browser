@@ -22,6 +22,105 @@ export function countMaskedChars(line) {
   return [...String(line)].filter((c) => c === '•' || c === '●').length
 }
 
+// ── M10-2 과제 T14·T15·T16·T22 의 순수 도우미(공개 사이트를 부르지 않고 시험된다). 스냅숏 글은 에이전트가 읽는 그대로(`link "이름" [ref=eN]`)이고,
+//    과제는 그 글에서 고를 것을 찾는다. 판정은 같은 쪽을 따로 읽은 값(fetch)과 견준다. ──
+// 스냅숏에서 역할·이름이 같은 첫 줄의 ref 번호("e12"). after 를 주면 그 글을 가진 줄 뒤에서부터 찾는다.
+export function refOf(snap, role, name, { after = null } = {}) {
+  const lines = String(snap).split('\n')
+  let from = 0
+  if (after !== null) {
+    const i = lines.findIndex((l) => l.includes(after))
+    if (i < 0) return null
+    from = i + 1
+  }
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`^\\s*- ${esc(role)} "${esc(name)}"[^\\n]*?ref=(e\\d+)`)
+  for (const l of lines.slice(from)) {
+    const m = re.exec(l)
+    if (m) return m[1]
+  }
+  return null
+}
+// 스냅숏의 n 번째(0부터) 표 줄들: 행마다 셀 이름 목록. 머리 행(columnheader)은 header 로 따로.
+export function snapshotTable(snap, n = 0) {
+  const lines = String(snap).split('\n')
+  const starts = lines.flatMap((l, i) => (/^\s*- table\b/.test(l) ? [i] : []))
+  if (n >= starts.length) return null
+  const seg = lines.slice(starts[n] + 1, starts[n + 1] ?? lines.length)
+  const rows = []
+  const header = []
+  let cur = null
+  for (const l of seg) {
+    if (/^\s*- row\b/.test(l)) {
+      cur = []
+      rows.push(cur)
+      continue
+    }
+    const ch = /^\s*- columnheader(?: "(.*?)")?(?: \[|$)/.exec(l)
+    if (ch) {
+      header.push(ch[1] ?? '')
+      continue
+    }
+    const c = /^\s*- (?:cell|rowheader)(?: "(.*?)")?(?: \[|$)/.exec(l)
+    if (c && cur) cur.push(c[1] ?? '')
+  }
+  return { header, rows: rows.filter((r) => r.length) }
+}
+// 책 상세 쪽 스냅숏의 표(rowheader 다음 cell)에서 이름→값
+export function bookRowsFromSnapshot(snap) {
+  const out = {}
+  const lines = String(snap).split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const h = /^\s*- rowheader "(.*?)"/.exec(lines[i])
+    const c = h && /^\s*- cell "(.*?)"/.exec(lines[i + 1] ?? '')
+    if (c) out[h[1]] = c[1]
+  }
+  return out
+}
+// 책 상세 쪽 html(따로 읽은 것)의 표: th → td
+export function bookRowsFromHtml(html) {
+  const out = {}
+  for (const m of String(html).matchAll(/<th>([^<]*)<\/th>\s*<td>([^<]*)<\/td>/g)) out[m[1].trim()] = m[2].trim()
+  return out
+}
+// T14 정답 견주기: UPC·가격(세금 전)·재고 셋이 따로 읽은 값과 같으면 null, 아니면 까닭
+export function checkBook(got, truth) {
+  for (const k of ['UPC', 'Price (excl. tax)', 'Availability']) {
+    if (!truth[k]) return `따로 읽은 값에 ${k} 없음`
+    if (got[k] !== truth[k]) return `${k}: 읽은 ${JSON.stringify(got[k])} ≠ 쪽 ${JSON.stringify(truth[k])}`
+  }
+  return null
+}
+// the-internet /tables html 의 n 번째(0부터) 표 → [{last, first, email, due, site}]
+export function tablesFromHtml(html, n = 1) {
+  const tables = [...String(html).matchAll(/<table[\s\S]*?<\/table>/g)].map((m) => m[0])
+  const t = tables[n]
+  if (!t) return null
+  const body = /<tbody>([\s\S]*?)<\/tbody>/.exec(t)?.[1] ?? ''
+  return [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => {
+    const c = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => x[1].replace(/<[^>]*>/g, '').trim())
+    return { last: c[0], first: c[1], email: c[2], due: c[3], site: c[4] }
+  })
+}
+export const dueNum = (s) => Number(String(s).replace(/[^0-9.]/g, ''))
+// Due 오름차순(같으면 앞 순서 그대로)으로 정렬한 뒤 첫 줄의 성. 같은 Due 가 맨 앞에 여럿이면 그 모두(사이트의 정렬이 안정 정렬인지에 기대지 않는다)
+export function firstAfterDueSort(rows) {
+  const min = Math.min(...rows.map((r) => dueNum(r.due)))
+  return rows.filter((r) => dueNum(r.due) === min).map((r) => r.last)
+}
+// T16: 스냅숏에서 Lorem 칸이 value 인 줄의 "edit" 링크 ref
+export function editRefOfRow(snap, value) {
+  return refOf(snap, 'link', 'edit', { after: `cell "${value}"` })
+}
+// T22: 목록 쪽 스냅숏에서 이름이 "항목 N" 인 줄의 값(셋째 칸). 없으면 null.
+export function longListValue(snap, n) {
+  const t = snapshotTable(snap, 0)
+  const row = t?.rows.find((r) => r[1] === `항목 ${n}`)
+  return row ? row[2] : null
+}
+// 안내 줄 알아보기: "더 있음 … --full" 이 든 줄이 있으면 true (M10-3 뒤에 붙는 줄, M9 끝에는 없음)
+export const hasMoreHint = (snap) => String(snap).split('\n').some((l) => l.includes('--full') && /더 있음|more/i.test(l))
+
 // ── 셈(순수 함수, M7-4): 건너뜀은 성공이 아니다. total 은 고른 과제 수(건너뜀 포함)라 건너뜀이 있으면 ok < total ──
 // outcomes: 'ok' | 'skipped' | 'fail' 목록
 export function tally(outcomes) {
@@ -435,6 +534,90 @@ export const TASKS = {
     note.push(await evalScene(d, p, 'the-internet 안 풀리는 약속', 'new Promise(()=>{})'))
     return { pages: [p], note: note.join(' / ') }
   }
+  ,
+  // ── M10-2 (S12 기준 재기). 에이전트처럼 스냅숏을 읽어 고를 것을 찾고(eval 지름길 없음), 판정은 따로 읽은 값과 견준다. 읽기·누르기만(제출·로그인 없음). ──
+  // T14: books.toscrape.com 의 Poetry 분류 → 목록에서 Olio → 상세 표의 UPC·가격(세금 전)·재고. 판정은 같은 상세 쪽을 fetch 로 따로 읽어 견줌.
+  async T14(d) {
+    const snapOf = async (p) => String((await d.run(p, ['snapshot'])).snapshot ?? '')
+    const p = await d.newPage(BOOKS)
+    const s1 = await snapOf(p)
+    const poetry = refOf(s1, 'link', 'Poetry')
+    must(poetry, `첫 쪽 snapshot 에 Poetry 링크가 없음: ${s1.slice(0, 200)}`)
+    await d.run(p, ['click', `@${poetry}`])
+    const s2 = await snapOf(p)
+    const olio = refOf(s2, 'link', 'Olio', { after: 'heading "Olio"' }) ?? refOf(s2, 'link', 'Olio')
+    must(olio, `Poetry 목록 snapshot 에 Olio 링크가 없음: ${s2.slice(0, 200)}`)
+    await d.run(p, ['click', `@${olio}`])
+    const s3 = await snapOf(p)
+    const got = bookRowsFromSnapshot(s3)
+    const url = (await d.run(p, ['get', 'url'])).url
+    must(/olio/i.test(url), `상세 쪽 주소 ${url}`)
+    const truth = bookRowsFromHtml(await (await fetch(url)).text())
+    const bad = checkBook(got, truth)
+    must(!bad, bad)
+    return { pages: [p], note: `Olio UPC ${got.UPC} ${got['Price (excl. tax)']} ${got.Availability}` }
+  },
+  // T15: the-internet /tables 표 2 에서 성이 Conway 인 줄의 Due($50.00), Due 머리를 눌러 정렬한 뒤 첫 줄의 성. 판정은 쪽 html 의 표를 따로 읽어 정렬해 견줌.
+  async T15(d) {
+    const snapOf = async (p) => String((await d.run(p, ['snapshot'])).snapshot ?? '')
+    const p = await d.newPage(`${NET}/tables`)
+    const s1 = await snapOf(p)
+    const t2 = snapshotTable(s1, 1)
+    must(t2, `snapshot 에 표 2 가 없음: ${s1.slice(0, 200)}`)
+    const iDue = t2.header.indexOf('Due')
+    const conway = t2.rows.find((r) => r[0] === 'Conway')
+    must(iDue >= 0 && conway, `표 2 에 Due 머리나 Conway 줄이 없음 ${JSON.stringify(t2.header)}`)
+    const due = conway[iDue]
+    // 표 2 의 Due 머리 ref: 표 1 의 머리 뒤에서 두 번째 Due
+    const lines = s1.split('\n')
+    const dueRefs = lines.flatMap((l) => (/^\s*- columnheader "Due"[^\n]*?ref=(e\d+)/.exec(l) ?? []).slice(1))
+    must(dueRefs.length >= 2, `Due 머리가 둘이 아님 ${dueRefs.length}`)
+    await d.run(p, ['click', `@${dueRefs[1]}`])
+    const s2 = await snapOf(p)
+    const first = snapshotTable(s2, 1)?.rows[0]?.[0]
+    const truth = tablesFromHtml(await (await fetch(`${NET}/tables`)).text(), 1)
+    must(truth?.length, '따로 읽은 표 2 가 비어 있음')
+    const truthDue = truth.find((r) => r.last === 'Conway')?.due
+    must(due === truthDue && due === '$50.00', `Conway Due ${JSON.stringify(due)} (쪽 ${truthDue})`)
+    const ok = firstAfterDueSort(truth)
+    must(ok.includes(first), `정렬 뒤 첫 줄 ${JSON.stringify(first)} (기대 ${JSON.stringify(ok)})`)
+    return { pages: [p], note: `Conway Due ${due}, Due 정렬 뒤 첫 줄 ${first}` }
+  },
+  // T16: the-internet /challenging_dom 에서 Lorem 칸이 "Iuvaret4" 인 줄의 edit 링크를 누름 → 주소가 #edit 로 끝남. 버튼 id 를 선택자로 쓰지 않음(누른 선택자를 모아 검사).
+  async T16(d) {
+    const p = await d.newPage(`${NET}/challenging_dom`)
+    const snap = String((await d.run(p, ['snapshot'])).snapshot ?? '')
+    const ref = editRefOfRow(snap, 'Iuvaret4')
+    must(ref, `Iuvaret4 줄의 edit 링크가 snapshot 에 없음: ${snap.slice(0, 200)}`)
+    const clicked = [`@${ref}`]
+    await d.run(p, ['click', clicked[0]])
+    const url = (await d.run(p, ['get', 'url'])).url
+    must(String(url).endsWith('#edit'), `주소 ${url}`)
+    must(clicked.every((c) => /^@e\d+$/.test(c)), `ref 가 아닌 선택자를 씀 ${clicked}`)
+    return { pages: [p], note: `edit 링크 ${clicked[0]} → ${url}` }
+  },
+  // T22: 흉내 사이트 긴 목록(200행)에서 화면 밖 180번째 행의 값. M9 끝에는 쪽 전체가 한 번에 나온다. 안내 줄("아래에 더 있음 … --full")이 있으면 따라 `snapshot --full`, 없으면 그대로 찾는다.
+  async T22(d) {
+    const sim = await startSim()
+    try {
+      const p = await d.newPage(`${sim.app}/m10/list?n=200`)
+      let snap = String((await d.run(p, ['snapshot'])).snapshot ?? '')
+      let followed = false
+      let got = longListValue(snap, 180)
+      if (got === null && hasMoreHint(snap)) {
+        followed = true
+        snap = String((await d.run(p, ['snapshot', '--full'])).snapshot ?? '')
+        got = longListValue(snap, 180)
+      }
+      const html = await (await fetch(`${sim.app}/m10/list?n=200`)).text()
+      const truth = new RegExp('<td>항목 180</td><td>([^<]*)</td>').exec(html)?.[1]
+      must(got !== null, `180번째 행을 못 찾음${hasMoreHint(snap) ? '(안내 줄이 있었음)' : ''}`)
+      must(truth && got === truth, `값 ${got} ≠ 쪽 ${truth}`)
+      return { pages: [p], note: `항목 180 = ${got}${followed ? ' (안내 줄 따라 --full)' : ' (한 번에)'}` }
+    } finally {
+      await sim.close()
+    }
+  }
 }
 
 // S10 G22 한 장면(M8-4): 끝나지 않는 쪽 코드 eval 은 기본 안전 시간(10초) + 1초 안에 "늦게 일어날 수 있음" 한 줄과 함께 실패, 곧바로 eval 1+1 이 2(1초 안). 읽기·eval 만, 제출 없음.
@@ -520,6 +703,7 @@ export async function runAll(d, { runs = 3, shotDir, log = console.log, only = n
     for (const [name, fn] of Object.entries(TASKS)) {
       if (only && !only.includes(name)) continue
       const t0 = performance.now()
+      const st0 = d.stats?.() ?? null // (M10-2) 호출 수·바이트(실행기가 세어 줄 때만)
       // 과제가 연 탭을 모두 적어 두고, 과제가 실패해도 끝에 닫는다(남은 데몬 0, M0-3 확인)
       const opened = []
       const tracked = { ...d, ...(d.create ? { create: async (url) => { const r = await d.create(url); opened.push(r.id); return r } } : {}), newPage: async (url) => { const id = await d.newPage(url); opened.push(id); return id }, adopt: (id) => { opened.push(id); d.adopt?.(id) } }
@@ -528,7 +712,9 @@ export async function runAll(d, { runs = 3, shotDir, log = console.log, only = n
         res = await fn(tracked, { shotPath: `${shotDir}/${name}-run${r}.png` })
         const sec = ((performance.now() - t0) / 1000).toFixed(2)
         outcomes.push(res.skipped ? 'skipped' : 'ok')
-        log(`회차 ${r} ${name} ${res.skipped ? '건너뜀' : '성공'} ${sec}초 — ${res.note}`)
+        const st1 = d.stats?.()
+        const cost = st0 && st1 ? ` 호출 ${st1.calls - st0.calls} 바이트 ${st1.bytes - st0.bytes}` : ''
+        log(`회차 ${r} ${name} ${res.skipped ? '건너뜀' : '성공'} ${sec}초${cost} — ${res.note}`)
       } catch (e) {
         outcomes.push('fail')
         log(`회차 ${r} ${name} 실패 — ${e.message}`)
