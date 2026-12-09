@@ -3,7 +3,7 @@
 import net from 'node:net'
 import path from 'node:path'
 import { MAX_TIMER_MS, NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView, errorTail } from '../main/commands.mjs'
-import { isSiteName, siteNames, sitesDir, socketPath } from '../main/paths.mjs'
+import { isSiteName, socketPath } from '../main/paths.mjs'
 
 export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요). 자세한 안내: mab skill
 
@@ -223,7 +223,10 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
   if (p.help) return out.write(HELP + '\n'), 0
   if (p.skill) {
     const { SKILL, siteListLine } = await import('./skill.mjs')
-    return out.write(SKILL + siteListLine(siteNames(sitesDir()))), 0
+    // M12-8 must 2: 사이트 이름 목록은 앱의 응답 관문을 지난 것만 싣는다(디스크를 직접 읽지 않음, 앱이 꺼져 있으면 줄 없음)
+    const sl = await send({ op: 'site-list' }, { timeoutMs: 5000 })
+    const names = sl.ok && Array.isArray(sl.data?.names) ? sl.data.names.filter((n) => typeof n === 'string') : []
+    return out.write(SKILL + siteListLine(names)), 0
   }
   if (p.error) return err.write(`mab: ${p.error.split('\n')[0]} ${errorTail({ code: p.error === NEED_TAB ? 'need_tab' : 'usage' })}\n`), 2
   if (p.resident) {

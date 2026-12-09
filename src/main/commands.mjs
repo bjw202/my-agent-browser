@@ -1201,6 +1201,13 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 칸 안 ref 를 누르러 칸을 도는 동안 사람 차례·대화 상자가 생겼는지: 엔진 바로 앞에서 한 번 더 본다(M8-8 과 같은 약속)
   // D-19 가(엔진 직전 한 자리): 사람 차례·대화 상자에 더해, 로그인 안 한 탭에서만 되는 명령(gctx.guarded)은 문서 세대와 엄격 표지도 다시 본다(D-18). 엄격 감지 함수는 부르기만 한다.
   const recheckFrameSend = (id, v, helper, gctx) => {
+    // M12-8 must 4: 상주 실행(bind)의 묶기·엄격 검사와 --label 의 엄격 거절도 엔진 직전 이 한 자리에서 다시 본다(자물쇠를 기다리는 사이 바뀐 탭)
+    if (gctx?.bind !== undefined) {
+      const bt = tabs.get?.(id)
+      if (bt && bt.space !== gctx.bind) return { code: 'bind_outside', error: `탭 ${id} 는 묶인 작업 공간(${gctx.bind}) 밖입니다` }
+      if (tabs.strictOf?.(id) || localStrict.has(id)) return { code: 'strict_tab', error: `탭 ${id} 는 로그인한 탭이라 상주 실행이 더 닿지 못합니다. 상주 실행을 끄고(mab js --stop <이름>) 사람 차례로 두세요` }
+    }
+    if (gctx?.label && (tabs.strictOf?.(id) || localStrict.has(id))) return { code: 'strict_tab', error: `탭 ${id} 는 로그인한 탭이라 --label 이 붙은 동작을 보내지 않았습니다` }
     if (gctx?.guarded && !gctx.strict && ((docGen(id) !== gctx.gen) || tabs.strictOf?.(id) || localStrict.has(id))) return { code: 'doc_changed', error: DOC_CHANGED_TEXT }
     if (!helper && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(v[0])) return { code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason) }
     const d = v[0] === 'dialog' ? null : tabs.dialogOf?.(id) // dialog 명령은 대화 상자를 풀러 가는 길이라 막지 않는다
@@ -1373,6 +1380,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     }
     // 사람이 남긴 로그인을 지운다(M5-2). 열린 탭의 쿠키는 건드리지 않는다. 답에는 쿠키 정보가 없다.
     // M12-5(G36, D-17 A): 사이트 안내. 글은 앱이 읽어 관문을 지난 뒤에만 돌려준다(명령줄이 파일을 직접 읽지 않음). 글 한도는 관문 뒤에 자른다.
+    // M12-8 must 2: `mab skill` 끝의 이름 목록도 앱이 읽어 관문을 지난 뒤에만 준다(앱이 꺼져 있으면 줄이 없다).
+    if (op === 'site-list') return { ok: true, data: { names: await maskAll(siteNames(sitesDir())) } }
     if (op === 'site-guide') {
       const name = req.name
       if (!isSiteName(name)) return { ok: false, code: 'usage', error: '사이트 이름은 글자·숫자·-·_ 만 쓰고 첫 글자는 글자나 숫자여야 합니다(32자까지)' }
@@ -1723,17 +1732,18 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           if (docGen(id) !== genNow) return changed
         }
       }
+      const reqGate = { ...(req.bind !== undefined ? { bind: req.bind } : {}), ...(typeof req.label === 'string' && req.label.trim() && LABEL_CMDS.has(args[0]) ? { label: true } : {}) }
       let selectVerify = null
       const guarded0 = classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value') // M11-7 must 6: 허용 등급은 사용자가 낸 원래 명령 기준(select --index 를 값 select 로 바꾼 뒤에도 같다)
       // M11-2(G25): select 의 --index 풀기와 없는 항목 목록. 로그인한 탭은 위 분류표에서 이미 거절됐다(--index 는 표 밖 옵션). 항목은 <select> 요소의 option 만 읽는다.
       if (view[0] === 'select' && !helperAllowed(req)) {
-        const sres = await selectStep(id, endpoint, args, view, strict, { cwd: req.cwd, deadline: t0 + commandBudgetMs, gctx: { guarded: true, strict, gen: genNow } })
+        const sres = await selectStep(id, endpoint, args, view, strict, { cwd: req.cwd, deadline: t0 + commandBudgetMs, gctx: { guarded: true, strict, gen: genNow, ...reqGate } })
         if (sres?.stop) return sres.stop
         // 조회하는 사이 탭이 로그인한 탭이 됐으면(원래 명령이 --index 였던 경우) 엄격 탭의 거절 코드 그대로 엔진 전에 멈춘다
         if (sres?.args && !strict && guarded0 && (tabs.strictOf?.(id) || localStrict.has(id))) return { ok: false, code: 'strict_tab', error: '이 탭은 조회하는 사이 로그인한 탭이 되어 select --index 를 보내지 않았습니다. 로그인한 탭에서는 값이나 보이는 글로 고르세요', tab: id }
         if (sres?.args) { args = sres.args; view = engineView(args); selectVerify = sres.verify ?? null }
       }
-      const gctx = { guarded: guarded0, strict, gen: genNow }
+      const gctx = { guarded: guarded0, strict, gen: genNow, ...reqGate }
       // 엔진 직전 마지막 사람 차례 확인(M8-8 must 1): 위 확인·기다림을 지나는 사이 사람에게 넘겼거나 풀림이 알려졌으면 보내지 않는다
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
       // M9-5(D-18 끝 절): 비밀번호 칸이 있었던 탭은 글자를 넣는 그 순간(엔진 바로 앞) 대상이 비밀번호 칸이 아님을 확인할 때만 보낸다. 확인 못 하면 거절.
@@ -1766,6 +1776,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
             if (dialogText) {
               const h = tabs.humanTurnOf?.(id)
               if (tabs.strictOf?.(id) || localStrict.has(id) || (h && h.reason !== 'handoff' && !helperAllowed(req, id))) return { stop: { code: 'strict_tab', error: PROMPT_TEXT_STRICT_MSG } }
+              // M12-8 must 11: 손으로 넘긴(handoff) 탭은 읽기만 — 새 글은 넣지 않는다(S13)
+              if (h && !helperAllowed(req, id)) return { stop: { code: 'human_turn', error: humanTurnMessage(id, h.reason) } }
               if (docGen(id) !== genNow) return { stop: { code: 'doc_changed', error: DOC_CHANGED_TEXT } }
               // M12-1: 확인한 대화 상자와 글 넣는 순간의 상자가 같은 것인지(독점 정상 길·800ms 예외 길 모두 이 한 자리)
               if (tabs.dialogOf?.(id) !== dialog) return { stop: { code: 'dialog_changed', error: DIALOG_CHANGED_TEXT } }
@@ -2021,8 +2033,10 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     // 동작 설명: 성공한 동작 명령만, 그 탭이 (그사이) 로그인한 탭·사람 차례가 되지 않았을 때만 띄운다. 글은 관문을 지난 뒤에만 보낸다.
     if (res?.ok && req?.op === 'run' && typeof req.label === 'string' && req.label.trim() && LABEL_CMDS.has(req.args?.[0]) && typeof req.tab === 'string') {
       const id = req.tab.trim()
-      if (!tabs.strictOf?.(id) && !tabs.humanTurnOf?.(id) && !localStrict.has(id)) {
+      const blocked = () => !!tabs.strictOf?.(id) || !!tabs.humanTurnOf?.(id) || localStrict.has(id)
+      if (!blocked()) {
         const text = await gate(clipMark(oneLine(req.label), LABEL_MAX), { id, endpoint: tabs.endpointOf?.(id), secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true })
+        if (blocked()) return gated // M12-8 must 4: 마지막 관문을 기다리는 사이 엄격·사람 차례가 됐으면 내보내지 않는다
         lastLabel = { tab: id, text, at: Date.now() }
         try { tabs.emit?.('label', { id, text }) } catch {}
       }

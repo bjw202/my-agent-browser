@@ -9,6 +9,7 @@
 // 이 모듈이 부르는 엔진 명령은 frame·snapshot·get attr·사용자의 동작 명령뿐이다(eval 같은 막힌 일은 쓰지 않는다).
 
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomBytes } from 'node:crypto'
 import { commandTimeout } from './engine.mjs'
 
 const ELEMENT_REF = /^@e\d+$/
@@ -193,9 +194,11 @@ export const withLoc = (raw, loc) => raw.replace(/\bref=e\d+(?=[,\]])/, (m) => `
 
 // 관문 앞 자르기 막기(M10-7 must 6, 조정자 판정): 쪽·사람 글을 80자 등으로 자르는 자리는 먼저 자르지 않고 "여기서 n자로 자름" 표지로 싸 둔다.
 // 마지막 출력 관문(commands 의 gate)이 온 글로 가린 뒤 표지를 풀며 자른다 — 경계에 걸친 비밀번호 앞 조각이 남지 않는다. 표지는 관문을 지나기 전 글에만 있다.
-const CLIP_RE = /\uE000(\d+)\uE001([\s\S]*?)\uE002/g
-// 들어온 글에 표지 글자 셋이 섞여 있으면(쪽·AI 가 끼운 것) 관문이 값을 못 알아보고 자르기가 어긋나므로 싸기 전에 지운다(M12-3 must 1)
-export const clipMark = (text, n) => `\uE000${n}\uE001${String(text ?? '').replace(/[\uE000-\uE002]/g, '')}\uE002`
+// M12-8 must 1: 표지에 앱이 뜰 때마다 정하는 난수를 넣는다. 쪽·엔진이 보낸 원본 글에 표지 글자만 섞여 있어도 난수를 몰라 자르기 지시로 읽히지 않는다(앱이 clipMark 로 싼 것만 자른다).
+const CLIP_NONCE = randomBytes(12).toString('hex')
+const CLIP_RE = new RegExp(`\\uE000${CLIP_NONCE}\\.(\\d+)\\uE001([\\s\\S]*?)\\uE002${CLIP_NONCE}`, 'g')
+// 들어온 글에 표지 글자 셋이 섞여 있으면 싸기 전에 지운다(M12-3 must 1)
+export const clipMark = (text, n) => `\uE000${CLIP_NONCE}.${n}\uE001${String(text ?? '').replace(/[\uE000-\uE002]/g, '')}\uE002${CLIP_NONCE}`
 export const resolveClips = (v) => {
   if (typeof v === 'string') return v.includes('\uE000') ? v.replace(CLIP_RE, (_, n, t) => [...t].slice(0, Number(n)).join('')) : v
   if (Array.isArray(v)) return v.map(resolveClips)
