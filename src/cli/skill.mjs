@@ -35,12 +35,12 @@ EOF
 - 구조: \`snapshot({ interactive: true, compact: true, selector })\` → 글(@e12 같은 ref 를 sel 로 씀).
 - 기다리기: \`waitFor(sel, { state: "hidden", timeout })\`(state 는 hidden·detached 만, 없으면 보일 때까지) \`waitForURL("**/done")\` \`waitForText("끝")\` \`waitForLoad()\` \`waitForFunction(fn, arg)\` (ms, 기본 시간 제한 있음)
 - 파일: \`upload(sel, ["a.pdf"])\`(고르기만, 제출은 따로) \`download(sel, "저장/경로.pdf")\` → { file, path, size } · \`screenshot("a.png")\`
-- 요청: \`fetch(url, { method, headers, body, saveAs })\` 페이지 쿠키로(window.fetch), saveAs 면 파일로 저장
+- 요청: \`fetch(url, { method, headers, body, saveAs })\` 페이지 쿠키로, saveAs 면 파일로 저장
 - 칸(같은 출처, 로그인 안 한 탭만): \`p.frame(["frame[name=top]", "iframe#x"])\` → \`text(sel)\` \`click(sel)\` \`fill(sel, 글)\` \`eval((document, arg) => …)\`. 아니면 아래 칸 안내
 - 대화 상자: \`acceptDialog(글?)\` \`dismissDialog()\` \`dialog()\`
 - \`close()\` · \`run("엔진", "명령", …)\` 은 아래 한 줄 명령과 같다
 
-선택자: CSS, \`text=보이는 글\`(동작에만), ref \`@e12\`, \`xpath=…\`, 스냅샷 줄 \`[ref=e5, loc=…]\` 의 \`loc=href:…\`·\`loc=css:…\`·\`loc=role:역할[name="…"]\`(쪽에서 하나일 때만 붙고 다시 불러도 산다. role 은 click·fill·check·hover 만). 하나로 정해져야 한다.
+선택자: CSS, \`text=보이는 글\`(동작에만), ref \`@e12\`, \`xpath=…\`, 스냅샷 줄 \`[ref=e5, loc=…]\` 의 \`loc=href:…\`·\`loc=css:…\`·\`loc=role:역할[name="…"]\`(쪽에서 하나일 때만 붙음. role 은 click·fill·check·hover 만). 여러 개 걸리면 거절·후보 셋: ref 나 \`선택자 >> nth=N\`(0부터)으로 고른다.
 
 ## 화면 안만 (snapshot)
 - 첫 줄은 머리말 \`[탭 t3 · 작업 공간 s1 "이름" · 탭 N개]\`. snapshot 은 지금 화면 안만 보이고, 잘렸으면 끝에 \`- (아래에 더 있음 …)\` 줄이 붙는다: \`scroll down\` 뒤 다시 snapshot 하거나 \`snapshot --full\`(쪽 전체).
@@ -62,9 +62,9 @@ snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [re
 - 사람 탭(openedBy "human")은 안 닫힌다. 쓰려면 \`s.adopt("t1")\`(finish 가 돌려준다). 결재·캡차는 탭을 사람에게 넘긴다(아래 사람 차례).
 
 ## 사람 차례 (로그인이 풀렸을 때)
-- 동작 답에 \`receipt.loggedOut\`(까닭 한 낱말)이 오거나 명령이 \`사람 차례입니다\` 로 거절되면(code \`human_turn\`, 종료 코드 1) 서버가 로그인을 잊은 것이다. 그 탭은 사람 차례: 앱 창에 띠가 뜨고 사람이 로그인한다. **AI 는 로그인하지 않는다**(비밀번호 칸 입력은 거절된다).
+- 동작 답에 \`receipt.loggedOut\`이 오거나 명령이 \`사람 차례입니다\` 로 거절되면(code \`human_turn\`, 종료 코드 1) 서버가 로그인을 잊은 것이다. 그 탭은 사람 차례: 앱 창에 띠가 뜨고 사람이 로그인한다. **AI 는 로그인하지 않는다**.
 - 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증을 기다리는 탭은 get url·title·text·count·snapshot·screenshot 만). 동작(hover·scroll·focus 포함)·eval·open·\`frame\` 은 거절.
-- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`(\`before\` 를 열어 이어 한다). 사람 차례가 아니면 \`{waited:false}\`, 한도(기본 30분) 뒤 종료 1.
+- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`. 아니면 \`{waited:false}\`, 30분 뒤 종료 1.
 - 넘기기: \`mab --tab t3 handoff "메모"\`(\`p.handoff("메모")\`)로 사람 차례를 열고 wait-human. \`takeover\`는 스스로 넘긴 탭만 되찾는다.
 
 ## 한 줄 명령

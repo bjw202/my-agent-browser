@@ -80,6 +80,48 @@ const elementProbeCode = (selector) => `((sel) => {
   const ht = fnv(el.textContent || '', 2166136261)
   return { n, sig: ht + 4294967296 * (ha & 0xfffff) }
 })(${JSON.stringify(String(selector))})`
+// 여러 개 걸림 후보(M10-5, G15): 선택자에 걸린 요소 수(보이는 것·숨은 것)와 후보 최대 셋. 읽기만 한다(쪽 DOM 을 바꾸지 않는다).
+// 후보 글은 요소 글 앞 80자만: 칸·글상자·선택 상자는 값(value)을 읽지 않고 aria-label·placeholder·name·id 만, 비밀번호 칸은 후보에서 뺀다. 숨은 요소는 글을 싣지 않는다.
+const candidatesCode = (selector) => `((sel) => {
+  const shown = (e) => { try { const r = e.getClientRects(); if (!r.length) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && (r[0].width > 0 || r[0].height > 0) } catch { return false } }
+  const clip = (s) => String(s || '').replace(/\\s+/g, ' ').trim().slice(0, 80)
+  const textOf = (e) => { let out = ''; const w = (n) => { if (out.length > 400) return; for (const c of n.childNodes) { if (c.nodeType === 3) out += c.nodeValue + ' '; else if (c.nodeType === 1 && !/^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|OPTION|NOSCRIPT)$/.test(c.tagName)) w(c) } }; w(e); return out }
+  const label = (e) => { const t = e.tagName.toLowerCase(); return t === 'input' || t === 'textarea' || t === 'select' ? clip(e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.getAttribute('name') || e.id) : clip(e.getAttribute('aria-label') || textOf(e) || e.getAttribute('title')) }
+  let all = []
+  let docN = 0
+  try {
+    all = [...document.querySelectorAll(sel)]
+    docN = all.length
+    const walk = (root) => { for (const e of root.querySelectorAll('*')) if (e.shadowRoot) { all.push(...e.shadowRoot.querySelectorAll(sel)); walk(e.shadowRoot) } }
+    walk(document)
+  } catch { return null }
+  const rows = all.map((e, i) => ({ n: i < docN ? i : null, tag: e.tagName.toLowerCase(), vis: shown(e), pw: e.tagName === 'INPUT' && String(e.type).toLowerCase() === 'password', e }))
+  const pick = [...rows.filter((r) => r.vis && !r.pw), ...rows.filter((r) => !r.vis && !r.pw)].slice(0, 3).sort((a, b) => rows.indexOf(a) - rows.indexOf(b))
+  return { total: rows.length, vis: rows.filter((r) => r.vis).length, items: pick.map((r) => ({ n: r.n, tag: r.tag, vis: r.vis, text: r.vis ? label(r.e) : '' })) }
+})(${JSON.stringify(String(selector))})`
+// 엉뚱한 칸 채우기 확인(M10-5): 엔진 find 는 찾은 요소에 표지(data-agent-browser-located)를 붙였다가 채운 뒤 지운다. 그래서 동작 직전에 격리된 세계(쪽 스크립트가 못 보는 곳)에 관찰자를 걸어
+// 표지가 붙는 요소를 기억해 두었다가(fillWatchCode), 동작 뒤 그 요소에 글자가 들어갔는지 읽는다(fillCheckCode). 쪽 DOM 은 바꾸지 않고 관찰자는 읽고 나면 끊는다. 글자는 쪽 안에서만 견주고 밖으로 내지 않는다.
+const fillWatchCode = `(() => { try { globalThis.__mabFw?.obs.disconnect() } catch {} const fw = { nodes: [], obs: null }; fw.obs = new MutationObserver((recs) => { for (const r of recs) if (r.oldValue === null && r.target) fw.nodes.push(r.target) }); fw.obs.observe(document, { attributes: true, attributeFilter: ['data-agent-browser-located'], attributeOldValue: true, subtree: true }); globalThis.__mabFw = fw; return true })()`
+const fillCheckCode = (text) => `((txt) => {
+  const shown = (e) => { try { const r = e.getClientRects(); if (!r.length) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && (r[0].width > 0 || r[0].height > 0) } catch { return false } }
+  const hold = (e, t) => { if (!e) return false; if (e.isContentEditable) return (e.textContent || '').includes(t); if (typeof e.value === 'string') return t === '' ? true : e.value.includes(t); return false }
+  const fillable = (e) => (e.isContentEditable || typeof e.value === 'string') && !e.disabled && !e.readOnly
+  const desc = (e) => { if (!e) return ''; const t = e.tagName.toLowerCase(); if (t === 'input' && String(e.type).toLowerCase() === 'password') return '<input>'; const k = e.id ? '#' + e.id : e.getAttribute('name') ? '[name=' + e.getAttribute('name') + ']' : ''; return ('<' + t + '>' + k).slice(0, 60) }
+  const fw = globalThis.__mabFw
+  let marked = []
+  if (fw) { try { fw.obs.takeRecords().forEach((r) => { if (r.oldValue === null && r.target) fw.nodes.push(r.target) }) } catch {} ; fw.obs.disconnect(); marked = [...new Set(fw.nodes)].filter((e) => e.isConnected); delete globalThis.__mabFw }
+  if (!marked.length) return { known: false }
+  const mine = marked.find((m) => hold(m, txt) && shown(m) && fillable(m))
+  if (mine) return { known: true, ok: true }
+  const hid = marked.find((m) => hold(m, txt) && !shown(m))
+  if (hid) return { known: true, ok: false, kind: 'hidden', target: desc(hid) }
+  const act = document.activeElement
+  const other = act && !marked.includes(act) && hold(act, txt) ? act : null
+  const first = marked.find((m) => !fillable(m) || !shown(m)) || marked[0]
+  if (other) return { known: true, ok: false, kind: 'wrong', target: desc(first), field: desc(other) }
+  if (marked.every((m) => fillable(m) && shown(m))) return { known: true, ok: true } // 칸이 값을 고쳐 쓴 것일 뿐(다른 칸엔 안 들어감)
+  return { known: true, ok: false, kind: 'none', target: desc(first) }
+})(${JSON.stringify(String(text))})`
 const CHECK_MS = 500
 const POLL_MS = 50
 const QUIET_MIN_MS = 200
@@ -338,6 +380,45 @@ export class TabManager extends EventEmitter {
     const busy = tab.netPending.size > 0 || wc.isLoading()
     const last = Math.max(q.changedAt, tab.netAt ?? 0)
     return { count: typeof r.n === 'number' ? r.n : null, quietMs: busy ? 0 : at - last }
+  }
+
+  // M10-5: 선택자에 걸린 요소 수와 후보(읽기만). CSS 선택자가 아니거나 못 읽으면 null.
+  async candidatesOf(id, selector, { timeoutMs = 1000 } = {}) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog || tab.basicAuth) return null
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = Promise.resolve()
+      .then(() => wc.executeJavaScriptInIsolatedWorld(QUIET_WORLD, [{ code: candidatesCode(selector) }]))
+      .catch(() => null)
+    const r = await Promise.race([run, limit]).finally(() => clearTimeout(timer))
+    return r && typeof r === 'object' && typeof r.total === 'number' && Array.isArray(r.items) ? r : null
+  }
+
+  // M10-5: find … fill|type 를 엔진에 보내기 직전, 찾는 요소를 기억할 관찰자를 건다(못 걸면 뒤 확인이 { known: false } 가 되어 지금처럼 성공으로 둔다).
+  async fillWatchBegin(id, { timeoutMs = 800 } = {}) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog || tab.basicAuth) return false
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(false), timeoutMs)))
+    const run = Promise.resolve().then(() => wc.executeJavaScriptInIsolatedWorld(QUIET_WORLD, [{ code: fillWatchCode }])).then(() => true, () => false)
+    return Promise.race([run, limit]).finally(() => clearTimeout(timer))
+  }
+
+  // M10-5: find … fill|type 뒤, 찾은 칸에 글자가 실제로 들어갔는지. 못 읽거나 표지가 없으면 { known: false }.
+  async fillCheckOf(id, text, { timeoutMs = 1000 } = {}) {
+    const tab = this.#tabs.get(id)
+    const wc = tab?.view.webContents
+    if (!tab || !wc || wc.isDestroyed() || tab.dialog || tab.basicAuth) return { known: false }
+    let timer
+    const limit = new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))
+    const run = Promise.resolve()
+      .then(() => wc.executeJavaScriptInIsolatedWorld(QUIET_WORLD, [{ code: fillCheckCode(text) }]))
+      .catch(() => null)
+    const r = await Promise.race([run, limit]).finally(() => clearTimeout(timer))
+    return r && typeof r === 'object' && typeof r.known === 'boolean' ? r : { known: false }
   }
 
   // 모든 프레임의 보이는 비밀번호 칸 수. 못 읽으면(프레임이 이동 중·시간 초과·대화 상자) null.

@@ -63,6 +63,19 @@ export function locSelector(args) {
   return { args: ['find', 'role', r[1], args[0], ...rest, '--name', r[2], '--exact'] }
 }
 
+// `선택자 >> nth=N`(M10-5, G15): 여러 개 걸린 선택자에서 몇째인지 고른다(0부터). 엔진은 이 꼴을 모르므로 엔진이 아는 `find nth N 선택자 동작` 으로 바꾼다(바꾼 뒤 인자로 막기 검사).
+// 쓰지 못하는 동작과 다른 `>>` 꼴은 엔진에 생 글자로 보내지 않고 한 줄로 거절한다.
+const NTH_ACTIONS = new Set(['click', 'fill', 'check', 'hover'])
+export const NTH_USAGE = '`선택자 >> nth=N` 은 click·fill·check·hover 의 첫 선택자 자리에만 쓰고 N 은 0부터 셉니다(예: click "li.item >> nth=2"). 다른 동작은 snapshot 의 @ref 를 쓰세요'
+export function nthSelector(args) {
+  const first = args[1]
+  if (typeof first !== 'string' || !first.includes(' >> ') || !(TEXT_ACTIONS.has(args[0]) || args[0] === 'scrollintoview')) return null
+  const m = /^(.+?) >> nth=(\d{1,4})$/s.exec(first)
+  if (!m || /^(@|text=|loc=)/.test(m[1]) || m[1].includes(' >> ')) return { error: NTH_USAGE }
+  if (!NTH_ACTIONS.has(args[0])) return { error: NTH_USAGE }
+  return { args: ['find', 'nth', m[2], m[1], args[0], ...args.slice(2)] }
+}
+
 // 로그인한 탭은 snapshot --frame 을 거절한다: 한 칸만 보는 길을 한 줄로 알려 준다(M9-3). 사람 차례인 탭은 그 길(frame)도 거절이라 안내하지 않는다(M9-6)
 const STRICT_FRAME_HINT = ' 한 칸만 보려면 mab --tab <id> frame @eN(칸 머리 줄의 ref) 뒤 snapshot, 돌아오기는 frame main'
 const STATE_MSG = '쿠키·저장소 값이 든 파일을 만드는 state save·show 는 쓰지 않습니다(로그인 값이 새기 때문). 이름이 필요하면 mab --tab <id> cookies get / storage local 로 이름만 보세요'
@@ -797,6 +810,34 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       await sleep(QUIET_POLL_MS)
     }
   }
+  // 여러 개 걸림(M10-5, G15): 동작 하나가 CSS 선택자 하나에 요소 여럿이 걸리면 엔진에 보내지 않고(첫 일치를 말없이 누르지 않게) 곧바로 거절한다.
+  // 개수·후보는 탭 디버거 쪽 읽기(엔진 물음 0번, 쪽 DOM 불변)로 한 번 읽고, 글은 마지막 출력 관문을 지난다. --timeout 을 줘도 곧바로 거절한다(기다린다고 하나가 되지 않는다).
+  const MULTI_ACTIONS = new Set(['click', 'dblclick', 'hover', 'focus', 'check', 'uncheck', 'fill', 'type', 'select'])
+  const multiGuard = async (id, endpoint, args, view, strict) => {
+    if (typeof tabs.candidatesOf !== 'function' || framed.has(id) || args.includes('--frame') || !MULTI_ACTIONS.has(view[0])) return null
+    const sel = view[1]
+    if (typeof sel !== 'string' || sel === '' || sel.startsWith('-') || sel.startsWith('@') || /^e\d+$/.test(sel) || sel.includes(' >> ')) return null
+    if (strict && VALUE_ATTR_SELECTOR.test(sel)) return null
+    const c = await tabs.candidatesOf(id, sel)
+    if (!c || c.total <= 1) return null
+    const items = c.items.map((it) => (it.vis ? `${it.n != null ? `[nth=${it.n}] ` : ''}<${it.tag}>${it.text ? ` "${it.text}"` : ''}` : `${it.n != null ? `[nth=${it.n}] ` : ''}<${it.tag}> (숨김)`))
+    const error = `선택자 ${sel.slice(0, 120)} 가 ${c.total}개에 걸려(보이는 것 ${c.vis}개·숨은 것 ${c.total - c.vis}개) 아무것도 하지 않았습니다. 후보: ${items.join(' · ')}${c.total > items.length ? ` … 외 ${c.total - items.length}개` : ''}. 고치려면 mab --tab ${id} snapshot 의 @ref 를 쓰거나, 더 좁은 선택자를 쓰거나, "${sel.slice(0, 80)} >> nth=N"(N 은 0부터 셈)으로 몇째인지 고르세요`
+    return { ok: false, code: 'ambiguous', error: await gate(error, { id, endpoint, secrets: tabs.lastSecretsOf?.(id) ?? [], fresh: true }), tab: id }
+  }
+  // 엉뚱한 칸 채우기(M10-5): 엔진 find 의 fill 은 찾은 요소가 채울 수 없으면 초점 있는 다른 칸을 채우고도 성공이라 답한다. 동작 뒤 찾은 칸에 들어갔는지 읽어 아니면 오류 글을, 맞으면 null.
+  // 글에는 칸의 값·넣은 글자를 쓰지 않는다(태그·id·name 만).
+  const wrongFillMessage = async (id, view) => {
+    if (typeof tabs.fillCheckOf !== 'function' || view[0] !== 'find') return null
+    const at = view.findIndex((x, i) => i >= 2 && (x === 'fill' || x === 'type'))
+    if (at < 0) return null
+    const text = view.slice(at + 1).find((x) => !x.startsWith('-')) ?? ''
+    const fc = await tabs.fillCheckOf(id, text).catch(() => null)
+    if (!fc?.known || fc.ok) return null
+    const tail = '성공이 아닙니다. 칸 안 글자를 확인해 고친 뒤, snapshot 의 @ref 나 CSS 선택자로 fill 하세요'
+    if (fc.kind === 'wrong') return `find 가 찾은 칸(${fc.target})은 채울 수 없는 칸이라 글자가 들어가지 않고, 엉뚱한 칸(${fc.field})에 들어갔습니다. ${tail}`
+    if (fc.kind === 'hidden') return `find 가 찾은 칸(${fc.target})은 화면에 보이지 않는 칸입니다. 보이는 칸에 채우지 못했고 숨은 칸에 들어갔습니다. ${tail}`
+    return `find 가 찾은 칸(${fc.target})은 글자를 넣을 수 없는 칸이라 어느 칸에도 제대로 들어가지 않았습니다. ${tail}`
+  }
   const tabOrError = (id) => {
     const tab = id && tabs.get(id)
     return tab ? null : { ok: false, code: 'no_tab', error: `탭 ${id} 가 없습니다 (${NO_TAB_HINT})` }
@@ -1072,7 +1113,9 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (req.args[0].startsWith('-')) return { ok: false, code: 'usage', error: `명령 이름을 먼저 적으세요 (옵션은 명령 뒤에): ${req.args[0]} …` }
       const loc = locSelector(req.args)
       if (loc?.error) return { ok: false, code: 'usage', error: loc.error }
-      req = { ...req, args: ceilTimeoutArgs(textSelector(loc ? loc.args : req.args)) }
+      const nth = nthSelector(loc ? loc.args : req.args)
+      if (nth?.error) return { ok: false, code: 'usage', error: nth.error }
+      req = { ...req, args: ceilTimeoutArgs(textSelector(nth ? nth.args : loc ? loc.args : req.args)) }
       const blocked = blockedReason(req.args)
       if (blocked) return { ok: false, code: 'usage', error: blocked }
       const id = typeof req.tab === 'string' ? req.tab.trim() : ''
@@ -1214,6 +1257,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         const qst = { gen: genNow, any: anyNow, human0 }
         const quiet = await quietGuard(id, endpoint, args, view, t0, turn0, qst, strict)
         if (quiet) return quiet
+        const multi = await multiGuard(id, endpoint, args, view, strict)
+        if (multi) return multi
         // 기다리는 사이 세대가 바뀐 적이 있으면(바뀐 직후엔 그 문서의 비밀번호 칸이 아직 안 그려졌을 수 있다) 엔진 바로 앞에서 한 번 더 본다.
         if ((qst.moved || (qst.waited && docGen(id, true) !== qst.any))) {
           if (strict || (await changedAfterGen(id, human0))) return { ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id }
@@ -1272,6 +1317,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       }
       let r
       let leaveWatch = null
+      if (view[0] === 'find' && inputKind(view) === 'find' && typeof tabs.fillWatchBegin === 'function') await tabs.fillWatchBegin(id) // 엉뚱한 칸 채우기 확인(M10-5)용: 찾을 요소 기억
       if (args[0] === 'dialog' && tabs.handleDialog) {
         // 대화 상자는 앱이 그 탭 디버거로 바로 푼다(엔진은 대화 상자가 뜬 쪽에 새로 붙지 못해 16초 뒤 실패, M2-4 리뷰).
         if (args[1] === 'status') r = { success: true, data: dialog ? { hasDialog: true, ...dialog } : { hasDialog: false } }
@@ -1341,6 +1387,10 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
           if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
         }
+      }
+      if (r.success && view[0] === 'find' && !helperAllowed(req)) {
+        const wrong = await wrongFillMessage(id, view)
+        if (wrong) r = { success: false, data: null, error: wrong, mabCode: 'wrong_field' }
       }
       // eval 은 임의 코드라 글로 판정하지 못한다. 앞뒤로 비밀번호 칸 값을 견주어, 바뀌었으면 앞 값으로 되돌리고 거절한다(M4-4 리뷰 must 2).
       if (view[0] === 'eval' && info?.frames && typeof tabs.passwordInfo === 'function') {

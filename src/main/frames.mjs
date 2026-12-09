@@ -19,6 +19,8 @@ export const REFIND_MSG = '칸 안에서 이 요소를 다시 찾지 못했거�
 export const FRAME_CHANGED_MSG = '칸 구성이 바뀌어 앞 snapshot 의 칸 안 ref 가 어느 칸 것인지 확인하지 못해 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const DOC_CHANGED_MSG = '쪽이 바뀌어 앞 snapshot 의 칸 안 ref 를 쓸 수 없습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const STALE_REF_MSG = '쪽이 바뀌어(다시 불러오거나 이동함) 앞 snapshot 의 ref 가 지금 쪽에 없어 아무것도 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
+// 모르는 ref(M10-5, G17): 이 탭의 snapshot 에 한 번도 나온 적 없는 번호. 낡은 ref(STALE_REF_MSG: 나왔지만 쪽이 바뀌어 지금은 없음)와 글이 다르다.
+export const UNKNOWN_REF_MSG = (ref) => `${ref} 는 이 탭의 snapshot 에 나온 적 없는 ref 라 아무것도 누르지 않았습니다. mab --tab <id> snapshot 으로 보고 거기 적힌 @eN 만 쓰세요`
 export const FRAME_UNKNOWN_MSG = '그 ref 는 앞 snapshot 의 칸 머리 줄(- frame …)에 없는 것이라 칸을 고르지 못했습니다. mab --tab <id> snapshot 으로 다시 보고 칸 머리 줄의 @eN 을 고르세요'
 // 명령 하나의 마감(M9-6, D-14): 자물쇠 기다림과 칸 옮기기·스냅숏의 엔진 호출이 모두 이 시각(o.deadline) 안에서만 돈다. 마감이면 엔진에 보내지 않고 이 한 줄로 돌아온다.
 export const DEADLINE_MSG = '이 명령이 한도(60초) 안에 끝나지 않아 멈췄습니다(앞선 칸 읽기·누르기가 길거나 쪽이 느림). 칸 안에 들어간 채 두지 않았고 고른 칸은 풀렸을 수 있습니다. 잠시 뒤 mab --tab <id> snapshot 으로 다시 보고 다시 하세요'
@@ -131,6 +133,8 @@ const LOC_ENTRY_ROLES = new Set(['textbox', 'searchbox', 'combobox']) // 글자�
 const LOC_TOKEN = /^[^\s"'\\[\],`]{1,150}$/
 const LOC_NAME = /^[^"\\[\]\r\n\t]{1,80}$/
 const LOC_IDENT = /^[A-Za-z_][\w-]{0,79}$/
+// 로그인 표 꼴 질의(token=·key=·session=·code= …)나 주소 속 계정 정보가 든 href 에는 loc=href: 를 붙이지 않는다: 출력 관문이 그 값을 가려 쓸 수 없는 loc 가 나가기 때문이다(commands 의 TICKET_NAME 과 같은 이름 집합).
+const SECRET_HREF = /(?:[?&;#]|%3F|%26|%3B|%23)(?:[a-z0-9]+[_.-])*(?:ticket|token|access_token|id_token|session|sessionid|session_id|sid|auth|code|key|password|pw|passwd)(?:=|%3D)|:\/\/[^/?#]*@/i
 export function locFor(lines, v, { strict = false } = {}) {
   const out = new Map()
   const cnt = v?.count
@@ -163,7 +167,7 @@ export function locFor(lines, v, { strict = false } = {}) {
       const d = nodes[k].dom
       if (!d || /^password$/i.test(d.type ?? '')) return
       let loc = null
-      if (role === 'link' && !strict && d.tag === 'a' && d.href !== undefined && LOC_TOKEN.test(d.href) && cnt.hrefs.get(d.href) === 1) loc = `href:${d.href}`
+      if (role === 'link' && !strict && d.tag === 'a' && d.href !== undefined && LOC_TOKEN.test(d.href) && !SECRET_HREF.test(d.href) && cnt.hrefs.get(d.href) === 1) loc = `href:${d.href}`
       else if (d.id && LOC_IDENT.test(d.id) && cnt.ids.get(d.id) === 1) loc = `css:#${d.id}`
       else if (d.name && LOC_TOKEN.test(d.name) && /^[a-z][a-z0-9]*$/.test(d.tag ?? '') && cnt.names.get(`${d.tag}\u0000${d.name}`) === 1) loc = `css:${d.tag}[name="${d.name}"]`
       else if (!LOC_ENTRY_ROLES.has(role) && name !== '' && name === name.trim() && LOC_NAME.test(name) && nodes.length === 1) loc = `role:${role}[name="${name}"]`
@@ -257,7 +261,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   const states = new Map()
   const stateOf = (id) => {
     let s = states.get(id)
-    if (!s) states.set(id, (s = { lock: makeLock(), map: null, fmap: null, gen: 0, snapArgs: ['snapshot'], ctx: null, ctxEnt: null, stale: false }))
+    if (!s) states.set(id, (s = { lock: makeLock(), map: null, fmap: null, gen: 0, snapArgs: ['snapshot'], ctx: null, ctxEnt: null, stale: false, seen: new Set() }))
     return s
   }
   // 엔진에 보낼 옵션에서 앱 안 표지(recheck)는 뗀다
@@ -843,14 +847,23 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     }, dl))
   }
 
+  // 이 탭의 snapshot 답에 나온 ref 번호를 기억한다(낡은 ref 와 모르는 ref 를 가르는 데만 쓴다). 쪽이 바뀌어도 지우지 않는다(탭을 닫을 때까지).
+  const noteSeen = (st, data) => {
+    if (!data || typeof data !== 'object') return
+    for (const k of Object.keys(data.refs && typeof data.refs === 'object' ? data.refs : {})) st.seen.add(k)
+    if (typeof data.snapshot === 'string') for (const m of data.snapshot.matchAll(/\bref=(e\d+)\b/g)) st.seen.add(m[1])
+    if (st.seen.size > 20000) st.seen.delete(st.seen.values().next().value)
+  }
   // 엔진이 "Unknown ref: eN" 으로 거절한 ref 동작만 한국어 안내로 바꾼다(그 밖의 엔진 오류 글은 그대로)
   async function run(id, endpoint, args, o0) {
     const o = { ...(o0 ?? {}), hold: {} }
     let r = await runInner(id, endpoint, args, o)
     // 엔진에 보내기 직전 확인(rawRun)에 걸려 일이 실패로 끝났으면 그 거절 꼴로 답한다(칸을 돌다 걸려도 human_turn·dialog_open 그대로)
     if (o.hold.stop && r && r.success === false) r = { success: false, data: null, error: o.hold.stop.error, mabCode: o.hold.stop.code }
-    if (r && r.success === false && typeof r.error === 'string' && /^Unknown ref: @?e\d+\s*$/.test(r.error.trim()) && args.slice(1).some((a) => ELEMENT_REF.test(a))) {
-      return { ...r, error: STALE_REF_MSG }
+    if (r?.success) noteSeen(stateOf(id), r.data)
+    const unk = r && r.success === false && typeof r.error === 'string' ? /^Unknown ref: @?(e\d+)\s*$/.exec(r.error.trim()) : null
+    if (unk && args.slice(1).some((a) => ELEMENT_REF.test(a))) {
+      return { ...r, error: stateOf(id).seen.has(unk[1]) ? STALE_REF_MSG : UNKNOWN_REF_MSG('@' + unk[1]) }
     }
     return r
   }
