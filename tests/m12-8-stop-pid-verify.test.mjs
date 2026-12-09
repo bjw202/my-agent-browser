@@ -22,14 +22,18 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'b7-'))
 process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }) } catch {} })
 
 // ── ① s14 stop ──
-function s14Stop({ supLstart, eleLstart, psLstart }) {
+function s14Stop({ supLstart, eleLstart, psLstart, good = false }) {
   const dir = fs.mkdtempSync(path.join(tmp, 's14-'))
   const sockDir = fs.mkdtempSync(path.join(tmp, 'sock-'))
   const log = path.join(dir, 'sig.log')
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ dir, home: path.join(dir, 'home'), sockDir, app: 'http://127.0.0.1:1', items: 1, sessionSec: 30, minutes: 1, supervisor: { pid: SUP, lstart: supLstart }, electron: { pid: ELE, lstart: eleLstart }, wrapper: path.join(dir, 'bin/mab') }))
-  const r = cp.spawnSync(process.execPath, ['--import', pathToFileURL(path.join(import.meta.dirname, 'm12-8-support/s14-preload-kill.mjs')).href, path.join(root, 'scripts/s14-run.mjs'), 'stop', '--dir', dir], {
+  // good: 명령 줄·실행 자리까지 맞는 가짜 ps(M12 감사 must 6 고침 뒤 대조용, 새 재현 b-stop-identity 의 good 꼴). 명령 줄을 답할 수 있는 감사 미리 불러오기를 쓴다.
+  const ELECTRON = `${root}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`
+  const cmd = good ? { [SUP]: `${process.execPath} ${root}/scripts/s14-run.mjs _supervise ${dir} 30 1 1`, [ELE]: `${ELECTRON} . MAB_HOME=${dir}/home MAB_TEST_MODE=1 MAB_QUIET=1` } : undefined
+  const preload = good ? path.join(root, '.rail/check/M12-audit/b-audit-preload.mjs') : path.join(import.meta.dirname, 'm12-8-support/s14-preload-kill.mjs')
+  const r = cp.spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, path.join(root, 'scripts/s14-run.mjs'), 'stop', '--dir', dir], {
     encoding: 'utf8', timeout: 60_000,
-    env: { ...process.env, MAB_S14_POINTER: path.join(dir, 'ptr'), B_SIGLOG: log, B_FAKE: JSON.stringify({ pids: [SUP, ELE], liveMs: 1500, lstart: psLstart }) },
+    env: { ...process.env, MAB_S14_POINTER: path.join(dir, 'ptr'), B_SIGLOG: log, B_FAKE: JSON.stringify({ pids: [SUP, ELE], liveMs: 1500, lstart: psLstart, cmd }) },
   })
   const sigs = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
   assert.ok(!sigs.some((s) => s.real), `가짜가 아닌 pid 로 신호가 가려 했음: ${JSON.stringify(sigs)}`)
@@ -42,10 +46,10 @@ test('s14 stop: 기록의 시작 시각이 null 이면 살아 있는 pid 에 신
   assert.equal(sent(sigs, SUP) + sent(sigs, ELE), 0, `시작 시각을 모르는데 신호를 보냄: ${JSON.stringify(sigs)} ${r.stderr.slice(-200)}`)
 })
 
-test('대조: s14 stop 은 기록과 시작 시각이 맞으면 신호를 보내고, 다르면 보내지 않는다', { timeout: 60_000 }, () => {
-  const ok = s14Stop({ supLstart: LSTART, eleLstart: LSTART, psLstart: { [SUP]: LSTART, [ELE]: LSTART } })
+test('대조: s14 stop 은 기록과 시작 시각이 맞으면(명령 줄·앱 자리까지 맞으면) 신호를 보내고, 다르면 보내지 않는다', { timeout: 60_000 }, () => {
+  const ok = s14Stop({ good: true, supLstart: LSTART, eleLstart: LSTART, psLstart: { [SUP]: LSTART, [ELE]: LSTART } })
   assert.ok(sent(ok.sigs, SUP) >= 1, `맞는데 신호가 없음: ${JSON.stringify(ok.sigs)} ${ok.r.stderr.slice(-200)}`)
-  const bad = s14Stop({ supLstart: LSTART, eleLstart: LSTART, psLstart: { [SUP]: 'Tue Dec  8 11:11:11 2026', [ELE]: 'Tue Dec  8 11:11:11 2026' } })
+  const bad = s14Stop({ good: true, supLstart: LSTART, eleLstart: LSTART, psLstart: { [SUP]: 'Tue Dec  8 11:11:11 2026', [ELE]: 'Tue Dec  8 11:11:11 2026' } })
   assert.equal(sent(bad.sigs, SUP) + sent(bad.sigs, ELE), 0)
 })
 
@@ -66,9 +70,9 @@ process.kill = (pid, sig = 0) => {
   return true
 }
 cp.execFileSync = (file, args, opts) => {
-  if (file === 'ps' && args?.[0] === '-p' && args[1] === String(FAKE)) {
+  if (file === 'ps' && args?.includes(String(FAKE))) {
     const same = !driftCmd || Date.now() - tStart < MATCH_MS
-    if (args.includes('command=')) return same ? `node ${root}/src/cli/resident.mjs --serve rr sp1 \n` : '/usr/sbin/cfprefsd agent\n'
+    if (args.includes('command=')) return same ? `node ${root}/src/cli/resident.mjs --serve rr sp1 MAB_HOME=${process.env.MAB_HOME}\n` : '/usr/sbin/cfprefsd agent\n'
     if (args.includes('lstart=')) return same ? LSTART + '\n' : 'Tue Dec  8 11:11:11 2026\n'
     const e = new Error('ps 형식 모름(가짜)'); throw e
   }
@@ -82,7 +86,7 @@ process.on('exit', () => { process.kill = realKill; try { fs.rmSync(process.env.
 async function residentStop(drift) {
   fs.mkdirSync(path.join(process.env.MAB_HOME, 'res'), { recursive: true, mode: 0o700 })
   // lstart 칸 이름은 모른다(지금 메타에는 없음): 흔한 이름을 모두 적어 둔다. 지금 코드는 어느 것도 읽지 않는다.
-  fs.writeFileSync(path.join(process.env.MAB_HOME, 'res', 'rr.json'), JSON.stringify({ name: 'rr', space: 'sp1', pid: FAKE, at: Date.now(), lstart: LSTART, startedAt: LSTART, started: LSTART }), { mode: 0o600 })
+  fs.writeFileSync(path.join(process.env.MAB_HOME, 'res', 'rr.json'), JSON.stringify({ name: 'rr', space: 'sp1', pid: FAKE, at: Date.now(), lstart: LSTART, startedAt: LSTART, started: LSTART, home: process.env.MAB_HOME, mabHome: process.env.MAB_HOME }), { mode: 0o600 })
   killed.length = 0; driftCmd = drift; tStart = Date.now()
   const out = { s: '', write(x) { out.s += x } }
   const err = { s: '', write(x) { err.s += x } }
@@ -95,7 +99,7 @@ test('상주 stop: 신호 직전에 명령 줄·시작 시각이 기록과 다�
   assert.equal(r.killed.length, 0, `다른 프로세스로 바뀐 pid 에 신호를 보냄: ${JSON.stringify(r.killed)}`)
 })
 
-test('대조: 상주 stop 은 기록과 같은 프로세스면 SIGKILL 을 한 번 보낸다', { timeout: 30_000 }, async () => {
+test('대조: 상주 stop 은 기록과 같은 프로세스면(명령 줄·앱 자리까지 맞으면) SIGKILL 을 한 번 보낸다', { timeout: 30_000 }, async () => {
   const r = await residentStop(false)
   assert.equal(r.killed.length, 1, JSON.stringify(r))
   assert.equal(r.killed[0].pid, FAKE)
