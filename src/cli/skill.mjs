@@ -95,7 +95,7 @@ export function siteListLine(names, budgetBytes = 8192 - Buffer.byteLength(SKILL
   let shown = 0
   for (const n of names) {
     const next = `${line}${shown ? ' ·' : ''} ${n}`
-    if (Buffer.byteLength(next) + 4 > budgetBytes) break // 줄 끝 줄바꿈·생략 표시 몫
+    if (Buffer.byteLength(next) + 5 > budgetBytes) break // 줄 끝 줄바꿈(1)·" …"(4) 몫
     line = next
     shown++
   }
