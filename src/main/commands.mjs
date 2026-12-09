@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { clipMark, createFrameLink, DEADLINE_MSG, resolveClips } from './frames.mjs'
-import { HUMAN_TAB, Spaces } from './spaces.mjs'
+import { HUMAN_TAB, Spaces, spaceMaxTabs } from './spaces.mjs'
 import { needsSelectAllAssist, resolveControlOrMeta } from './paths.mjs'
 import { allTabsMessage, classify, strictMessage, unknownMessage } from './strict.mjs'
 
@@ -723,13 +723,23 @@ const FINISH_GRACE_MS = 3_000 // 명령 마감 뒤 답을 가리는 끝맺음에
 export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces = new Spaces(tabs), testMode = false, loginKeep = null, realTabs = false, quietMs = QUIET_MS, commandBudgetMs = COMMAND_BUDGET_MS }) {
   // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 영수증: 일이 있을 때만 붙여 짧게 둔다(새 탭, 대화 상자, 바뀐 주소, 내려받은 파일).
+  // M12-2: 탭 수 한도 안내 한 줄 + 닫을 만한 탭(id·제목). 제목은 표만 하고(clipMark) 맨 끝 관문이 가린 뒤 자른다.
+  const closeHint = (spaceId) => {
+    const list = spaces.closeCandidates(spaceId).slice(-8).map((t) => `${t.id}${t.title ? ` "${clipMark(String(t.title).replace(/["\r\n]+/g, ' '), 40)}"` : ''}`)
+    return list.length ? `닫을 만한 탭: ${list.join(', ')} (mab tab close <id>)` : '닫을 탭이 없습니다(사람 탭은 닫지 않음)'
+  }
+  const limitFail = (spaceId, full, what = '새 탭을 만들') => ({ ok: false, code: 'tab_limit', error: `작업 공간 ${spaceId} 는 탭이 한도 ${full.limit}개에 닿아 ${what} 수 없습니다. ${closeHint(spaceId)}` })
   const receiptOf = async (id, args, urlBefore, noSettle = false) => {
     if (!ACTIONS.has(args[0]) || typeof tabs.takeReceipt !== 'function') return null
     if (args[0] === 'dialog' && args[1] === 'status') return null // 읽기: 답에 이미 대화 상자가 있다(M2-2 확인 nice)
     if (args[0] !== 'dialog' && !noSettle) await sleep(settleMs) // 누른 직후 열리는 새 창 신호를 기다린다
-    const { popups = [], downloads = [] } = tabs.takeReceipt(id)
+    const { popups = [], downloads = [], popupsBlocked = 0 } = tabs.takeReceipt(id)
     const r = {}
     if (popups.length) r.popups = popups
+    if (popupsBlocked > 0) {
+      const sp = tabs.get?.(id)?.space
+      r.popupsBlocked = `새 창 ${popupsBlocked}개를 막았습니다: 작업 공간 ${sp ?? ''} 탭이 한도 ${spaceMaxTabs()}개에 닿음. ${sp ? closeHint(sp) : ''}`.trim()
+    }
     const d = tabs.dialogOf?.(id)
     if (d) r.dialog = shownDialog(d)
     const url = tabs.urlOf?.(id)
@@ -1337,6 +1347,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (req.space) {
         const sp = spaces.get(req.space)
         if (!sp) return { ok: false, code: 'usage', error: `작업 공간 ${req.space} 가 없습니다 (mab space list)` }
+        const full = spaces.full(sp.id) // 확인과 만들기 사이에 기다림이 없어 동시에 와도 한도를 넘지 않는다
+        if (full) return limitFail(sp.id, full)
         return { ok: true, data: await maskAll(await withLoggedOut(await tabs.create({ url, owner: sp.name, space: sp.id, openedBy: 'agent', activate: true }))) }
       }
       const info = await tabs.create({ url, owner: typeof req.session === 'string' && req.session ? req.session : null, activate: true })
@@ -1370,7 +1382,18 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           : op === 'tab-adopt'
             ? spaces.adopt(req.tab, req.space)
             : spaces.release(req.tab)
-      return r.error ? { ok: false, code: 'usage', error: r.error } : { ok: true, data: r }
+      if (r.code === 'tab_limit') return limitFail(r.space, spaces.full(r.space, 0) ?? { limit: spaceMaxTabs() }, '탭을 더 받을')
+      return r.error ? { ok: false, code: r.code ?? 'usage', error: r.error } : { ok: true, data: r }
+    }
+    // M12-2(G31): 되찾기. 목록은 관문을 지나고, 받기는 주인 없는 작업 공간·끝낸 작업 공간 탭만(사람이 연 탭·살아 있는 작업 공간은 거절)
+    if (op === 'space-reclaim') {
+      if (!Array.isArray(req.ids) || !req.ids.length) {
+        const list = spaces.reclaimable().map((c) => ({ ...c, title: clipMark(String(c.title), 80) }))
+        return { ok: true, data: await maskAll({ reclaimable: list }) }
+      }
+      const r = spaces.reclaim(req.ids.filter((x) => typeof x === 'string'), typeof req.into === 'string' ? req.into : '')
+      if (r.code === 'tab_limit') return limitFail(r.space, spaces.full(r.space, 0) ?? { limit: spaceMaxTabs() }, '탭을 더 받을')
+      return r.error ? { ok: false, code: r.code ?? 'usage', error: r.error } : { ok: true, data: r }
     }
     if (op === 'space-handoff' || op === 'space-takeover')
       return { ok: false, code: 'usage', error: '작업 공간 단위 넘기기는 다음 판입니다. 탭 하나를 사람에게 넘기려면 mab --tab <id> handoff [메모], 되찾으려면 mab --tab <id> takeover 를 쓰세요' }
@@ -1871,7 +1894,15 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 쿠키 값은 모든 탭이 닿는 것을 모아 본다(한 탭의 값이 다른 탭 답에 섞여 나오는 경우까지).
   const failShape = failShapeWith(tabs, maskAll)
   return async function handle(req) {
-    const res = await failShape(await cmdAls.run({ n: ++cmdSeq, action: ACTIONS.has(req?.args?.[0]) }, () => inner(req)))
+    // M12-2: 그 작업 공간이나 그 탭에 닿는 명령이 도는 동안 작업 공간은 살아 있고, 시작·끝 때 마지막 활동을 갱신한다.
+    const t = typeof req?.tab === 'string' ? tabs.get?.(req.tab.trim()) : null
+    const ends = [...new Set([req?.space, req?.into, t?.space].filter((x) => typeof x === 'string'))].map((x) => spaces.begin(x))
+    let res
+    try {
+      res = await failShape(await cmdAls.run({ n: ++cmdSeq, action: ACTIONS.has(req?.args?.[0]) }, () => inner(req)))
+    } finally {
+      for (const e of ends) e()
+    }
     return gate(res, { id: typeof req?.tab === 'string' ? req.tab.trim() : null })
   }
 }

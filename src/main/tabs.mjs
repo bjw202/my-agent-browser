@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebContentsView } from 'electron'
 import { HumanTurns, maskPolicy, cookieContextForms, cookieSecretForms, countGrew, isLocalOrigin, pickReason, storageSecretForms, ticketValuesIn } from './commands.mjs'
+import { spaceMaxTabs } from './spaces.mjs'
 import { CdpWsProxy } from '../vendor/orca/cdp-ws-proxy.mjs'
 
 export const TAB_BAR_HEIGHT = 36
@@ -246,7 +247,9 @@ export class TabManager extends EventEmitter {
     this.#watchLogin(tab, wc)
     // 페이지가 새 창을 열면 막고, 같은 주인의 새 mab 탭으로 연다(원래 탭은 그대로 남는다).
     wc.setWindowOpenHandler(({ url: next }) => {
-      if (/^https?:|^about:blank$/.test(next)) void this.create({ url: next, owner: tab.owner, space: tab.space, openedBy: tab.space ? 'agent' : tab.openedBy, activate: false, opener: tab }).catch(() => {})
+      if (/^https?:|^about:blank$/.test(next) && tab.space && [...this.#tabs.values()].filter((t) => t.space === tab.space).length >= spaceMaxTabs()) {
+        tab.popupsBlocked = (tab.popupsBlocked ?? 0) + 1 // M12-2: 작업 공간 탭 수 한도. 만들지 않고 동작 영수증에 한 줄
+      } else if (/^https?:|^about:blank$/.test(next)) void this.create({ url: next, owner: tab.owner, space: tab.space, openedBy: tab.space ? 'agent' : tab.openedBy, activate: false, opener: tab }).catch(() => {})
       return { action: 'deny' }
     })
     for (const ev of ['page-title-updated', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, () => this.#changed())
@@ -1677,7 +1680,8 @@ export class TabManager extends EventEmitter {
   takeReceipt(id) {
     const tab = this.#tabs.get(id)
     if (!tab) return {}
-    const out = { popups: tab.popups.splice(0), downloads: tab.downloads.splice(0) }
+    const out = { popups: tab.popups.splice(0), downloads: tab.downloads.splice(0), popupsBlocked: tab.popupsBlocked ?? 0 }
+    tab.popupsBlocked = 0
     return out
   }
 

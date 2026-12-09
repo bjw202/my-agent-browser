@@ -83,6 +83,8 @@ export function parseArgs(argv, env = process.env) {
     const plain = more.filter((x, i) => !x.startsWith('--') && !(i > 0 && more[i - 1].startsWith('--')))
     if (sub === 'create') return { req: { op: 'space-create', name: plain.join(' ') || session || undefined, url: opt('--url')[0] } }
     if (sub === 'list') return { req: { op: 'space-list' } }
+    if (sub === 'reclaim' && plain.length && !opt('--into')[0]) return { error: '받을 내 작업 공간을 적으세요: mab space reclaim <탭 또는 작업 공간> --into <s> (목록: mab space reclaim)' }
+    if (sub === 'reclaim') return { req: { op: 'space-reclaim', ids: plain, into: opt('--into')[0] } } // 목록(인자 없음) 또는 받기(<탭|작업 공간> --into <s>)
     if (['finish', 'handoff', 'takeover'].includes(sub)) {
       if (!plain[0]) return { error: `어느 작업 공간인지 적으세요: mab space ${sub} <s1> (목록: mab space list)` }
       // 남길 탭을 공백·= 로 적으면 말없이 닫히는 탭이 생긴다(되돌릴 수 없음, M3-1 확인): 쉼표 꼴만 받는다
@@ -92,7 +94,7 @@ export function parseArgs(argv, env = process.env) {
       if (more.includes('--keep') && !keep.length) return { error: '남길 탭을 적으세요: mab space finish s1 --keep t3,t4 (모두 닫으려면 --keep 을 빼세요)' }
       return { req: { op: `space-${sub}`, space: plain[0], keep } }
     }
-    return { error: '쓰는 법: mab space create [이름] | list | finish <id> [--keep t3,t5]' }
+    return { error: '쓰는 법: mab space create [이름] | list | finish <id> [--keep t3,t5] | reclaim [<탭|작업 공간> --into <s>]' }
   }
   if (rest[0] === 'tab' && ['list', 'create', 'close', 'show', 'adopt', 'release'].includes(rest[1])) {
     const sub = rest[1]
