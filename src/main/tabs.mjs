@@ -195,6 +195,7 @@ const LOGIN_COOKIE_NAME = /(sess|sid$|^sid|token|auth|jwt|login|ticket|^sso)/i
 export class TabManager extends EventEmitter {
   #win
   #tabs = new Map()
+  #closedWait = new Map() // 작업 공간 id → 닫힌 탭의 가장 늦은 waitEndedAt
   #next = 1
   activeId = null
   // 탭을 닫기 전에 기다릴 일(엔진 데몬 닫기). main 이 채운다. (id, 다리 주소) => Promise
@@ -1806,10 +1807,18 @@ export class TabManager extends EventEmitter {
     return true
   }
 
+  // 그 작업 공간에 있었던 탭(닫힌 탭 포함)의 가장 늦은 waitEndedAt, 없으면 null
+  lastWaitEndedOf(spaceId) {
+    let m = this.#closedWait.get(spaceId) ?? 0
+    for (const t of this.#tabs.values()) if (t.space === spaceId && typeof t.waitEndedAt === 'number') m = Math.max(m, t.waitEndedAt)
+    return m || null
+  }
+
   async close(id) {
     const tab = this.#tabs.get(id)
     if (!tab) return false
     this.#tabs.delete(id)
+    if (tab.space && typeof tab.waitEndedAt === 'number') this.#closedWait.set(tab.space, Math.max(this.#closedWait.get(tab.space) ?? 0, tab.waitEndedAt)) // 닫힌 탭의 풀린 시각도 공간에 남긴다(M12 감사 must 1)
     clearTimeout(tab.lateTimer)
     this.#cancelAuth(tab)
     this.human.drop(id)

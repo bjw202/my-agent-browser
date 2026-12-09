@@ -83,13 +83,13 @@ export class Spaces {
     if (!this.#spaces.has(id)) return false
     if (this.#observe(id, now)) return false
     // 마지막 활동: 명령·조회 시각과, 탭이 알리는 사람 차례·대화 상자가 닫힌 시각(waitEndedAt) 중 늦은 것(M12-8 리뷰 must 3)
-    const last = Math.max(this.#last.get(id) ?? 0, ...this.tabsOf(id).map((t) => (typeof t.waitEndedAt === 'number' ? t.waitEndedAt : 0)))
+    const last = Math.max(this.#last.get(id) ?? 0, ...this.tabsOf(id).map((t) => (typeof t.waitEndedAt === 'number' ? t.waitEndedAt : 0)), this.tabs.lastWaitEndedOf?.(id) ?? 0) // 닫힌 탭의 값은 탭 관리자가 공간별로 남긴다(M12 감사 must 1)
     return !(this.#busy.get(id) > 0) && now - last >= spaceIdleMs()
   }
 
   // 닫을 만한 탭(에이전트가 연 것만, 사람 탭은 넣지 않는다)
   closeCandidates(id) {
-    return this.tabsOf(id).filter((t) => t.openedBy !== 'human')
+    return this.tabsOf(id).filter((t) => t.openedBy !== 'human' || this.#agentMade.has(t.id)) // 끝냄에서 되찾은 에이전트 탭도 포함(M12 감사 must 8)
   }
 
   // 탭을 더 만들거나 받을 자리: 한도에 닿으면 { limit, count }
