@@ -1089,3 +1089,7 @@
 {"t":"2026-12-09T06:58:21.390Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"step-start","step":"M10-6"}
 {"t":"2026-12-09T06:58:21.393Z","event":"step_start","stage":"milestone","milestone":"M10","step":"M10-6","role":"마지막 리뷰"}
 {"t":"2026-12-09T06:58:27.852Z","event":"worker_start","stage":"milestone","milestone":"M10","step":"M10-6","agent":"codex","role":"final-review","terminal":"structworker_507c8865-e75b-42b2-baeb-2e38b0ea02b5","dispatch":"ctx_431580f812df","name":"M10-6 M10 마지막 리뷰 (적게 읽는 스냅숏)","spec":".orchestration/M10-6-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T07:06:49.709Z","event":"worker_done","stage":"milestone","milestone":"M10","step":"M10-6","result":"ok","dispatch":"ctx_431580f812df","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T07:06:49.709Z","event":"worker_closed","stage":"milestone","milestone":"M10","step":"M10-6","terminal":"structworker_507c8865-e75b-42b2-baeb-2e38b0ea02b5","dispatch":"ctx_431580f812df"}
+{"t":"2026-12-09T07:06:55.988Z","event":"gate_passed","stage":"milestone","milestone":"M10","target":"step-done","step":"M10-6"}
+{"t":"2026-12-09T07:06:55.989Z","event":"step_done","stage":"milestone","milestone":"M10","step":"M10-6","role":"마지막 리뷰","note":"Codex gpt-6.2-sol medium 리뷰: must 10(설계 결정 거리 2 — 후보 80자 자르기로 비밀번호 조각, 자물쇠 대기 중 칸 바뀜 뒤 fill 송신), nice 11. 무거운 확인: node --test 608/608, 재현 64/65(retired 1), compare T14 0/3·T15·T16 3/3 합 36262B(M9 71089B·ego 68213B 보다 적음, T14 실패로 S12 미충족), run-tasks T17·T22 6/6, verify T-03 허용분·T-04~T-07 통과, 비밀·토큰 0회, 앞 앱 Orca","commit":null}
