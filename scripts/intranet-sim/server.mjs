@@ -72,6 +72,11 @@ const m11SearchPage = ({ author = '', tag = '', results = null, error = null }) 
   return page('M11 검색', `<h1>Sim 명언 검색</h1><form id="f" method="post" action="/m11/search"><input type="hidden" name="__VIEWSTATE" value="${esc(state)}"><input type="hidden" name="__EVENTTARGET" id="et" value=""><label>작가 <select name="author" id="author" onchange="document.getElementById('et').value='author';document.getElementById('f').submit()">${authors}</select></label> <label>태그 <select name="tag" id="tag"${rec ? '' : ' disabled'}>${tagOpts}</select></label> <button type="submit" id="go" name="go" value="Search">Search</button></form>${out}`)
 }
 
+// (M12-6) 긴 일 화면: 문서 N 개를 하나씩 열어 값을 읽고 정리 칸에 적어 저장한다. 가짜 자료만. 로그인한 세션에서만 열린다.
+//  /work                 목록(문서 링크, 정리 상태, 정리됨 K/N)
+//  /work/doc/<n>         문서 쪽: 값(workValue)과 정리 칸 #note, 저장 단추. 열 때마다 서버 기록 work-start
+//  POST /work/doc/<n>/save  칸 글이 값과 같으면 정리됨. 서버 기록 work-done(ok 만, 넣은 글은 적지 않음)
+export const workValue = (i) => `W${(i * 6151) % 9091}-${String.fromCharCode(65 + (i % 26))}`
 export const M9_PASSWORD = 'SYNTHPWm9x7q2k9'
 export const M9_COOKIE = 'SYNTHCOOKIEm9a1b2c3d4'
 export const M9_TICKET = 'SYNTHTICKETm9z8y7x6'
@@ -81,7 +86,8 @@ const listen = (server, port) => new Promise((resolve, reject) => {
   server.listen(port, HOST, () => resolve(server.address().port))
 })
 
-export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, expireMode = 'redirect', sessionMaxSec = null } = {}) {
+export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, expireMode = 'redirect', sessionMaxSec = null, workItems = 30 } = {}) {
+  const workDone = new Set()
   const sessions = new Map() // sid -> { last: 마지막 요청 시각(ms), born: 로그인 시각(ms) }
   let mode = 'redirect'
   const setExpireMode = (m) => {
@@ -151,6 +157,28 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
   }
   // (M9) frameset·다른 출처 iframe 쪽: routeExtraPages 에 경로를 더한다.
   const routeExtraPages = (_req, _res, _path) => false
+  const routeWorkPages = (req, res, path) => {
+    if (path === '/work') {
+      const rows = Array.from({ length: workItems }, (_, k) => `<li><a href="/work/doc/${k + 1}">문서 ${k + 1}</a> ${workDone.has(k + 1) ? '정리됨' : '아직'}</li>`).join('')
+      return send(res, 200, page('문서 정리 목록', `<h1>문서 정리 목록</h1><p>정리됨 ${workDone.size}/${workItems}</p>${workDone.size === workItems ? '<p>모든 문서 정리 끝</p>' : ''}<ul>${rows}</ul>`)), true
+    }
+    const m = path.match(/^\/work\/doc\/(\d+)(\/save)?$/)
+    if (!m) return false
+    const n = Number(m[1])
+    if (n < 1 || n > workItems) return send(res, 404, page('없음', '<p>없는 문서</p>')), true
+    if (m[2]) {
+      if (req.method !== 'POST') return redirect(res, '/work'), true // 풀림 뒤 로그인이 저장 주소로 되돌려 보내면 목록으로(문서 시작으로 세지 않음)
+      readForm(req).then((f) => {
+        const ok = (f.get('note') ?? '').trim() === workValue(n)
+        note('work-done', { item: n, ok })
+        if (ok) workDone.add(n)
+        send(res, ok ? 200 : 400, page(ok ? '저장됨' : '저장 안 됨', ok ? `<h1>저장됨: 문서 ${n}</h1><p><a href="/work">목록으로</a></p>` : `<h1>값이 맞지 않습니다</h1><p>문서 ${n}</p><p><a href="/work/doc/${n}">문서로</a></p>`))
+      })
+      return true
+    }
+    note('work-start', { item: n })
+    return send(res, 200, page(`문서 ${n}`, `<h1>문서 ${n}</h1><p>문서 값: ${workValue(n)}</p><form method="post" action="/work/doc/${n}/save"><label>정리 칸 <input id="note" name="note" type="text"></label><button type="submit">저장</button></form><p><a href="/work">목록으로</a></p>`)), true
+  }
   // (M9-1) 다른 출처 칸 쪽(로그인 없이 열림, 가짜 계정·세션과 상관없음). 같은 서버를 127.0.0.1(바깥)과 localhost(다른 출처)로 부른다. 흉내 사이트 기존 쪽·풀림 꼴은 그대로다.
   //  /m9/cell?name=X : 제목 CELL X, 글 #t, 단추 #b(누르면 #t 가 "CLICKED X")
   //  /m9/xo          : frameset — 같은 출처 칸 SAME + localhost(다른 출처) 칸 CROSS
@@ -300,6 +328,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     }
     if (routeFramePages(req, res, path)) return
     if (routeExtraPages(req, res, path)) return
+    if (routeWorkPages(req, res, path)) return // (M12-6) 긴 일 화면
     if (path === '/') return send(res, 200, page('업무 첫 화면', '<h1>업무 첫 화면</h1><p><a href="/list">목록</a></p>'))
     if (path === '/list') {
       const rows = Array.from({ length: 10 }, (_, i) => `<tr><td>${i + 1}</td><td><a href="/item/${i + 1}">항목 ${i + 1}</a></td></tr>`).join('')
@@ -340,7 +369,7 @@ export async function startSim({ loginPort = 0, appPort = 0, sessionSec = 1800, 
     const done = () => { if (--n === 0) resolve() }
     for (const s of [loginServer, appServer]) { s.close(done); s.closeAllConnections?.() }
   })
-  return { login: loginOrigin, app: appOrigin, close, setExpireMode, expireAll, log, note }
+  return { login: loginOrigin, app: appOrigin, close, setExpireMode, expireAll, log, note, workItems }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
