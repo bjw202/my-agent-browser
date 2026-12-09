@@ -15,7 +15,7 @@
 ## 코드 지도
 - `src/main/` 앱: 창·탭 줄·사람 차례 띠(main, tabbar.*), 탭·다리·대화 상자·비밀번호 칸·풀림·엄격 표지(tabs, prompt 는 tab-preload), 소켓(server), 요청 나누기·거절·가림·영수증·한도(commands), 칸 잇기·화면 안 자르기·엔진 직전 확인(frames), 엄격 분류표(strict), 엔진·데몬(engine), 내려받기·작업 공간·로그인 유지(downloads·spaces·login-keep), 맥 자리(paths) — 상세 `.claude/rules/`
 - `src/vendor/orca/` Orca 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
-- `src/cli/` 명령줄 `mab`, `mab js`(script.mjs), 안내 `mab skill`(skill.mjs, 8KB 이하)
+- `src/cli/` `mab`, `mab js`(script), 상주 실행(resident), `mab skill`(skill, 8KB 이하)
 - `scripts/` 과제(`run-tasks`+`tasks`)·ego 비교(`compare`)·흉내 사이트(`intranet-sim/`, 가짜 계정은 `accounts.json` 에만)·비밀 훑기
 - 흐름: `mab --tab t2 click …` → 앱 자리의 `mab.sock` → commands(분류표·가림) → frames(rawRun 한 자리 확인) → engine(환경 변수로 다리 주소) → 탭 다리 → 페이지
 - 약속: 다리는 127.0.0.1+64자 토큰, 없으면 404, Origin 403, 다리 주소는 엔진 인자·mab 답에 없다 (tests/bridge, cli, run-guard)
