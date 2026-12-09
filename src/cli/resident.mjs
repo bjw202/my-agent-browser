@@ -2,7 +2,7 @@
 // D-05: 앱 안이 아니라 명령줄 쪽 프로세스다. 걸음마다 지금 mab js 와 같은 앱 소켓 요청을 보내므로 분류표·응답 관문·rawRun 한 자리를 그대로 받는다.
 // 명령줄과는 앱 자리 아래 res/ 폴더(0700)의 0600 소켓으로만 말한다. 다리 주소·토큰은 이 프로세스의 환경·인자·답에 없다(띄울 때 환경에서 뺀다).
 // 운영체제를 모르는 층이다: 소켓·path·프로세스 신호만 쓴다.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
@@ -22,6 +22,14 @@ const sockOf = (name) => path.join(residentDir(), `${name}.sock`)
 const metaOf = (name) => path.join(residentDir(), `${name}.json`)
 export const validName = (n) => typeof n === 'string' && NAME_RE.test(n)
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+// 메타 파일의 pid 가 정말 이 이름의 상주 실행인지(명령 줄에 resident.mjs 와 --serve 이름) 본다. 아니면 신호를 보내지 않는다.
+export const isResidentPid = (pid, name) => {
+  if (!Number.isInteger(pid) || pid <= 1) return false
+  try {
+    const cmd = execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    return cmd.includes('resident.mjs') && `${cmd.trim()} `.includes(`--serve ${name} `)
+  } catch { return false }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const oneLine = (s) => String(s ?? '').replace(/\s*[\r\n]+\s*/g, ' ').slice(0, 300)
 const failLine = (e) => `mab js: ${oneLine(String(e?.message ?? e).split('\n')[0])} ${errorTail({ code: e?.code ?? 'script_error', url: e?.url, committed: e?.committed, stopped: e?.stopped, dialog: e?.dialog, reason: e?.reason, late: e?.late })}`
@@ -41,11 +49,49 @@ function ask(sock, msg, timeoutMs) {
 }
 
 // ── 상주 실행 프로세스 쪽 ──
-// 점(.)이 아닌 꼭대기 선언(var/let/const 이름 =)을 globalThis 로 바꿔, await 를 쓰는 호출에서도 변수가 이어지게 한다.
-export function hoistTopLevel(code) {
+// 꼭대기 선언을 문맥 전역(globalThis)에 대입하는 꼴로 바꿔, 호출마다 같은 규칙으로 변수가 이어지게 한다(await 유무·선언 꼴과 무관).
+//  var/let/const 이름 = … → globalThis.이름 = … (여러 선언자·구조 분해·값 없는 let 포함, 같은 이름 다시 선언해도 새 값)
+//  class 이름 → globalThis.이름 = class 이름 · function 이름 은 그대로 두고 이름을 funcs 로 돌려준다(호출 맨 앞에서 전역에 올림)
+const IDENT = /^[A-Za-z_$][\w$]*/
+function matchClose(code, j) {
+  let d = 0
+  for (let i = j; i < code.length; i++) {
+    const ch = code[i]
+    if (ch === '"' || ch === "'" || ch === '`') { i++; while (i < code.length && code[i] !== ch) i += code[i] === '\\' ? 2 : 1; continue }
+    if ('([{'.includes(ch)) d++
+    else if (')]}'.includes(ch)) { d--; if (d === 0) return i }
+  }
+  return -1
+}
+export function transformTopLevel(code) {
   let out = ''
   let depth = 0
   let stmtStart = true
+  let inDecl = false
+  let closeParen = false
+  let declEnd = -1
+  const funcs = []
+  const endDecl = () => { if (closeParen) { out += ')'; closeParen = false } inDecl = false; declEnd = out.length }
+  // 선언자 하나를 읽어 바꿔 쓰고 다음 위치를 돌려준다(못 알아보면 null)
+  const declarator = (i, emit = true) => {
+    let j = i
+    while (j < code.length && /\s/.test(code[j])) j++
+    const m = /^([A-Za-z_$][\w$]*)\s*(=(?!=))?/.exec(code.slice(j, j + 200))
+    if (m) {
+      if (!emit) return j
+      if (m[2]) { out += `globalThis.${m[1]} =`; return j + m[0].length }
+      out += `globalThis.${m[1]} = undefined`; return j + m[1].length
+    }
+    if (code[j] === '{' || code[j] === '[') {
+      const e = matchClose(code, j)
+      const mm = e > 0 ? /^\s*=(?!=)/.exec(code.slice(e + 1, e + 50)) : null
+      if (!mm) return null
+      if (!emit) return j
+      out += `;(${code.slice(j, e + 1)} =`; closeParen = true
+      return e + 1 + mm[0].length
+    }
+    return null
+  }
   for (let i = 0; i < code.length; ) {
     const ch = code[i]
     if (ch === '/' && code[i + 1] === '/') { const j = code.indexOf('\n', i); const e = j < 0 ? code.length : j; out += code.slice(i, e); i = e; continue }
@@ -55,9 +101,34 @@ export function hoistTopLevel(code) {
       while (j < code.length && code[j] !== ch) j += code[j] === '\\' ? 2 : 1
       out += code.slice(i, j + 1); i = j + 1; stmtStart = false; continue
     }
-    if (depth === 0 && stmtStart) {
-      const m = /^(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=(?!=)/.exec(code.slice(i, i + 200))
-      if (m) { out += `globalThis.${m[1]} =`; i += m[0].length; stmtStart = false; continue }
+    if (depth === 0 && stmtStart && !inDecl) {
+      const rest = code.slice(i, i + 300)
+      const k = /^(?:var|let|const)(?=[\s{[])/.exec(rest)
+      if (k && declarator(i + k[0].length, false) !== null) {
+        const n = declarator(i + k[0].length)
+        inDecl = true; stmtStart = false; i = n; continue
+      }
+      const f = /^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/.exec(rest)
+      if (f) { funcs.push(f[1]); declEnd = -1 }
+      const c = /^class\s+([A-Za-z_$][\w$]*)/.exec(rest)
+      if (c) { out += `globalThis.${c[1]} = class ${c[1]}`; i += c[0].length; stmtStart = false; continue }
+    }
+    if (depth === 0 && inDecl) {
+      if (ch === ',') {
+        if (closeParen) { out += ')'; closeParen = false }
+        out += ';'; i++
+        const n = declarator(i)
+        if (n === null) inDecl = false
+        else i = n
+        continue
+      }
+      if (ch === ';') endDecl()
+      else if (ch === '\n') {
+        const last = out.trimEnd().slice(-1)
+        const next = (/^\s*(\S)/.exec(code.slice(i)) ?? [])[1] ?? ''
+        if (!(',=+-*/%&|?:<>.^~!'.includes(last) || '.,?+*/|&:=<>%^'.includes(next))) endDecl()
+        else { out += ch; i++; continue }
+      }
     }
     if ('([{'.includes(ch)) { depth++; stmtStart = false }
     else if (')]}'.includes(ch)) { depth = Math.max(0, depth - 1); stmtStart = depth === 0 && ch === '}' }
@@ -65,8 +136,11 @@ export function hoistTopLevel(code) {
     else if (!/\s/.test(ch)) stmtStart = false
     out += ch; i++
   }
-  return out
+  if (inDecl) endDecl()
+  const endsWithDecl = declEnd >= 0 && out.slice(declEnd).replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').replace(/[\s;]/g, '') === ''
+  return { out, funcs, endsWithDecl }
 }
+export const hoistTopLevel = (code) => transformTopLevel(code).out
 
 const show = (value) => (value === undefined ? null : (typeof value === 'string' ? value : JSON.stringify(value)) + '\n')
 
@@ -103,19 +177,21 @@ async function serve(name, space) {
 
   const runOne = async (code, timeoutMs) => {
     const limited = (p) => (timeoutMs ? Promise.race([p, new Promise((_, rej) => { const t = setTimeout(() => { const e = new Error(`${timeoutMs}ms 한도를 넘겨 상주 실행을 멈춥니다 (이미 연 탭은 그대로 있습니다: mab tab list)`); e.code = 'script_timeout'; e.fatal = true; rej(e) }, timeoutMs); t.unref?.() })]) : p)
+    const { out: body, funcs, endsWithDecl } = transformTopLevel(code)
+    const src = funcs.map((n) => `globalThis.${n} = ${n};`).join('') + body
     let script = null
-    try { script = new vm.Script(code, opts) } catch {}
+    try { script = new vm.Script(src, opts) } catch {}
     let value
     if (script) {
       try { value = script.runInContext(ctx, timeoutMs ? { timeout: timeoutMs } : undefined) } catch (e) { if (e?.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') { const t = new Error(`${timeoutMs}ms 한도를 넘겨 이 호출을 멈췄습니다 (이미 연 탭은 그대로 있습니다: mab tab list)`); t.code = 'script_timeout'; throw t } throw e }
     } else {
       // await 가 든 한 식이면 그 값을 돌려주고(return (식)), 여러 문장이면 return 으로 값을 낸다
-      const body = hoistTopLevel(code)
       let fn
-      try { fn = new vm.Script(`(async () => (\n${body.trim().replace(/;+\s*$/, '')}\n))`, opts).runInContext(ctx) } catch { fn = new vm.Script(`(async () => {\n${body}\n})`, opts).runInContext(ctx) }
+      try { fn = new vm.Script(`(async () => (\n${src.trim().replace(/;+\s*$/, '')}\n))`, opts).runInContext(ctx) } catch { fn = new vm.Script(`(async () => {\n${src}\n})`, opts).runInContext(ctx) }
       value = fn()
     }
-    return show(await limited(Promise.resolve(value)))
+    const v = await limited(Promise.resolve(value))
+    return show(endsWithDecl ? undefined : v)
   }
 
   const server = net.createServer((c) => {
@@ -192,7 +268,7 @@ export async function listResidents() {
   for (const f of names) {
     try {
       const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
-      if (validName(m.name) && alive(m.pid)) rows.push({ name: m.name, space: m.space, pid: m.pid })
+      if (validName(m.name) && alive(m.pid) && isResidentPid(m.pid, m.name)) rows.push({ name: m.name, space: m.space, pid: m.pid })
       else { try { fs.unlinkSync(path.join(dir, f)) } catch {} try { fs.unlinkSync(sockOf(f.slice(0, -5))) } catch {} }
     } catch {}
   }
@@ -211,9 +287,11 @@ export async function runResident(p, { out, err }) {
   const sock = sockOf(name)
   if (p.stop) {
     let pid = null
-    try { pid = JSON.parse(fs.readFileSync(metaOf(name), 'utf8')).pid } catch {}
+    let hadMeta = false
+    try { pid = JSON.parse(fs.readFileSync(metaOf(name), 'utf8')).pid; hadMeta = true } catch {}
+    if (pid !== null && !isResidentPid(pid, name)) pid = null // 남의 프로세스일 수 있으니 신호를 보내지 않고 메타만 지운다
     const r = await ask(sock, { stop: true }, 5000)
-    if (r.gone && pid === null) return err.write(`mab js: 상주 실행 ${name} 이 없습니다 (mab js --list) [usage]\n`), 2
+    if (r.gone && !hadMeta) return err.write(`mab js: 상주 실행 ${name} 이 없습니다 (mab js --list) [usage]\n`), 2
     if (pid) {
       for (let i = 0; i < 40 && alive(pid); i++) await sleep(50)
       if (alive(pid)) { try { process.kill(pid, 'SIGKILL') } catch {} } // 내가 띄운 pid 만
@@ -223,8 +301,28 @@ export async function runResident(p, { out, err }) {
     out.write(JSON.stringify({ stopped: name }) + '\n')
     return 0
   }
-  let r = await ask(sock, { code: p.code, timeoutMs: p.timeoutMs }, (p.timeoutMs ?? 0) > 0 ? p.timeoutMs + 10_000 : 600_000)
-  if (r.gone) {
+  const callMs = (p.timeoutMs ?? 0) > 0 ? p.timeoutMs + 10_000 : 600_000
+  const call = () => ask(sock, { code: p.code, timeoutMs: p.timeoutMs }, callMs)
+  let r = await call()
+  // 같은 이름의 첫 호출이 동시에 와도 띄우는 쪽은 하나: 잠금 파일(0600, 배타 생성)을 얻은 쪽만 띄우고, 진 쪽은 소켓이 열리길 기다려 붙는다
+  const lockPath = path.join(residentDir(), `${name}.lock`)
+  let lock = null
+  for (let i = 0; r.gone && lock === null && i < 600; i++) {
+    fs.mkdirSync(residentDir(), { recursive: true, mode: 0o700 })
+    try { lock = fs.openSync(lockPath, 'wx', 0o600) } catch (e) {
+      if (e.code !== 'EEXIST') return err.write(`mab js: ${oneLine(e.message)} [resident_start]\n`), 1
+      try { if (Date.now() - fs.statSync(lockPath).mtimeMs > 30_000) fs.unlinkSync(lockPath) } catch {} // 띄우다 죽은 쪽의 낡은 잠금
+      await sleep(100)
+      r = await call()
+    }
+  }
+  const release = () => { if (lock === null) return; try { fs.closeSync(lock) } catch {} try { fs.unlinkSync(lockPath) } catch {} lock = null }
+  if (r.gone && lock !== null) {
+    r = await call() // 잠금을 얻는 사이 다른 쪽이 띄웠을 수 있다
+    if (!r.gone) release()
+  }
+  if (r.gone && lock !== null) {
+    try {
     // 없거나 낡은 소켓: 새로 띄운다. 먼저 앱이 떠 있는지 본다.
     const probe = await send({ op: 'space-list' })
     if (probe.down) return err.write('mab js: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요. [app_down]\n'), 3
@@ -236,7 +334,8 @@ export async function runResident(p, { out, err }) {
     }
     const s = await start(name, space)
     if (!s.ok) return err.write(`mab js: ${oneLine(s.error)} ${errorTail(s)}\n`), s.code === 'app_down' ? 3 : s.code === 'usage' ? 2 : 1
-    r = await ask(sock, { code: p.code, timeoutMs: p.timeoutMs }, (p.timeoutMs ?? 0) > 0 ? p.timeoutMs + 10_000 : 600_000)
+    } finally { release() }
+    r = await call()
   }
   if (!r.ok) {
     err.write((r.line ?? `mab js: ${oneLine(r.error)} ${errorTail(r)}`) + '\n')
