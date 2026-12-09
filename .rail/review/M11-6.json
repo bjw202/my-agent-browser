@@ -1,0 +1,80 @@
+{
+  "must": [
+    {
+      "what": "소켓의 잘못된 JSON·너무 큰 요청·핸들러 예외가 실패 코드 없이 나간다. failShapeWith는 핸들러의 정상 반환만 감싼다.",
+      "where": "src/main/server.mjs:26–45, src/main/commands.mjs:1763–1766",
+      "repro": "임시 소켓의 startServer에 잘못된 JSON 한 줄을 보내 소켓 답의 code 필드가 없는지 확인한다."
+    },
+    {
+      "what": "빠진 값과 틀린 인자 개수가 여전히 usage로 처리되지 않는 경우가 있다. --timeout 뒤 다른 옵션은 값으로 소비되고, get의 필수 선택자와 dialog의 초과 인자는 검사하지 않는다. mab js에서 줄바꿈이 있는 파일 경로의 읽기 실패는 여러 줄로 출력된다.",
+      "where": "src/main/commands.mjs:141–188, src/cli/mab.mjs:141–153,197–201",
+      "repro": "argShapeError에 click --timeout --new-tab #b, get text, dialog accept a b를 각각 주면 모두 null이며, 줄바꿈이 있는 존재하지 않는 경로를 mab js의 파일 인자로 주면 stderr가 2줄이다."
+    },
+    {
+      "what": "설계 결정 거리(주인 질문). prompt의 명시 입력은 탭 독점과 넣기 직전 확인을 거치지 않는다. prompt가 뜨면 passwordInfo는 null이고 isStrict는 대화 상자 때문에 탐침 실패를 무시한다. 이전 엄격 표지가 없으면 자격 증명을 요구하는 페이지 prompt도 일반 입력으로 취급된다.",
+      "where": "src/main/commands.mjs:1140–1158,1223–1235,1415–1421,1582–1588, src/main/tabs.mjs:1096–1104,1384–1387",
+      "repro": "가짜 탭 테스트에서 strictOf=false, passwordInfo=null, dialogOf=prompt로 두고 합성 일반 글을 수락할 때 최종 입력 판정과 탭 독점 확인 호출이 없는지 본다."
+    },
+    {
+      "what": "새 출력에 관문 전에 잘리는 값이 있다. prompt 문구·기본값은 2000자 및 300자에서, select 항목 글은 400자에서, clip 오류의 경로는 200자에서 먼저 잘린다. 가림 대상이 잘리는 경계에 걸리면 전체 값 기준 가림에 실패할 수 있다.",
+      "where": "src/main/tab-preload.cjs:6–10, src/main/tabs.mjs:766–768,1070–1081, src/main/commands.mjs:1631,1644",
+      "repro": "가림 관문이 이미 아는 합성 표지 하나를 표시 상한에 걸쳐 넣은 단위 시험에서 응답과 영수증에 표지 일부가 남는지 확인한다."
+    },
+    {
+      "what": "T7 실행 요약이 prompt로 입력한 시험 글을 세 번 그대로 출력한다. verify 출력에도 같은 글이 1회 나오고 .rail/log.jsonl의 verify_run에도 남는다.",
+      "where": "scripts/tasks.mjs:256–262",
+      "repro": "node scripts/run-tasks.mjs --only T7 --runs 3의 stdout에서 시험 입력 리터럴의 횟수만 세면 3이다."
+    },
+    {
+      "what": "select --index는 옵션을 일반 select 값으로 바꾼 뒤 허용 등급을 다시 계산한다. 조회 중 탭이 엄격으로 바뀌면 원래 명령의 금지가 사라져 엔진에 도달한다.",
+      "where": "src/main/commands.mjs:1551–1558,1125–1131",
+      "repro": "가짜 탭에서 selectOptionsOf가 유효한 항목을 돌려주며 strictOf를 false에서 true로 바꾸게 하면 select --index가 성공하고 엔진 호출이 1회다."
+    },
+    {
+      "what": "pick은 click의 엔진 직전 판정 이후 chooserWait를 기다리고 파일을 넣기 전에 엄격 표지·사람 차례·본 문서 세대를 재확인하지 않는다.",
+      "where": "src/main/commands.mjs:1594–1605, src/main/tabs.mjs:1187–1205",
+      "repro": "가짜 탭에서 chooserWait가 정상 이벤트를 돌려주며 strictOf를 true로 바꾸게 하면 chooserFill이 1회 호출된다."
+    },
+    {
+      "what": "겹친 pick은 탭별 이벤트에서 시작 시점 mark만 공유하고, click·chooserWait·chooserFill 전체가 하나의 탭 독점 구간으로 묶여 있지 않다. 대상 없는 pick도 다른 pick의 고르기 신호를 가져가 자기 파일을 넣을 수 있다.",
+      "where": "src/main/commands.mjs:1594–1605, src/main/tabs.mjs:1131–1155,1182–1194",
+      "repro": "같은 탭의 두 pick이 같은 mark로 시작하도록 장벽을 둔 가짜 탭 시험에서 고르기 이벤트를 한 요청에만 주고, 다른 요청은 no_chooser로 끝나야 함을 단언한다."
+    },
+    {
+      "what": "파일 고르기 가로채기는 명령 종료 직후 꺼지고, dialog accept는 가로채기 없이 렌더러를 재개한다. 에이전트 동작으로 생긴 고르기를 운영체제 창 없이 처리한다는 약속에 빈 구간이 있다. 지연 경계는 이미 제품 주석에 명시되어 있다.",
+      "where": "src/main/commands.mjs:659,941–949,1582–1588, src/main/tabs.mjs:1119–1124,1160–1176",
+      "repro": "운영체제 창을 열지 않는 가짜 디버거로 명령 해제 뒤 지연 콜백 및 dialog 수락 직후의 고르기 시점에서 interception 상태가 false인지 확인한다."
+    },
+    {
+      "what": "항목이 500개를 넘으면 없는 값의 select가 목록 안내 없이 엔진으로 떨어진다. 순번 보완으로 5000 이후 항목 선택을 고쳤지만, 없는 값에 항목을 보여 준다는 약속은 대형 목록에서 여전히 빠진다.",
+      "where": "src/main/commands.mjs:1039–1041,1069–1072",
+      "repro": "로컬 501개짜리 select에 존재하지 않는 값을 요청하고 no_option과 잘린 항목 목록이 함께 오는지 확인한다."
+    }
+  ],
+  "nice": [
+    {
+      "what": "다른 출처 iframe의 고르기는 자식 CDP 세션 설정과 발신 세션 전달이 없는 상태다. 실제 OS 창 가능성은 권한과 주인 화면 지시 때문에 실행 재현하지 않았다.",
+      "where": "src/main/tabs.mjs:1125–1154,1187–1205"
+    },
+    {
+      "what": "동기 prompt는 main 프로세스 전체를 막지는 않지만 렌더러는 180초까지 대기하며 사람 UI에서 풀 길이 없다. 페이지가 연속으로 prompt를 띄우는 경우에도 한도는 프롬프트마다 다시 시작한다.",
+      "where": "src/main/tab-preload.cjs:8–18, src/main/tabs.mjs:1066–1084"
+    },
+    {
+      "what": "type의 실제 앱 회귀 시험은 동작이 고르기를 한 번도 열지 않아도 성공할 수 있다. 창 수 계측은 양의 기준값을 단언하고 별도의 pick·click 시험이 실제 동작을 확인한다.",
+      "where": "tests/m11-3-fix-app.test.mjs:50–54,78–93"
+    },
+    {
+      "what": "코드 지도에 tab-preload 및 새 IPC의 책임을 추가하고 규칙의 ‘Electron에 prompt가 없다’ 문장에 현재 지원 범위와 가로채기 수명·오류 꼴을 반영할 필요가 있다.",
+      "where": "CLAUDE.md:14–22, .claude/rules/engine.md, .claude/rules/frames.md, .claude/rules/human-turn.md"
+    },
+    {
+      "what": "T18의 정답 대조 경로는 독립 fetch와 고정 결과 검증을 사용한다. 흉내 서버의 상속 속성 태그 입력은 기존 nice 재현으로 남는다.",
+      "where": "scripts/tasks.mjs:667–672, .rail/check/M11-5/proto-tag.test.mjs"
+    },
+    {
+      "what": "m9-8 시험 상태 전환을 sleep으로 예약하면 탭 자물쇠 대기에 들어간 시점을 단언할 수 없다. 엔진 직전 rawRun에 현재 상태 검사가 있으므로 장벽으로 순서를 고정하는 것이 적합하다.",
+      "where": "tests/m9-8-send-gate.test.mjs:13–26, src/main/frames.mjs:371–381"
+    }
+  ]
+}
