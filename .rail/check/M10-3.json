@@ -1,0 +1,2 @@
+{"must":[{"what":"화면 안에 보이는 position:fixed 단추(화면 맨 아래 고정 Help)가 기본 snapshot·-i 에서 빠진다(스크롤 0 이든 스크롤 뒤든). AI 가 화면 안 단추를 못 보게 됨 — 화면 안 판정이 고정 요소의 쪽 좌표를 잘못 읽는 것으로 보임","repro":"node --test '.rail/check/M10-3/*.test.mjs' (fixed-visible-dropped.test.mjs, 지금 2건 실패)"}],
+"nice":[{"what":"안 본 것: 다른 프로세스 칸·엄격 탭 머리말/안내 줄 관문·-s/--delta 조합·T11,T17,T22 과제 9/9·books.toscrape 바이트·전체 node --test 는 돌리지 못했다(시간). 통과 증거 아님"},{"what":"viewInfoOf 가 4초 안에 못 읽으면(null) 자르지도 안내 줄도 내지 않아 '긴 쪽엔 안내가 반드시' 기준이 그 경우 깨진다(안전한 쪽이지만 기준과 다름)"}]}
