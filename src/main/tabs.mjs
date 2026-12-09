@@ -1058,6 +1058,7 @@ export class TabManager extends EventEmitter {
         // 디버거로 푼 대화 상자는 Electron 이 그려 둔 창 위 상자를 닫지 않는다(M2 리허설: 주인 화면에 남음). 닫으라고 알린다.
         if (method === 'Page.javascriptDialogClosed' && tab.dialog) tab.view.webContents.emit('-cancel-dialogs')
         tab.dialog = null
+        this.#dialogGone(tab)
       }
     })
   }
@@ -1075,6 +1076,7 @@ export class TabManager extends EventEmitter {
         clearTimeout(timer)
         if (tab.promptPending?.settle === settle) tab.promptPending = null
         tab.dialog = null
+        this.#dialogGone(tab)
         event.returnValue = value
       }
       timer = setTimeout(() => settle(null), PROMPT_TIMEOUT_MS)
@@ -1107,6 +1109,7 @@ export class TabManager extends EventEmitter {
     if (!tab?.dialog || !wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
     await wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept, ...(promptText === undefined ? {} : { promptText }) })
     tab.dialog = null
+    this.#dialogGone(tab)
     return true
   }
 
@@ -1157,9 +1160,18 @@ export class TabManager extends EventEmitter {
     if (!st || !tok) return []
     if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs))
     const opened = st.events.slice(tok.mark).filter((e) => !e.claimed)
+    await this.#chooserDrop(tab)
+    return opened
+  }
+
+  // 겹침 셈을 하나 내리고, 0 이 되면 가로채기를 끈다(끄기는 답을 기다리지 않는다)
+  async #chooserDrop(tab) {
+    const st = tab?.chooser
+    if (!st) return
     if (--st.n <= 0) {
       st.n = 0
       st.events.length = 0
+      st.held = false
       if (st.enabling) await st.enabling.catch(() => {}) // 켜는 중이면 끝난 뒤 끈다(켠 채 남지 않게)
       if (st.enabled && st.n === 0) {
         st.enabled = false
@@ -1171,7 +1183,33 @@ export class TabManager extends EventEmitter {
         }
       }
     }
+  }
+
+  // M11-7(9): 대화 상자를 연 명령이 끝났는데 그 탭에 대화 상자가 떠 있으면, 가로채기를 끄지 않고 이어 둔다(대화 상자가 뜬 쪽은 렌더러가 멈춰 있어 새 켜기 답이 안 온다).
+  // 이어 둔 셈은 dialog 명령이 chooserAdopt 로 넘겨받아 끝날 때 끄고, 그 전에 대화 상자가 다른 길(쪽 타이머·이동·닫힘)로 사라지면 #dialogGone 이 끈다.
+  // 돌려줌: 이 명령 동안 열린 고르기 목록(chooserEnd 와 같음). 이미 이어 둔 것이 있으면 이 명령 몫만 내린다.
+  async chooserHold(id, tok) {
+    const tab = this.#tabs.get(id)
+    const st = tab?.chooser
+    if (!st || !tok) return []
+    const opened = st.events.slice(tok.mark).filter((e) => !e.claimed)
+    if (st.held || !tab.dialog || !st.enabled) { await this.#chooserDrop(tab); return opened }
+    st.held = true // 이 명령의 셈을 내리지 않고 대화 상자에 맡긴다
     return opened
+  }
+  // 이어 둔 셈을 dialog 명령이 넘겨받는다(켜기를 다시 보내지 않음). 이어 둔 것이 없으면 null.
+  chooserAdopt(id) {
+    const st = this.#tabs.get(id)?.chooser
+    if (!st?.held || !st.enabled) return null
+    st.held = false
+    return { mark: st.events.length }
+  }
+  // 대화 상자가 명령 밖에서 사라졌다: 이어 둔 셈이 있으면 내린다
+  #dialogGone(tab) {
+    if (tab.chooser?.held) {
+      tab.chooser.held = false
+      this.#chooserDrop(tab).catch(() => {})
+    }
   }
 
   // 누른 뒤 고르기 신호가 올 때까지 기다린다(없으면 null)

@@ -1,6 +1,7 @@
 // mab 요청을 탭 관리(tabs)와 엔진(engine)으로 나눠 보낸다. 요청 꼴: { op, tab, args, url, session, cwd }.
 // 결과 꼴: { ok: true, data } | { ok: false, error, code? }
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -704,6 +705,7 @@ export const INPUT_COMMAND_SAMPLES = [
 const DIALOG_LOCK_WAIT_MS = 800
 // dialog 가 가로채기를 켜는 데 기다리는 시간. 대화 상자가 뜬 쪽은 켜기 답이 가끔 3초 가까이 안 와(T-05 alert 꼴이 0.5초를 넘음), 짧게 기다려 못 켜면 켜지 않은 채 푼다
 const DIALOG_CHOOSER_WAIT_MS = 150
+const DIALOG_LOCK_BUSY_MSG = '이 탭에서 다른 명령이 아직 끝나지 않아 대화 상자에 글을 넣지 않았습니다. 글 없이 dialog accept 로 수락하거나 dialog dismiss 로 거절하고, 끝난 뒤 다시 하세요'
 const PROMPT_TEXT_STRICT_MSG = '로그인한 탭에서는 대화 상자에 글을 넣지 않습니다. 글 없이 dialog accept 로 수락하거나 dialog dismiss 로 거절하세요'
 const PROMPT_TEXT_UNKNOWN_MSG = '이 쪽에 비밀번호 칸이 없다고 확인하지 못해 대화 상자에 글을 넣지 않았습니다. 글 없이 dialog accept 로 수락하거나 dialog dismiss 로 거절하세요'
 const FINISH_GRACE_MS = 3_000 // 명령 마감 뒤 답을 가리는 끝맺음에 더 주는 시간(마감 55초 + 이것 < 60초)
@@ -738,7 +740,11 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     const seen = (async () => {
       while (!stop && !tabs.dialogOf?.(id) && !tabs.basicAuthOf?.(id)) await sleep(50)
       if (stop) return null
-      if (tabs.dialogOf?.(id)) return { success: true, data: { dialogOpened: true } }
+      if (tabs.dialogOf?.(id)) {
+        const me = cmdAls.getStore()
+        if (me?.action) openerByTab.set(id, { cmd: me.n, dialog: tabs.dialogOf(id) }) // 동작 명령이 도는 중 뜬 대화 상자: 그 명령이 연 것으로 본다
+        return { success: true, data: { dialogOpened: true } }
+      }
       return { success: false, mabCode: 'human_turn', error: '기본 인증을 기다리는 중 — 사람 차례입니다. 사람이 앱 창에서 넣을 때까지 이 탭은 열리지 않습니다. mab --tab ' + id + ' wait-human 으로 기다리세요' }
     })()
     return (await Promise.race([job, seen])) ?? job
@@ -950,15 +956,23 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 사람이 앱 창에서 직접 누르는 것은 명령 밖이라 그대로 운영체제 창이 뜬다. 파일을 넣는 길은 pick 하나.
   const withChooser = async (id, view, fn) => {
     if (CHOOSER_SKIP.has(view[0]) || typeof tabs.chooserBegin !== 'function') return fn()
-    let tok
-    try { tok = await tabs.chooserBegin(id, view[0] === 'dialog' ? { timeoutMs: DIALOG_CHOOSER_WAIT_MS } : undefined) } catch {
-      // dialog 는 멈춘 쪽을 푸는 길이라 가로채기를 못 켜도 막지 않는다(M11-7 must 9: 못 켜면 재개 뒤 쪽이 연 고르기에 운영체제 창이 뜰 수 있는 알려진 한계)
-      if (view[0] === 'dialog') return fn()
-      return { success: false, data: null, mabCode: 'chooser_unavailable', error: `탭 ${id} 에서 파일 고르기를 가로챌 수 없어 명령을 보내지 않았습니다. 잠시 뒤 다시 하세요` }
+    let tok = null
+    // M11-7(9): 대화 상자를 연 명령이 이어 둔 가로채기가 있으면 dialog 명령이 넘겨받는다(대화 상자가 뜬 쪽은 렌더러가 멈춰 있어 새 켜기 답이 3초 가까이 안 온다)
+    if (view[0] === 'dialog' && typeof tabs.chooserAdopt === 'function') tok = tabs.chooserAdopt(id)
+    if (!tok) {
+      try { tok = await tabs.chooserBegin(id, view[0] === 'dialog' ? { timeoutMs: DIALOG_CHOOSER_WAIT_MS } : undefined) } catch {
+        // 명령 밖(쪽 타이머)에서 뜬 대화 상자라 이어 둔 것이 없을 때만 여기로 온다. dialog 는 멈춘 쪽을 푸는 길이라 가로채기를 못 켜도 막지 않는다(못 켜면 재개 뒤 쪽이 연 고르기에 운영체제 창이 뜰 수 있는 알려진 한계)
+        if (view[0] === 'dialog') return fn()
+        return { success: false, data: null, mabCode: 'chooser_unavailable', error: `탭 ${id} 에서 파일 고르기를 가로챌 수 없어 명령을 보내지 않았습니다. 잠시 뒤 다시 하세요` }
+      }
     }
     let r
     let opened = []
-    try { r = await fn() } finally { opened = await tabs.chooserEnd(id, tok, view[0] === 'dialog' ? 0 : undefined) } // dialog 는 쪽이 재개 뒤 곧 이동할 수 있어 끄기를 미루지 않는다(켠 채 이동하면 이동 뒤 읽기가 멈추던 일, T-05 alert 꼴)
+    try { r = await fn() } finally {
+      // 이 명령이 대화 상자를 열었으면(지금 그 탭에 대화 상자가 떠 있으면) 끄지 않고 이어 둔다. dialog 는 쪽이 재개 뒤 곧 이동할 수 있어 끄기를 미루지 않는다(켠 채 이동하면 이동 뒤 읽기가 멈추던 일, T-05 alert 꼴).
+      if (view[0] !== 'dialog' && tabs.dialogOf?.(id) && typeof tabs.chooserHold === 'function') opened = await tabs.chooserHold(id, tok)
+      else opened = await tabs.chooserEnd(id, tok, view[0] === 'dialog' ? 0 : undefined)
+    }
     if (opened.length) return { success: false, data: null, mabCode: 'no_file', error: `누른 곳이 파일 고르기 창을 열려 했지만 줄 파일이 없어 창을 띄우지 않고 취소했습니다. 파일을 넣으려면 ${USE_PICK} (input[type=file] 자체에는 upload)` }
     return r
   }
@@ -1133,7 +1147,30 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 앞 확인 때의 엔진 물음(get attr @ref …)도 같은 길이라 칸 안 ref 를 알아본다.
   const frameLink = createFrameLink({ engine: rawEngine, tabs, inputKind: (a) => inputKind(engineView(a)), targetOf: (a) => engineView(a)[1], clip: clipMark, messages: { unconfirmed: INPUT_UNCONFIRMED_MSG, secretInput: SECRET_INPUT_MSG, findFill: FIND_FILL_REFUSED_MSG }, gateFor: (id, user, helper, gctx) => recheckFrameSend(id, user, helper, gctx) })
+  // M11-7 더 2(조정자 판정): 탭 자물쇠를 쥔 엔진 일과 "대화 상자를 연 명령"을 센다. 글 넣기가 독점을 못 잡았을 때 자물쇠 없이 넣는 길은
+  // 그 prompt 가 지금 떠 있고 자물쇠를 쥔 일이 모두 그 prompt 를 연 명령의 것일 때만 연다(쪽 타이머로 뜬 prompt·남의 일이 쥔 자물쇠는 거절).
+  const cmdAls = new AsyncLocalStorage()
+  let cmdSeq = 0
+  const jobsByTab = new Map()
+  const openerByTab = new Map() // 탭 → { cmd, dialog(그때 떠 있던 대화 상자 객체) }
+  const trackJobs = (fn) => (id, ...rest) => {
+    const job = { cmd: cmdAls.getStore()?.n ?? 0 }
+    let set = jobsByTab.get(id)
+    if (!set) jobsByTab.set(id, (set = new Set()))
+    set.add(job)
+    const p = fn(id, ...rest)
+    Promise.resolve(p).then(() => set.delete(job), () => set.delete(job))
+    return p
+  }
+  frameLink.run = trackJobs(frameLink.run)
+  frameLink.engine.run = frameLink.run
   const engine = frameLink.engine
+  const mayInputWithoutLock = (id) => {
+    const op = openerByTab.get(id)
+    const cur = tabs.dialogOf?.(id)
+    const holders = [...(jobsByTab.get(id) ?? [])]
+    return !!op && !!cur && cur === op.dialog && cur.type === 'prompt' && holders.length > 0 && holders.every((j) => j.cmd === op.cmd)
+  }
   // 칸 안 ref 를 누르러 칸을 도는 동안 사람 차례·대화 상자가 생겼는지: 엔진 바로 앞에서 한 번 더 본다(M8-8 과 같은 약속)
   // D-19 가(엔진 직전 한 자리): 사람 차례·대화 상자에 더해, 로그인 안 한 탭에서만 되는 명령(gctx.guarded)은 문서 세대와 엄격 표지도 다시 본다(D-18). 엄격 감지 함수는 부르기만 한다.
   const recheckFrameSend = (id, v, helper, gctx) => {
@@ -1615,7 +1652,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
             }
             return { done: await tabs.handleDialog(id, args[1] === 'accept', args[1] === 'accept' ? args[2] : undefined) }
           }
-          const viaChooser = () => withChooser(id, view, async () => ({ sent: await (async () => { if (!dialogText || !frameLink.tryExclusive) return send(); const x = await frameLink.tryExclusive(id, send, DIALOG_LOCK_WAIT_MS); return x?.lockBusy ? send() : x })() }))
+          const viaChooser = () => withChooser(id, view, async () => ({ sent: await (async () => { if (!dialogText || !frameLink.tryExclusive) return send(); const x = await frameLink.tryExclusive(id, send, DIALOG_LOCK_WAIT_MS); if (!x?.lockBusy) return x; return mayInputWithoutLock(id) ? send() : { stop: { code: 'dialog_lock_busy', error: DIALOG_LOCK_BUSY_MSG } } })() }))
           const wrapped = await viaChooser()
           if (wrapped?.mabCode) return { ok: false, code: wrapped.mabCode, error: wrapped.error, tab: id }
           const sent = wrapped.sent
@@ -1810,7 +1847,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 쿠키 값은 모든 탭이 닿는 것을 모아 본다(한 탭의 값이 다른 탭 답에 섞여 나오는 경우까지).
   const failShape = failShapeWith(tabs, maskAll)
   return async function handle(req) {
-    const res = await failShape(await inner(req))
+    const res = await failShape(await cmdAls.run({ n: ++cmdSeq, action: ACTIONS.has(req?.args?.[0]) }, () => inner(req)))
     return gate(res, { id: typeof req?.tab === 'string' ? req.tab.trim() : null })
   }
 }
