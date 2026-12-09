@@ -42,7 +42,15 @@ export class Spaces {
     const label = typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : id
     this.#spaces.set(id, { id, name: label })
     this.#last.set(id, Date.now())
-    const tab = await this.tabs.create({ url, owner: label, space: id, openedBy: 'agent', activate: true })
+    let tab
+    try {
+      tab = await this.tabs.create({ url, owner: label, space: id, openedBy: 'agent', activate: true })
+    } catch (e) {
+      // 첫 탭을 못 열면 빈 작업 공간을 남기지 않는다(M12-6-fix3)
+      this.#spaces.delete(id)
+      this.#last.delete(id)
+      throw e
+    }
     return { space: id, name: label, tab: tab.id }
   }
 

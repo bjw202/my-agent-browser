@@ -261,15 +261,30 @@ export class TabManager extends EventEmitter {
     // 아무것도 연 적 없는 탭에는 디버거가 붙자마자 떨어진다(앱에서 봄): 빈 쪽을 먼저 열고 붙인 뒤 진짜 주소로 간다.
     await wc.loadURL('about:blank').catch(() => {})
     if (!this.#tabs.has(id)) throw new Error(`탭 ${id} 가 여는 도중 닫혔습니다`)
-    try {
-      tab.proxy = new CdpWsProxy(wc)
-      tab.endpoint = await tab.proxy.start()
-      this.#watchDialogs(tab)
-      this.#watchPrompts(tab)
-    } catch (e) {
-      markReady()
-      throw e
+    // 앱을 켠 직후엔 디버거 붙이기가 가끔 한 번 실패한다(M12-6-fix3). 두 번 더 붙여 보고, 끝내 못 하면 쓸 수 없는 탭을 남기지 않는다.
+    let attachErr = null
+    for (let tries = 0; tries < 3; tries++) {
+      if (tries) await new Promise((r) => setTimeout(r, 250))
+      if (!this.#tabs.has(id)) throw new Error(`탭 ${id} 가 여는 도중 닫혔습니다`)
+      try {
+        tab.proxy = new CdpWsProxy(wc)
+        tab.endpoint = await tab.proxy.start()
+        attachErr = null
+        break
+      } catch (e) {
+        attachErr = e
+        await Promise.resolve(tab.proxy?.stop()).catch(() => {})
+        tab.proxy = null
+        tab.endpoint = null
+      }
     }
+    if (attachErr) {
+      markReady()
+      await this.close(id).catch(() => {})
+      throw new Error(`탭 ${id} 의 다리를 붙이지 못해 탭을 닫았습니다(${String(attachErr?.message ?? attachErr).slice(0, 120)})`)
+    }
+    this.#watchDialogs(tab)
+    this.#watchPrompts(tab)
     const dialogShown = new Promise((r) => (tab.onDialog = r))
     const authShown = new Promise((r) => (tab.onAuth = r)) // 기본 인증 요구는 사람이 넣을 때까지 적재가 끝나지 않는다
     // 주소를 못 열어도(이동 취소 등) 탭과 다리는 남긴다. 에이전트가 다시 open 할 수 있다.

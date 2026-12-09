@@ -1357,9 +1357,18 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         if (!sp) return { ok: false, code: 'usage', error: `작업 공간 ${req.space} 가 없습니다 (mab space list)` }
         const full = spaces.full(sp.id) // 확인과 만들기 사이에 기다림이 없어 동시에 와도 한도를 넘지 않는다
         if (full) return limitFail(sp.id, full)
-        return { ok: true, data: await maskAll(await withLoggedOut(await tabs.create({ url, owner: sp.name, space: sp.id, openedBy: 'agent', activate: true }))) }
+        try {
+          return { ok: true, data: await maskAll(await withLoggedOut(await tabs.create({ url, owner: sp.name, space: sp.id, openedBy: 'agent', activate: true }))) }
+        } catch (e) {
+          return tabOpenFailed(e)
+        }
       }
-      const info = await tabs.create({ url, owner: typeof req.session === 'string' && req.session ? req.session : null, activate: true })
+      let info
+      try {
+        info = await tabs.create({ url, owner: typeof req.session === 'string' && req.session ? req.session : null, activate: true })
+      } catch (e) {
+        return tabOpenFailed(e)
+      }
       return { ok: true, data: await maskAll(await withLoggedOut(info)) }
     }
     // 사람이 남긴 로그인을 지운다(M5-2). 열린 탭의 쿠키는 건드리지 않는다. 답에는 쿠키 정보가 없다.
@@ -1426,7 +1435,12 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     }
     // 작업 공간(D-09 A): 만들기·목록·끝내기, 사람 탭 받아 쓰기·돌려주기
     if (op === 'space-create') {
-      const made = await spaces.create({ name: req.name ?? req.session, url: typeof req.url === 'string' && req.url ? req.url : undefined })
+      let made
+      try {
+        made = await spaces.create({ name: req.name ?? req.session, url: typeof req.url === 'string' && req.url ? req.url : undefined })
+      } catch (e) {
+        return tabOpenFailed(e)
+      }
       if (made?.space && typeof (req.name ?? req.session) === 'string' && String(req.name ?? req.session).trim()) spaceFull.set(made.space, String(req.name ?? req.session).trim().slice(0, 400))
       // 첫 탭이 곧바로 로그인 쪽이어도 tab-create 와 같게 판정한다(M6-7)
       const lo = made?.tab && req.url && typeof tabs.loginCheck === 'function' ? await tabs.loginCheck(made.tab, { count: 0, t0: 0 }) : null
@@ -1528,7 +1542,14 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       const shape = argShapeError(id, engineView(req.args))
       if (shape) return { ok: false, code: 'usage', error: shape, tab: id }
       if (tabs.whenReady) await tabs.whenReady(id) // 새 창으로 막 생긴 탭: 적재 끝이나 대화 상자가 뜰 때까지
-      if (!tabs.endpointOf(id)) return { ok: false, code: 'not_ready', error: `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
+      if (!tabs.endpointOf(id)) {
+        // M12-6-fix3: 몇 초 넘게 계속 안 열리는 탭이면 기다리지 말고 닫고 새로 열라고 알린다
+        const since = notReadySince.get(id) ?? Date.now()
+        notReadySince.set(id, since)
+        const long = Date.now() - since >= notReadyHintMs()
+        return { ok: false, code: 'not_ready', error: long ? `탭 ${id} 가 계속 열리지 않습니다. 이 탭을 닫고(mab tab close ${id}) 새로 여세요` : `탭 ${id} 가 아직 열리는 중입니다. 조금 뒤 다시 하세요`, tab: id }
+      }
+      notReadySince.delete(id)
       const endpoint = tabs.endpointOf(id)
       let args = req.args
       let view = engineView(args) // 판정은 엔진이 읽는 꼴(공통 옵션을 뺀 명령과 위치 인자)로 한다
@@ -1958,6 +1979,9 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 마지막 거름망(M7-1): 어떤 길로 나가든(run·탭 목록·사람 차례·오류·영수증) 쿠키 값과 로그인 표 꼴 값을 가린다.
   // 쿠키 값은 모든 탭이 닿는 것을 모아 본다(한 탭의 값이 다른 탭 답에 섞여 나오는 경우까지).
   const failShape = failShapeWith(tabs, maskAll)
+  const notReadySince = new Map() // 탭 id → not_ready 를 처음 낸 때
+  const notReadyHintMs = () => { const n = Number(process.env.MAB_NOT_READY_HINT_MS); return Number.isFinite(n) && n >= 0 && process.env.MAB_NOT_READY_HINT_MS ? n : 5000 }
+  const tabOpenFailed = (e) => ({ ok: false, code: 'tab_open_failed', error: `탭을 열지 못해 만든 것을 모두 치웠습니다(${oneLine(String(e?.message ?? e)).slice(0, 120)}). 같은 명령을 다시 하세요` })
   // M12-4(G39): 상주 실행이 보내는 요청의 묶기 검사. 앱이 직접 판정한다(엄격 감지는 strictOf·localStrict 를 부르기만).
   // 묶인 작업 공간 밖 탭·작업 공간, 목록 밖 요청은 거절하고, 묶인 탭이 로그인한 탭이 되면 그 뒤 호출은 모두 거절한다.
   const BIND_OPS = new Set(['run', 'wait-human', 'handoff', 'takeover', 'tab-create', 'tab-list', 'space-list', 'tab-close', 'tab-show', 'tab-release', 'tab-adopt', 'space-finish'])
