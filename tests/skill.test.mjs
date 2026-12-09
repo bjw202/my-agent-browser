@@ -11,7 +11,7 @@ test('mab skill: 8KB 이하, 앱 없이 종료 코드 0, 핵심 낱말', async (
   const r = await new Promise((res) => execFile(process.execPath, [BIN, 'skill'], { env: { ...process.env, MAB_HOME: '/nonexistent-mab' } }, (e, stdout) => res({ code: e?.code ?? 0, stdout })))
   assert.equal(r.code, 0)
   assert.ok(Buffer.byteLength(r.stdout) <= 8192, `${Buffer.byteLength(r.stdout)}바이트`)
-  for (const w of ['mab js', 'newSpace', 'finish', 'receipt', 'popups', 'acceptDialog', 'download(', 'upload(', 'frame(', 'fetch(', 'waitForURL', 'adopt'])
+  for (const w of ['mab js', 'newSpace', 'finish', 'receipt', 'popups', 'acceptDialog', 'download(', 'upload(', 'frame(', 'fetch(', 'waitForURL', 'adopt', 'frame @', '--frame', 'frame main'])
     assert.ok(r.stdout.includes(w), w)
 })
 

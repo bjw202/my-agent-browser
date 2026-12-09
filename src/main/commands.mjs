@@ -40,6 +40,8 @@ export function textSelector(args) {
   return m ? ['find', 'text', m[1].replace(/^"(.*)"$/s, '$1'), args[0], ...args.slice(2)] : args
 }
 
+// 로그인한 탭은 snapshot --frame 을 거절한다: 한 칸만 보는 길을 한 줄로 알려 준다(M9-3)
+const STRICT_FRAME_HINT = ' 한 칸만 보려면 mab --tab <id> frame @eN(칸 머리 줄의 ref) 뒤 snapshot, 돌아오기는 frame main'
 const STATE_MSG = '쿠키·저장소 값이 든 파일을 만드는 state save·show 는 쓰지 않습니다(로그인 값이 새기 때문). 이름이 필요하면 mab --tab <id> cookies get / storage local 로 이름만 보세요'
 const CLEAR_MSG_COOKIES = '쿠키 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 쿠키 하나만 없애려면 mab --tab <id> cookies set <이름> "" --expires 1 (과거 시각) 로 하세요'
 const CLEAR_MSG_STORAGE = (t) => `저장소 전체 지우기는 사람의 로그인까지 풀리므로 쓰지 않습니다. 키 하나만 지우려면 mab --tab <id> eval "${t === 'session' ? 'sessionStorage' : 'localStorage'}.removeItem('<키>')" 로 하세요`
@@ -1124,7 +1126,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       // D-18: 로그인한 탭은 허용 목록(strict.mjs 분류표의 allow 칸)만 엔진에 닿는다. 거절 차례는 옛 코드(secret_input·human_turn·secret_script·secret_unreadable)가 먼저다.
       if (strict) {
         const cls = classify(args, view)
-        if (cls.tier !== 'allow') return { ok: false, code: 'strict_tab', error: strictMessage(cls.why), tab: id }
+        if (cls.tier !== 'allow') return { ok: false, code: 'strict_tab', error: strictMessage(cls.why) + (view[0] === 'snapshot' && args.some((a) => a === '--frame' || String(a).startsWith('--frame=')) ? STRICT_FRAME_HINT : ''), tab: id }
         // value 속성에 기댄 읽기 선택자(성공·실패·개수가 숨은 칸의 값을 알려 준다)는 엔진에 닿기 전에 거절(M7-13 must 2)
         if (view[0] === 'get' && ['count', 'text', 'box', 'value'].includes(view[1]) && VALUE_ATTR_SELECTOR.test(String(view[2] ?? '')))
           return { ok: false, code: 'strict_tab', error: '로그인한 탭에서는 value 속성으로 칸을 고르는 읽기를 하지 않습니다. 보이는 칸은 snapshot 으로 읽으세요', tab: id }

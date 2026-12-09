@@ -15,15 +15,15 @@ await p.waitFor("article.product_pod")
 console.log(s.id, p.id, await p.eval(() => [...document.querySelectorAll("h3 a")].map(a => a.title)))
 EOF
 \`\`\`
-- 스크립트는 Node(ESM, 꼭대기 await)에서 돈다. 페이지 안 코드는 \`p.eval(fn, arg)\` 안에만(바깥 변수 못 읽음, arg 는 JSON 하나). 파일은 \`await import("node:fs")\`.
+- 스크립트는 Node(ESM, 꼭대기 await)에서 돈다. 페이지 안 코드는 \`p.eval(fn, arg)\` 안에만(바깥 변수 못 읽음, arg 는 JSON 하나).
 - 매 호출은 새 프로세스: 변수는 사라지고 탭·공간 id 는 남는다(\`tab("t5")\`, \`await space("s2")\`).
 - 마지막 줄 \`return 값\` 은 JSON 한 줄로 찍힌다.
-- \`mab js -e '<코드>'\`, \`mab js 파일.mjs\` 도 된다. 시간 한도 \`mab js --timeout-ms 60000 …\`(넘기면 종료 코드 1, 연 탭은 남음).
-- 막힌 것: 쿠키·저장소 전체 지우기, 없는 파일 \`upload\`, \`state save|load\`·\`--restore\`·\`auth\`·\`--headers\` 같은 상태·자격 증명 기능(모든 탭). 하나만 지우려면 \`cookies set <이름> "" --expires 1\`.
+- \`mab js -e '<코드>'\`, \`mab js 파일.mjs\` 도 된다. 시간 한도 \`--timeout-ms 60000\`(넘기면 종료 코드 1, 연 탭은 남음).
+- 막힌 것(모든 탭): 쿠키·저장소 전체 지우기, 없는 파일 \`upload\`, \`state save|load\`·\`--restore\`·\`auth\`·\`--headers\` 같은 상태·자격 증명 기능. 하나만 지우려면 \`cookies set <이름> "" --expires 1\`.
 - 쿠키·저장소 값은 \`<쿠키 값 가림>\`·\`<저장소 값 가림>\`, 주소의 ticket·token 값은 \`<표 가림>\` 으로 가려진다. 로그인은 사람이 앱 창에서 한다. \`eval\` 로 값을 뒤집거나 인코딩하는 것은 못 막아서 아래 로그인한 탭은 eval 을 거절한다.
 
 ## 로그인한 탭 (탭 목록에 strict)
-비밀번호 칸이 보인 적, 사람 차례가 열린 적, 로그인한 사이트를 연 적, 칸을 읽지 못한 적이 있는 탭은 닫힐 때까지 읽기·동작만 된다: snapshot·get text|title|url|count|box|value·screenshot, open·click·fill·press·select·find·wait·upload·download·dialog·\`frame <선택자>\`. 그 밖(eval·\`p.eval\`·\`fetch\`·\`html\`·\`attr\`·\`--frame\` 옵션·\`wait --fn\`·쿠키·저장소·네트워크·콘솔)은 \`strict_tab\`(종료 코드 1). 받으면 snapshot(프레임 안도 보임)과 ref(\`click @e3\`), get text 로 한다. 비밀번호 칸이 있는 쪽의 eval 은 \`secret_script\`.
+비밀번호 칸이 보인 적, 사람 차례가 열린 적, 로그인한 사이트를 연 적, 칸을 읽지 못한 적이 있는 탭은 닫힐 때까지 읽기·동작만 된다: snapshot·get text|title|url|count|box|value·screenshot, open·click·fill·press·select·find·wait·upload·download·dialog·\`frame <선택자>\`. 그 밖(eval·\`p.eval\`·\`fetch\`·\`html\`·\`attr\`·\`snapshot --frame\`·\`wait --fn\`·쿠키·저장소·네트워크·콘솔)은 \`strict_tab\`(종료 코드 1). 읽기는 snapshot(칸 안도 보임)·ref(\`click @e3\`)·get text 로, 한 칸만 볼 때는 아래 \`frame @eN\`. 비밀번호 칸이 있는 쪽의 eval 은 \`secret_script\`.
 
 ## 전역
 - \`await newSpace(이름, { url })\` → { id, tab, newTab(url), tabs(), adopt(탭id), finish({ keep }) }
@@ -37,11 +37,15 @@ EOF
 - 기다리기: \`waitFor(sel, { state: "hidden", timeout })\`(state 는 hidden·detached 만, 없으면 보일 때까지) \`waitForURL("**/done")\` \`waitForText("끝")\` \`waitForLoad()\` \`waitForFunction(fn, arg)\` (ms, 기본 시간 제한 있음)
 - 파일: \`upload(sel, ["a.pdf"])\`(고르기만, 제출은 따로) \`download(sel, "저장/경로.pdf")\` → { file, path, size } · \`screenshot("a.png")\`
 - 요청: \`fetch(url, { method, headers, body, saveAs })\` 페이지 쿠키로(window.fetch), saveAs 면 파일로 저장
-- 프레임(같은 출처, 로그인 안 한 탭만): \`p.frame(["frame[name=top]", "iframe#x"])\` → \`text(sel)\` \`click(sel)\` \`fill(sel, 글)\` \`eval((document, arg) => …)\`. 로그인한 탭은 snapshot 의 ref 로
+- 칸(같은 출처, 로그인 안 한 탭만): \`p.frame(["frame[name=top]", "iframe#x"])\` → \`text(sel)\` \`click(sel)\` \`fill(sel, 글)\` \`eval((document, arg) => …)\`. 아니면 아래 칸 안내
 - 대화 상자: \`acceptDialog(글?)\` \`dismissDialog()\` \`dialog()\`
 - \`close()\` · \`run("엔진", "명령", …)\` 은 아래 한 줄 명령과 같다
 
 선택자: CSS, \`text=보이는 글\`(동작에만), 스냅샷 ref \`@e12\`, \`xpath=…\`. 하나로 정해져야 한다.
+
+## 칸(frame·iframe)
+snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [ref=e5]:\` 아래 들여 붙는다(안 칸은 더 들여). 어느 칸의 ref 든 그대로 \`click @e9\`·\`fill @e9 글\`. 칸 구성이나 쪽이 바뀌었으면 엉뚱한 칸을 누르지 않고 "다시 snapshot" 한 줄 실패.
+- 한 칸만 보기: \`snapshot --frame @e5\`(머리 줄 ref, 안 칸은 이어 붙음). 로그인한 탭은 \`frame @e5\` 뒤 \`snapshot\`, 끝나면 \`frame main\`.
 
 ## 영수증(receipt)
 동작 답에는 일이 있을 때만 \`receipt\` 가 붙는다.
@@ -50,19 +54,18 @@ EOF
 - \`url\` 누른 뒤 주소가 바뀜 · \`downloads: [{ file, path, size }]\` 누르기로 받은 파일(앱 내려받기 폴더)
 
 ## 대화 상자
-alert·confirm 이 뜬 탭은 dialog 말고 다른 명령을 곧바로 거절한다. dialog accept 또는 dismiss 하고 이어 간다. prompt() 는 이 브라우저에 없다(null).
+alert·confirm 이 뜬 탭은 dialog 말고 다른 명령을 곧바로 거절한다. dialog accept 또는 dismiss 하고 이어 간다. prompt() 는 없다(null).
 
 ## 작업 공간과 끝내기
-- 일 하나 = 작업 공간 하나. 새 탭은 \`s.newTab(url)\`(새 창 탭도 같은 공간).
-- 끝나면 마지막 호출로 \`(await space("s2")).finish({ keep: [] })\`: 에이전트 탭을 닫는다. 사람이 봐야 할 탭만 \`keep: ["t5"]\`(사람에게 돌아감).
-- 사람 탭(openedBy "human")은 안 닫힌다. 쓰려면 \`s.adopt("t1")\`(finish 가 돌려준다).
-- 사람 몫(결재·캡차)은 탭을 넘긴다("사람 차례" 마지막 줄).
+- 일 하나 = 작업 공간 하나. 새 탭은 \`s.newTab(url)\`.
+- 끝나면 마지막 호출로 \`(await space("s2")).finish({ keep: [] })\`: 에이전트 탭을 닫는다. 사람이 볼 탭만 \`keep: ["t5"]\`.
+- 사람 탭(openedBy "human")은 안 닫힌다. 쓰려면 \`s.adopt("t1")\`(finish 가 돌려준다). 결재·캡차는 탭을 사람에게 넘긴다(아래 사람 차례).
 
 ## 사람 차례 (로그인이 풀렸을 때)
 - 동작 답에 \`receipt.loggedOut\`(까닭 한 낱말)이 오거나 명령이 \`사람 차례입니다\` 로 거절되면(code \`human_turn\`, 종료 코드 1) 서버가 로그인을 잊은 것이다. 그 탭은 사람 차례: 앱 창에 띠가 뜨고 사람이 로그인한다. **AI 는 로그인하지 않는다**(비밀번호 칸 입력은 거절된다).
-- 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증을 기다리는 탭은 get url·title·text·count, snapshot, screenshot). 동작(hover·scroll·focus 포함)·eval·open 은 거절. 답 뒤에 로그인 칸이 새로 생겨도 다음 동작은 \`human_turn\` 거절.
-- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`(\`before\` 를 열어 이어 한다). 사람 차례가 아니면 \`{waited:false}\`. 한도(기본 30분) 뒤 종료 1.
-- 넘기기: \`mab --tab t3 handoff "메모"\`(\`await p.handoff("메모")\`)로 사람 차례를 열고 wait-human. \`takeover\`(\`await p.takeover()\`)는 스스로 넘긴 탭만 되찾고, 로그인 풀림 차례는 거절(종료 코드 1).
+- 사람 차례인 탭은 읽기(snapshot, get, screenshot)만 된다(기본 인증을 기다리는 탭은 get url·title·text·count 만). 동작(hover·scroll·focus 포함)·eval·open·\`frame\` 은 거절.
+- 기다리기: \`mab --tab t3 wait-human [--timeout-ms 600000]\`(스크립트에서는 \`await p.waitHuman()\`). 사람이 "다 했음"을 누르면 \`{waited:true, before:"풀리기 전 주소", now}\`(\`before\` 를 열어 이어 한다). 사람 차례가 아니면 \`{waited:false}\`, 한도(기본 30분) 뒤 종료 1.
+- 넘기기: \`mab --tab t3 handoff "메모"\`(\`await p.handoff("메모")\`)로 사람 차례를 열고 wait-human. \`takeover\`(\`p.takeover()\`)는 스스로 넘긴 탭만 되찾는다.
 
 ## 한 줄 명령 (가볍게 하나만 볼 때)
 \`\`\`
@@ -72,12 +75,11 @@ mab --tab t3 get title | snapshot -i -c | click "<sel>" | fill "<sel>" "글" | o
 mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "<sel>" a.txt | eval "document.title"
 \`\`\`
 --tab 없는 탭 명령은 거절(종료 코드 2). 답은 JSON 한 줄, 실패는 오류 한 줄(종료 코드 1).
-- 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 이동을 멈추고 실패 줄에 \`committed\`(true 면 새 쪽 일부, false 면 앞 쪽 그대로)·\`stopped\`·지금 주소.
-- 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 는 곧바로 \`leave_blocked\`, 링크 click 은 ok 에 \`receipt.leaveBlocked\`(쪽에 남음). 입력은 끝내거나 묻기.
-- 이동 중: 주 문서가 오는 탭에 명령하면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\` 한 줄. \`wait --load\` 로 더 기다리거나 \`reload\`·\`open\` 으로 다시 연다.
+- 느린 쪽: \`open\` 이 30초(\`--timeout <ms>\`)를 넘기면 멈추고 실패 줄에 \`committed\`(true 면 새 쪽 일부)·\`stopped\`·지금 주소.
+- 나가기 전 확인을 건 쪽: \`open\`·\`reload\`·\`back\`·\`forward\` 는 \`leave_blocked\`, 링크 click 은 ok 에 \`receipt.leaveBlocked\`(쪽에 남음).
+- 이동 중: 문서가 오는 탭에 명령하면 5초(동작은 \`--timeout <ms>\` 로 30초까지) 기다린 뒤 \`navigating\` 한 줄. \`wait --load\` 로 더 기다리거나 다시 연다.
 - eval 10초 넘으면 \`eval_timeout\`.
-- 없는 요소: \`--timeout\` 없는 click·fill·get text 는 요소가 없고 2초 조용(요청·화면 변화 없음)하면 \`not_found_quiet\` 한 줄로 끊긴다(늦게 뜨거나 바쁘면 기다림). 오래는 \`wait <선택자>\`.
+- 없는 요소: \`--timeout\` 없는 click·fill·get text 는 요소가 없고 2초 조용하면 \`not_found_quiet\` 한 줄로 끊긴다(바쁘면 기다림). 오래는 \`wait <선택자>\`.
 
-## 아끼기
-- 관찰은 필요한 만큼: \`snapshot({interactive:true, compact:true})\`, 사진은 꼭 필요할 때만. 안 함: 로그인·실제 제출.
+관찰은 필요한 만큼(\`snapshot -i -c\`), 사진은 꼭 필요할 때만. 안 함: 로그인·실제 제출.
 `

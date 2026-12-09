@@ -16,6 +16,7 @@ export const STITCH_DEFAULTS = { deadlineMs: 20_000, maxEnter: 60, maxDepth: 6 }
 export const REFIND_MSG = '칸 안에서 이 요소를 다시 찾지 못했거나 같은 요소가 여럿이라 고를 수 없어 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const FRAME_CHANGED_MSG = '칸 구성이 바뀌어 앞 snapshot 의 칸 안 ref 가 어느 칸 것인지 확인하지 못해 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
 export const DOC_CHANGED_MSG = '쪽이 바뀌어 앞 snapshot 의 칸 안 ref 를 쓸 수 없습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요'
+export const FRAME_UNKNOWN_MSG = '그 ref 는 앞 snapshot 의 칸 머리 줄(- frame …)에 없는 것이라 칸을 고르지 못했습니다. mab --tab <id> snapshot 으로 다시 보고 칸 머리 줄의 @eN 을 고르세요'
 export const SECRET_FRAME_INPUT_MSG = '그 칸은 비밀번호 칸이거나 비밀번호 칸이 아님을 확인하지 못해 글자를 넣지 않았습니다. 로그인은 사람이 앱 창에서 직접 합니다'
 
 // ── 스냅숏 글 읽기 ──
@@ -105,7 +106,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   const states = new Map()
   const stateOf = (id) => {
     let s = states.get(id)
-    if (!s) states.set(id, (s = { lock: makeLock(), map: null, gen: 0, snapArgs: ['snapshot'], ctx: null, stale: false }))
+    if (!s) states.set(id, (s = { lock: makeLock(), map: null, fmap: null, gen: 0, snapArgs: ['snapshot'], ctx: null, ctxEnt: null, stale: false }))
     return s
   }
   // 엔진에 보낼 옵션에서 앱 안 표지(recheck)는 뗀다
@@ -196,6 +197,126 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   // 엔진에 칸·스냅숏을 시키는 짧은 도우미(독점 안에서만 쓴다)
   const snapText = (r) => (r?.success && typeof r.data?.snapshot === 'string' ? r.data.snapshot : null)
 
+  // 맨 칸에서 ent 의 칸까지 칸 정체(이름·src)로 다시 찾아 들어가, 그 칸의 새 스냅숏 글을 돌려준다. 정체가 같은 칸 수가 달라졌거나 못 읽으면 들어가지 않는다.
+  async function walkTo(raw, ent, snapArgs) {
+    const snap = async () => {
+      const r = await raw(snapArgs, IN)
+      return { text: snapText(r), data: r?.data }
+    }
+    const fm = await raw(['frame', 'main'])
+    if (!fm?.success) return { err: REFIND_MSG }
+    let s = await snap()
+    let lastFr = null
+    for (let d = 0; s.text !== null && d < ent.path.length; d++) {
+      const tops = topIframes(parseSnapshot(s.text))
+      const want = ent.chain?.[d]
+      if (!want) return { err: FRAME_CHANGED_MSG }
+      const ids = await identsOf((a) => raw(a, IN), tops)
+      const same = tops.filter((_, i) => ids[i]?.key === want.key)
+      const hit = same.length === want.total ? same[want.nth] : null
+      if (!hit?.ref) return { err: FRAME_CHANGED_MSG }
+      const fr = await raw(['frame', '@' + hit.ref])
+      if (!fr?.success) return { err: REFIND_MSG }
+      lastFr = fr
+      s = await snap()
+    }
+    if (s.text === null) return { err: REFIND_MSG }
+    return { text: s.text, data: s.data, frame: lastFr }
+  }
+
+  // 칸을 옮겨 다니는 한 번의 일(독점 안)에서 쓰는 도우미 모음. base 가 있으면 맨 칸이 아니라 base.ent 칸(정체로 찾음)에서부터 순서로 들어간다.
+  function makeSession(id, endpoint, args, { base = null, frameRefs = {} } = {}) {
+    const t0 = Date.now()
+    const cur = { path: null, text: null }
+    const budget = { enters: 0 }
+    const raw = (a, oo) => rawRun(id, endpoint, a, oo ?? IN)
+    const snap = async () => {
+      const r = await raw(args, IN)
+      if (r?.success && r.data?.refs) Object.assign(frameRefs, r.data.refs)
+      return r
+    }
+    // 맨 칸(또는 base 칸)에서부터 path 의 칸까지 들어가 그 칸의 새 스냅숏 글을 돌려준다(못 하면 null)
+    const walk = async (path) => {
+      let text
+      let d0 = 0
+      if (base) {
+        const w = await walkTo(raw, base.ent, args)
+        if (w.err) return null
+        text = w.text
+        d0 = base.ent.path.length
+        cur.path = base.ent.path
+        cur.text = text
+      } else {
+        const fm = await raw(['frame', 'main'])
+        if (!fm?.success) return null
+        text = snapText(await snap())
+        if (text === null) return null
+        cur.path = []
+        cur.text = text
+      }
+      for (let d = d0; d < path.length; d++) {
+        const it = topIframes(parseSnapshot(text))[path[d]]
+        if (!it?.ref) return null
+        const fr = await raw(['frame', '@' + it.ref])
+        if (!fr?.success) {
+          cur.path = null
+          return null
+        }
+        const r = await snap()
+        text = snapText(r)
+        if (text === null) {
+          cur.path = null
+          return null
+        }
+        cur.path = path.slice(0, d + 1)
+        cur.text = text
+      }
+      return text
+    }
+    const enter = async (parentPath, parentText, ordinal) => {
+      if (budget.enters >= cfg.maxEnter) return { error: '칸이 너무 많아 여기부터는 들어가지 않았습니다' }
+      if (Date.now() - t0 > cfg.deadlineMs) return { error: '시간 한도로 들어가지 않았습니다' }
+      if (dialogOf(id)) return { error: '대화 상자가 떠 있어 들어가지 않았습니다' }
+      budget.enters++
+      let text = parentText
+      if (!(cur.path && sameArr(cur.path, parentPath) && cur.text === parentText)) {
+        text = await walk(parentPath)
+        if (text === null) return { error: '칸까지 다시 들어가지 못했습니다' }
+      }
+      const it = topIframes(parseSnapshot(text))[ordinal]
+      if (!it?.ref) return { error: '칸을 찾지 못했습니다' }
+      const fr = await raw(['frame', '@' + it.ref])
+      if (!fr?.success) {
+        cur.path = null
+        return { error: '칸에 들어가지 못했습니다' }
+      }
+      const r = await snap()
+      const t = snapText(r)
+      if (t === null) {
+        cur.path = null
+        return { error: '칸 스냅숏을 뜨지 못했습니다' }
+      }
+      cur.path = [...parentPath, ordinal]
+      cur.text = t
+      return { text: t, name: fr.data?.frame }
+    }
+    return { cur, raw, snap, walk, enter, frameRefs }
+  }
+
+  // 독점 일을 끝낼 때: 주 칸으로 나온 뒤 에이전트가 골라 둔 칸 맥락을 되돌린다(칸 ref 로 고른 맥락은 정체로 다시 찾는다)
+  async function back(st, raw) {
+    await raw(['frame', 'main']).catch(() => null)
+    if (st.ctxEnt) {
+      const w = await walkTo(raw, st.ctxEnt, st.snapArgs).catch(() => ({ err: REFIND_MSG }))
+      if (w.err) {
+        await raw(['frame', 'main']).catch(() => null)
+        st.ctx = null
+        st.ctxEnt = null
+      }
+    } else if (st.ctx && !String(st.ctx[0]).startsWith('@')) await raw(['frame', ...st.ctx]).catch(() => null)
+    else st.ctx = null
+  }
+
   // ── 이은 snapshot ──
   async function stitch(id, endpoint, args, o) {
     const st = stateOf(id)
@@ -205,6 +326,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const tops0 = topIframes(parseSnapshot(text0))
     if (tops0.length === 0) {
       st.map = null // 칸이 없는 쪽: 엔진 답 그대로(글도 시간도 같다)
+      st.fmap = null
       return r0
     }
     const gen = genOf(id)
@@ -213,77 +335,17 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const needEnter = tops0.some((t) => !inlineOk(lines0, t))
     const frameRefs = {}
     const map = new Map()
+    const fmap = new Map()
     const snapArgs = args
     let mainData = r0.data
     let out
     if (!needEnter) {
-      out = await expand({ id, endpoint, o, args, map, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, IN) }, [], [], text0, headsOf(id))
+      out = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: null, call: (a) => sharedRun(id, endpoint, a, IN) }, [], [], text0, headsOf(id))
       st.stale = false
     } else {
       out = await st.lock.exclusive(async () => {
-        const t0 = Date.now()
-        const cur = { path: null, text: null }
-        const budget = { enters: 0 }
-        const raw = (a, oo) => rawRun(id, endpoint, a, oo ?? IN)
-        const snap = async () => {
-          const r = await raw(args, IN)
-          if (r?.success && r.data?.refs) Object.assign(frameRefs, r.data.refs)
-          return r
-        }
-        // 맨 칸에서부터 path 의 칸까지 들어가 그 칸의 새 스냅숏 글을 돌려준다(못 하면 null)
-        const walk = async (path) => {
-          const fm = await raw(['frame', 'main'])
-          if (!fm?.success) return null
-          let text = snapText(await snap())
-          if (text === null) return null
-          cur.path = []
-          cur.text = text
-          for (let d = 0; d < path.length; d++) {
-            const it = topIframes(parseSnapshot(text))[path[d]]
-            if (!it?.ref) return null
-            const fr = await raw(['frame', '@' + it.ref])
-            if (!fr?.success) {
-              cur.path = null
-              return null
-            }
-            const r = await snap()
-            text = snapText(r)
-            if (text === null) {
-              cur.path = null
-              return null
-            }
-            cur.path = path.slice(0, d + 1)
-            cur.text = text
-          }
-          return text
-        }
-        const enter = async (parentPath, parentText, ordinal) => {
-          if (budget.enters >= cfg.maxEnter) return { error: '칸이 너무 많아 여기부터는 들어가지 않았습니다' }
-          if (Date.now() - t0 > cfg.deadlineMs) return { error: '시간 한도로 들어가지 않았습니다' }
-          if (dialogOf(id)) return { error: '대화 상자가 떠 있어 들어가지 않았습니다' }
-          budget.enters++
-          let text = parentText
-          if (!(cur.path && sameArr(cur.path, parentPath) && cur.text === parentText)) {
-            text = await walk(parentPath)
-            if (text === null) return { error: '칸까지 다시 들어가지 못했습니다' }
-          }
-          const it = topIframes(parseSnapshot(text))[ordinal]
-          if (!it?.ref) return { error: '칸을 찾지 못했습니다' }
-          const fr = await raw(['frame', '@' + it.ref])
-          if (!fr?.success) {
-            cur.path = null
-            return { error: '칸에 들어가지 못했습니다' }
-          }
-          const r = await snap()
-          const t = snapText(r)
-          if (t === null) {
-            cur.path = null
-            return { error: '칸 스냅숏을 뜨지 못했습니다' }
-          }
-          cur.path = [...parentPath, ordinal]
-          cur.text = t
-          return { text: t, name: fr.data?.frame }
-        }
+        const S = makeSession(id, endpoint, args, { frameRefs })
+        const { cur, raw, snap } = S
         // 기준 스냅숏은 독점 안에서 새로 뜬다(앞 단계와 이 사이에 쪽이 바뀌었을 수 있다)
         await raw(['frame', 'main'])
         const rb = await snap()
@@ -292,7 +354,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         mainData = rb.data
         cur.path = []
         cur.text = base
-        const res = await expand({ id, endpoint, o, args, map, snapArgs, frameRefs, enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id))
+        const res = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: S.enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id))
         // 끝: 주 칸으로 돌아와 새로 떠서 바깥 요소 ref 를 다시 쓸 수 있게 한다
         await raw(['frame', 'main'])
         const rf = await raw(args, IN)
@@ -304,6 +366,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
       if (out === null) return r0 // 기준을 못 떴으면 엔진의 첫 답 그대로
     }
     st.map = map
+    st.fmap = fmap
     st.gen = gen
     st.snapArgs = snapArgs
     const refs = { ...frameRefs, ...(mainData.refs ?? {}) }
@@ -346,6 +409,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
           inner = await expand(c, [...path, k], sub, e.text, head?.kids)
         }
       } else inner = ['- (칸 안을 읽지 못함: 너무 깊거나 칸이 너무 많습니다)']
+      if (t.ref && c.fmap) {
+        const op = [...path, k]
+        const old = c.fmap.get(t.ref)
+        c.fmap.set(t.ref, { path: op, chain: sub, ref: t.ref, name, origin: head?.origin, poison: (old && !sameArr(old.path, op)) || old?.poison === true || sub.some((x) => !x) })
+      }
       out.push(headerLine(t.indent, { name, origin: head?.origin, ref: t.ref }))
       for (const l of inner) out.push(l.trim() ? ' '.repeat(t.indent + 2) + l : l)
       i = t.end
@@ -365,33 +433,11 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
       const raw = (a, oo) => rawRun(id, endpoint, a, oo ?? IN)
       const fail = (error, code) => ({ success: false, data: null, error, ...(code ? { mabCode: code } : {}) })
       if (genOf(id) !== st.gen) return fail(DOC_CHANGED_MSG)
-      const ctx = st.ctx
-      const snap = async () => snapText(await raw(ent.snapArgs ?? ['snapshot'], IN))
       if (ent.poison) return fail(REFIND_MSG)
-      let text = null
-      const back = async () => {
-        await raw(['frame', 'main']).catch(() => null)
-        if (ctx) await raw(['frame', ...ctx]).catch(() => null)
-      }
       try {
-        const fm = await raw(['frame', 'main'])
-        if (!fm?.success) return fail(REFIND_MSG)
-        text = await snap()
-        for (let d = 0; text !== null && d < ent.path.length; d++) {
-          // 몇째 칸이 아니라 정체(이름·src)로 칸을 다시 찾는다. 정체가 같은 칸 수가 달라졌거나 못 읽으면 누르지 않는다
-          const tops = topIframes(parseSnapshot(text))
-          const want = ent.chain?.[d]
-          if (!want) return fail(FRAME_CHANGED_MSG)
-          const ids = await identsOf((a) => raw(a, IN), tops)
-          const same = tops.filter((_, i) => ids[i]?.key === want.key)
-          const hit = same.length === want.total ? same[want.nth] : null
-          const it = hit
-          if (!it?.ref) return fail(FRAME_CHANGED_MSG)
-          const fr = await raw(['frame', '@' + it.ref])
-          if (!fr?.success) return fail(REFIND_MSG)
-          text = await snap()
-        }
-        if (text === null) return fail(REFIND_MSG)
+        const w = await walkTo(raw, ent, ent.snapArgs ?? ['snapshot'])
+        if (w.err) return fail(w.err)
+        const text = w.text
         // 그 칸 자기 줄들 가운데 같은 역할·이름이 정확히 같은 수이고 몇째 것이 있어야 한다
         const lines = parseSnapshot(text)
         const mine = []
@@ -427,9 +473,71 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         st.stale = true // 이 일로 엔진의 ref 표가 바뀌었다: 바깥 요소 ref 도 이제는 기억으로 찾는다
         return r
       } finally {
-        await back()
+        await back(st, raw)
         st.stale = true
       }
+    })
+  }
+
+  // ── 칸만 보기 / 칸 고르기 ──
+  const failR = (error, code) => ({ success: false, data: null, error, ...(code ? { mabCode: code } : {}) })
+  const headsFor = (id, chain) => {
+    let heads = headsOf(id)
+    for (const ident of chain) {
+      const h = headFor(heads, ident)
+      if (!h) return null
+      heads = h.kids
+    }
+    return heads
+  }
+
+  // snapshot --frame @eN: 칸 머리 줄의 ref 가 가리키는 칸의 글만(그 안 칸은 들여 이어 붙임). 엔진 snapshot 에는 이 옵션이 없어 앱이 칸 정체로 찾아 들어가 떠 온다.
+  async function frameView(id, endpoint, tok, rest) {
+    const st = stateOf(id)
+    const ent = st.fmap?.get(tok.replace(/^@/, ''))
+    if (!ent || ent.poison) return failR(FRAME_UNKNOWN_MSG)
+    return st.lock.exclusive(async () => {
+      if (genOf(id) !== st.gen) return failR(DOC_CHANGED_MSG)
+      const S = makeSession(id, endpoint, rest, { base: { ent } })
+      try {
+        const w = await walkTo(S.raw, ent, rest)
+        if (w.err) return failR(w.err)
+        S.cur.path = ent.path
+        S.cur.text = w.text
+        const map = new Map()
+        const fmap = new Map()
+        const c = { id, endpoint, args: rest, map, fmap, snapArgs: rest, frameRefs: S.frameRefs, enter: S.enter, call: (a) => S.raw(a, IN), maxDepth: cfg.maxDepth }
+        const inner = await expand(c, ent.path, ent.chain, w.text, headsFor(id, ent.chain))
+        const out = [headerLine(0, { name: ent.name, origin: ent.origin, ref: tok.replace(/^@/, '') }), ...inner.map((l) => (l.trim() ? '  ' + l : l))]
+        st.map = new Map([...(st.map ?? []), ...map])
+        st.fmap = new Map([...(st.fmap ?? []), ...fmap])
+        const refs = { ...S.frameRefs, ...(w.data?.refs ?? {}) }
+        return { success: true, data: { ...(w.data ?? {}), refs, snapshot: out.join('\n') } }
+      } finally {
+        await back(st, S.raw)
+        st.stale = true
+      }
+    })
+  }
+
+  // frame @eN: 칸 머리 줄의 ref 로 칸을 고른다. 엔진의 ref 표는 마지막 스냅숏 것이라 그대로 보내면 다른 칸을 고를 수 있어, 앱이 칸 정체로 찾아 들어가 골라 둔다.
+  async function frameSelect(id, endpoint, tok, ent) {
+    const st = stateOf(id)
+    if (ent.poison) return failR(FRAME_UNKNOWN_MSG)
+    return st.lock.exclusive(async () => {
+      if (genOf(id) !== st.gen) return failR(DOC_CHANGED_MSG)
+      const raw = (a, oo) => rawRun(id, endpoint, a, oo ?? IN)
+      const w = await walkTo(raw, ent, st.snapArgs)
+      if (w.err) {
+        await raw(['frame', 'main']).catch(() => null)
+        st.ctx = null
+        st.ctxEnt = null
+        return failR(w.err)
+      }
+      st.ctx = [tok]
+      st.ctxEnt = ent
+      st.stale = true
+      return w.frame ?? { success: true, data: { frame: ent.name } }
     })
   }
 
@@ -437,16 +545,33 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     const st = stateOf(id)
     const cmd = args[0]
     if (cmd === 'frame') {
+      const ent = typeof args[1] === 'string' && ELEMENT_REF.test(args[1]) && st.fmap ? st.fmap.get(args[1].slice(1)) : null
+      if (ent) return frameSelect(id, endpoint, args[1], ent)
       const r = await sharedRun(id, endpoint, args, o)
-      if (r?.success) st.ctx = args[1] && args[1] !== 'main' ? args.slice(1) : null
+      if (r?.success) {
+        st.ctx = args[1] && args[1] !== 'main' ? args.slice(1) : null
+        st.ctxEnt = null
+      }
       return r
     }
     if (NAV_CMDS.has(cmd)) {
       const r = await sharedRun(id, endpoint, args, o)
       st.map = null
+      st.fmap = null
       st.ctx = null
+      st.ctxEnt = null
       st.stale = false
       return r
+    }
+    if (cmd === 'snapshot') {
+      const fi = args.findIndex((a, i) => i > 0 && (a === '--frame' || String(a).startsWith('--frame=')))
+      if (fi > 0) {
+        const eq = String(args[fi]).startsWith('--frame=')
+        const tok = String(eq ? args[fi].slice(8) : (args[fi + 1] ?? ''))
+        if (!/^@?e\d+$/.test(tok)) return failR('--frame 에는 칸 머리 줄(- frame …)의 ref(@eN)만 쓸 수 있습니다. mab --tab <id> snapshot 으로 보고 고르세요')
+        const rest = args.filter((_, i) => i !== fi && (eq || i !== fi + 1))
+        return frameView(id, endpoint, tok.startsWith('@') ? tok : '@' + tok, rest)
+      }
     }
     const at = st.map ? refIndex(args) : -1
     if (at >= 0) {
