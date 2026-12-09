@@ -726,6 +726,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
     }
     return false
   }
+  const DOC_CHANGED_TEXT = '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요'
   const docChanged = (id) => ({ ok: false, code: 'doc_changed', error: '명령을 확인하는 사이 쪽(문서)이나 로그인 상태가 바뀌어 보내지 않았습니다. 같은 명령을 다시 하세요', tab: id })
   // frame 전환 뒤(M8-3): 엔진은 고른 프레임 안에서 찾으므로 앱이 주 문서만 보고 없다고 하면 안 된다. 그 탭은 `frame main` 까지 엔진에 맡긴다.
   const framed = new Set()
@@ -798,10 +799,12 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   }
   // M9-2(D-15 A): 칸 잇기. 모든 엔진 명령이 탭마다 자물쇠를 지나고(칸 옮기기와 섞이지 않게), snapshot 은 칸을 이어 붙이며, 칸 안 ref 는 기억으로 찾아 누른다.
   // 앞 확인 때의 엔진 물음(get attr @ref …)도 같은 길이라 칸 안 ref 를 알아본다.
-  const frameLink = createFrameLink({ engine: rawEngine, tabs, inputKind: (a) => inputKind(engineView(a)), messages: { unconfirmed: INPUT_UNCONFIRMED_MSG, secretInput: SECRET_INPUT_MSG }, gateFor: (id, user, helper) => recheckFrameSend(id, user, helper) })
+  const frameLink = createFrameLink({ engine: rawEngine, tabs, inputKind: (a) => inputKind(engineView(a)), messages: { unconfirmed: INPUT_UNCONFIRMED_MSG, secretInput: SECRET_INPUT_MSG }, gateFor: (id, user, helper, gctx) => recheckFrameSend(id, user, helper, gctx) })
   const engine = frameLink.engine
   // 칸 안 ref 를 누르러 칸을 도는 동안 사람 차례·대화 상자가 생겼는지: 엔진 바로 앞에서 한 번 더 본다(M8-8 과 같은 약속)
-  const recheckFrameSend = (id, v, helper) => {
+  // D-19 가(엔진 직전 한 자리): 사람 차례·대화 상자에 더해, 로그인 안 한 탭에서만 되는 명령(gctx.guarded)은 문서 세대와 엄격 표지도 다시 본다(D-18). 엄격 감지 함수는 부르기만 한다.
+  const recheckFrameSend = (id, v, helper, gctx) => {
+    if (gctx?.guarded && !gctx.strict && ((tabs.docGenOf && tabs.docGenOf(id) !== gctx.gen) || tabs.strictOf?.(id) || localStrict.has(id))) return { code: 'doc_changed', error: DOC_CHANGED_TEXT }
     if (!helper && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(v[0])) return { code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason) }
     const d = v[0] === 'dialog' ? null : tabs.dialogOf?.(id) // dialog 명령은 대화 상자를 풀러 가는 길이라 막지 않는다
     if (d) return { code: 'dialog_open', error: dialogMessage(id, d) }
@@ -1196,6 +1199,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           if (tabs.docGenOf && tabs.docGenOf(id) !== genNow) return changed
         }
       }
+      const gctx = { guarded: classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value'), strict, gen: genNow }
       // 엔진 직전 마지막 사람 차례 확인(M8-8 must 1): 위 확인·기다림을 지나는 사이 사람에게 넘겼거나 풀림이 알려졌으면 보내지 않는다
       if (!helperAllowed(req, id) && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(view[0])) return { ok: false, code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason), tab: id }
       // M9-5(D-18 끝 절): 비밀번호 칸이 있었던 탭은 글자를 넣는 그 순간(엔진 바로 앞) 대상이 비밀번호 칸이 아님을 확인할 때만 보낸다. 확인 못 하면 거절.
@@ -1240,7 +1244,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         // 같은 탭에 download 를 겹쳐 걸면 뒤 것이 앞 약속을 덮어 파일이 뒤바뀐다(Codex 리뷰): 앞 것이 끝날 때까지 거절한다
         if (tabs.get(id)?.pendingDownload) return { ok: false, error: `탭 ${id} 에서 앞 download 가 아직 기다리는 중입니다. 끝난 뒤 다시 하세요`, tab: id }
         const waiting = tabs.armDownload(id, savePath, timeout)
-        r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id) }))
+        r = await runUntilDialog(id, () => engine.run(id, endpoint, textSelector(['click', args[1]]), { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
         // 누르자 대화 상자가 뜨면 내려받기는 시작되지 않는다: 걸어 둔 경로를 풀고 곧바로 알린다
         if (r.success && r.data?.dialogOpened) r = { success: false, error: dialogMessage(id, tabs.dialogOf(id) ?? { type: 'alert', message: '' }) }
         if (!r.success) tabs.disarmDownload?.(id)
@@ -1275,7 +1279,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           navJobs.set(id, mine)
         }
         try {
-          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => frameLink.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args), deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id) }))), navStart))
+          r = await runWithLeaveWatch(id, args, leave0, commit0, () => runWithNavLimit(id, endpoint, args, t0, () => runUntilDialog(id, () => runWithEvalLimit(id, args, () => frameLink.run(id, endpoint, engineArgsOf(args), { cwd: req.cwd, timeoutMs: engineCapMs(args), deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))), navStart))
         } finally {
           if (mine && navJobs.get(id) === mine) navJobs.delete(id)
         }
@@ -1288,8 +1292,8 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         if (mine?.superseded && !r.success) r = { success: false, data: null, error: `뒤에 온 이동 명령이 이 이동을 대신했습니다. 지금 탭 ${id}: ${tabs.urlOf?.(id) ?? ''}` }
         // 엔진은 화면 밖 요소를 누르지 않고 거절한다: 화면 안으로 굴린 뒤 한 번만 다시 한다(에이전트의 헛걸음 줄이기)
         if (!r.success && /outside the viewport/.test(String(r.error)) && SCROLL_RETRY.has(args[0]) && args[1]) {
-          await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id) }))
-          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id) }))
+          await runUntilDialog(id, () => frameLink.run(id, endpoint, ['scrollintoview', args[1]], { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
+          if (!tabs.dialogOf?.(id)) r = await runUntilDialog(id, () => frameLink.run(id, endpoint, args, { cwd: req.cwd, deadline: t0 + commandBudgetMs, user: view, helper: helperAllowed(req, id), gctx }))
         }
       }
       // eval 은 임의 코드라 글로 판정하지 못한다. 앞뒤로 비밀번호 칸 값을 견주어, 바뀌었으면 앞 값으로 되돌리고 거절한다(M4-4 리뷰 must 2).

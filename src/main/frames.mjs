@@ -25,7 +25,8 @@ export const DEADLINE_MSG = '이 명령이 한도(60초) 안에 끝나지 않아
 export const DEADLINE_CODE = 'command_timeout'
 const MIN_LEFT_MS = 300 // 마감까지 이보다 적게 남으면 엔진에 보내지 않는다
 const CLEANUP_MS = 4_500 // 마감 뒤 칸에서 나오는(frame main) 정리에 더 주는 시간(마감 55초 + 이것 < 60초)
-const WAIT_FREE_MS = 1_000 // 자물쇠를 이보다 짧게 기다렸으면 엔진 호출 한도는 옛 그대로(긴 --timeout 명령을 자르지 않는다)
+const CUT = Symbol('cut')
+const CUT_GRACE_MS = 1_500 // 마감 뒤 엔진 답을 더 기다리는 시간(엔진 한도에 걸린 정상 시간 초과 답이 먼저 오게)
 const LOCK_TIMEOUT = Symbol('lock-timeout')
 export const SECRET_FRAME_INPUT_MSG = '그 칸은 비밀번호 칸이거나 비밀번호 칸이 아님을 확인하지 못해 글자를 넣지 않았습니다. 로그인은 사람이 앱 창에서 직접 합니다'
 
@@ -143,7 +144,7 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
   // 없으면 이 호출 자신의 엔진 명령을 사용자 명령으로 봐 엄한 쪽으로 닫힌다. 걸리면 엔진에 보내지 않는다. 정리 표지(o.cleanup, 주 칸으로 나오기만)는 확인 없이 보낸다.
   const rawRun = (id, endpoint, args, o) => {
     if (gateFor && !o?.cleanup) {
-      const stop = gateFor(id, o?.user ?? args, !!o?.helper)
+      const stop = gateFor(id, o?.user ?? args, !!o?.helper, o?.gctx)
       if (stop) {
         if (o?.hold && !o.hold.stop) o.hold.stop = stop // 일 안쪽에서 걸렸어도 맨 끝 답이 이 거절 꼴이 되게 적어 둔다
         return Promise.resolve({ success: false, data: null, error: stop.error, mabCode: stop.code })
@@ -156,10 +157,31 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
       if (left < MIN_LEFT_MS) return Promise.resolve(deadlineFail())
       timeoutMs = Math.min(timeoutMs ?? commandTimeout(args), left)
     }
-    return engine.run(id, endpoint, args, o ? { cwd: o.cwd, timeoutMs } : o)
+    const asked = o?.timeoutMs ?? commandTimeout(args)
+    const clipped = dl != null && timeoutMs < asked
+    const job = Promise.resolve(engine.run(id, endpoint, args, o ? { cwd: o.cwd, timeoutMs } : o))
+    if (!clipped) return job
+    // 마감이 엔진 한도를 줄였으면: 엔진 뒤처리(송출 끄기 등)가 바쁜 데몬 뒤에 줄을 서 마감을 넘기지 않게, 마감 직후(CUT_GRACE_MS)에는 엔진 답을 기다리지 않고 마감 답을 낸다.
+    // 남은 엔진 일은 뒤에서 끝나게 두되 그 탭 데몬은 닫는다(다음 명령이 줄을 서지 않게).
+    let timer
+    const cut = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(CUT), Math.max(0, dl - Date.now()) + CUT_GRACE_MS)
+      timer.unref?.()
+    })
+    job.catch(() => {})
+    return Promise.race([job, cut]).then((r) => {
+      clearTimeout(timer)
+      if (r === CUT) {
+        Promise.resolve(engine.killDaemon?.(id)).catch(() => {})
+        return deadlineFail()
+      }
+      // 엔진이 줄어든 한도에 걸려 끝났으면 엔진의 시간 초과 글이 아니라 마감 답으로 돌려준다
+      if (r && r.success === false && (r.timedOut || dl - Date.now() < MIN_LEFT_MS)) return deadlineFail()
+      return r
+    })
   }
   // 이 명령의 칸 일 전용 엔진 호출: 기본 한도 IN 에 마감을 붙인다
-  const jobOf = (o) => ({ user: o?.user, helper: o?.helper, hold: o?.hold })
+  const jobOf = (o) => ({ user: o?.user, helper: o?.helper, hold: o?.hold, gctx: o?.gctx })
   const rawFor = (id, endpoint, dl, job = {}) => (a, oo) => rawRun(id, endpoint, a, { ...job, ...(oo ?? IN), deadline: dl })
   // 정리용: 주 칸으로 나오기(frame main)만 확인 없이 나간다. 칸으로 다시 들어가기는 같은 확인을 지난다.
   const rawCFor = (id, endpoint, dl, job) => {
@@ -171,12 +193,10 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
     return r === LOCK_TIMEOUT ? deadlineFail() : r
   }
   const sharedRun = (id, endpoint, args, o) => {
-    const t = Date.now()
     return guard(
       stateOf(id).lock.shared(() => {
-        // 기다림이 거의 없었으면 옛 한도 그대로, 오래 기다렸으면 남은 시간 안에서만 돈다
-        const free = Date.now() - t < WAIT_FREE_MS
-        return rawRun(id, endpoint, args, free && o ? { ...o, deadline: undefined } : o)
+        // 마감은 자물쇠를 기다렸든 안 기다렸든 같다: 이미 지났으면 엔진에 보내지 않고, 남았으면 엔진 한도는 남은 시간 안(D-14)
+        return rawRun(id, endpoint, args, o)
       }, o?.deadline),
     )
   }
@@ -432,20 +452,27 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
         mainData = rb.data
         cur.path = []
         cur.text = base
-        const res = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: S.enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id))
+        let res
+        try {
+          res = await expand({ id, endpoint, o, args, map, fmap, snapArgs, frameRefs, enter: S.enter, call: (a) => raw(a, IN), maxDepth: cfg.maxDepth }, [], [], base, headsOf(id))
+        } catch (e) {
+          await rawC(['frame', 'main']).catch(() => null)
+          throw e
+        }
         // 끝: 주 칸으로 돌아와 새로 떠서 바깥 요소 ref 를 다시 쓸 수 있게 한다(마감이 지났으면 나오기만 하고 실패로 돌려준다)
         if (expired(dl)) {
           await rawC(['frame', 'main']).catch(() => null)
           st.stale = true
           return deadlineFail()
         }
-        await raw(['frame', 'main'])
+        await rawC(['frame', 'main']) // 나오기는 확인 없이(대화 상자·사람 차례가 걸려도 칸 안에 남지 않는다)
         const rf = await raw(args, IN)
         if (rf?.success && rf.data?.refs) Object.assign(frameRefs, rf.data.refs)
         if (rf?.success) mainData = { ...mainData, removedRefs: rf.data.removedRefs ?? mainData.removedRefs }
         st.stale = false
         return res
       }, dl))
+      if (out && Array.isArray(out) && o?.hold?.stop) return failR(o.hold.stop.error, o.hold.stop.code) // 끝맺음에서 대화 상자·사람 차례에 걸렸다: 이은 글을 성공으로 내지 않는다
       if (out?.mabCode === DEADLINE_CODE) return out
       if (out === null) return expired(dl) ? deadlineFail() : r0 // 기준을 못 떴으면 엔진의 첫 답 그대로
     }
@@ -538,6 +565,9 @@ export function createFrameLink({ engine, tabs = {}, opts = {}, inputKind = () =
           i++
         }
         if (mine.length !== ent.total || !mine[ent.nth]) return fail(REFIND_MSG)
+        // 같은 이름 요소가 여럿이면 순서(몇째)만으로는 같은 요소라고 할 수 없다(DOM 순서만 바뀌어도 몇째가 다른 요소를 가리킨다):
+        // 엔진 ref 는 요소를 따라가므로, 앞 snapshot 에서 고른 ref 가 그대로 그 자리에 있을 때만 누른다. 아니면 아무것도 누르지 않는다.
+        if (ent.total > 1 && mine[ent.nth] !== args[at].slice(1)) return fail(REFIND_MSG)
         const next = args.slice()
         next[at] = '@' + mine[ent.nth]
         if (inputKind(next) === 'target') {
