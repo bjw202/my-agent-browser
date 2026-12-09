@@ -1,0 +1,63 @@
+{
+  "must": [
+    {
+      "what": "이전 스냅숏 ref가 다른 칸의 같은 이름 단추를 누른다. name 자체가 바뀌거나 같은 src 칸끼리 순서가 바뀌어도 저장한 key·nth·total이 일치한다. 삭제와 삽입을 막은 M9-2 고침이 칸 정체를 보장하지 못한다.",
+      "where": "src/main/frames.mjs:139,201,430",
+      "repro": "로컬 시험 앱에서 같은 이름의 단추를 둔 두 iframe을 스냅숏으로 보고, 바깥 단추로 두 iframe의 name만 맞바꾼 뒤 첫 칸 단추의 기존 ref를 click하면 ok=true이고 두 번째 칸 글이 CLICKED B로 바뀐다. 같은 src 칸 순서 바꾸기도 모형에서 다른 칸을 눌렀다."
+    },
+    {
+      "what": "이은 스냅숏이 maskPolicy를 두 번 지난다. 칸만 보기에도 같은 경로가 적용된다. D-15가 요구한 한 번을 어기며 두 번째 호출은 비밀 목록을 다시 읽는다.",
+      "where": "src/main/commands.mjs:1329–1349",
+      "repro": "tests/m9-2-frame-link.test.mjs의 모형에서 heading을 포함한 maskPolicy.apply 호출만 세고 snapshot을 한 번 부르면 2회다."
+    },
+    {
+      "what": "연결 교체 뒤 이전 setAutoAttach의 늦은 완료가 새 연결의 대기 카운트를 줄여, 엔진이 놓치는 시점에 새 연결의 칸 알림을 보낸다. 전달 대상이 바뀌는 누출은 확인되지 않았고, 연결 교체 시 다른 출처 칸이 다시 보이지 않을 수 있다.",
+      "where": "src/vendor/orca/cdp-debugger-channel.mjs:152–186,230",
+      "repro": "node --test '.rail/check/M9-1/*.test.mjs'의 세 번째 시험에서 새 연결의 setAutoAttach 응답 전에 attach가 도착한다."
+    },
+    {
+      "what": "새 탭별 잠금은 대기 시간이 제한되지 않는다. 대기 뒤 칸 이동·스냅숏의 개별 엔진 한도가 다시 시작되고, 20초 기준은 칸 진입 시작 전 한 번만 본다. 따라서 명령 전체에 대한 D-14 60초 한도가 없다.",
+      "where": "src/main/frames.mjs:64–99,228–301,321–365,494–541",
+      "repro": "makeLock 대기와 frameView의 walkTo를 소스에서 추적하면 대기 종료 뒤에 각각 10초 한도의 엔진 호출 여러 개를 시작하며, 요청 시점부터의 마감이나 큐 취소가 없다."
+    },
+    {
+      "what": "설계 결정 거리(주인 질문). 일반 공유 실행과 frameSelect는 잠금을 얻은 뒤 사람 차례를 다시 확인하지 않는다. lazyRun의 마지막 recheck만으로는 새 대기 구간에서 바뀐 사람 차례를 전체 명령에 적용할 수 없다. 비밀번호 입력·읽기가 새로 성공한 증거는 없다.",
+      "where": "src/main/commands.mjs:1197,1276 및 src/main/frames.mjs:114,467,524–540",
+      "repro": "소스 검토에서 잠금 뒤 실행 경로의 사람 차례 확인 누락을 확인했다. 별도 동적 우회 재현은 수행하지 않았다."
+    }
+  ],
+  "nice": [
+    {
+      "what": "쥔 attach보다 detach가 먼저 나가 유령 자식 세션이 남을 수 있다. 64개를 넘으면 65번째가 앞서지만 이 재현에서는 전부 전달됐다. 두 순서 문제는 실제 엔진에서의 기능 실패 증거가 없으므로 별도 기록한다. 탭 자체가 알림을 쥔 동안 닫히는 제품 앱 시험도 없다.",
+      "where": ".rail/check/M9-1/hold-order.test.mjs:34,51 및 tests/m9-1-bridge-hold.test.mjs:127"
+    },
+    {
+      "what": "find … fill|type은 넣는 순간의 재확인을 거치지 않는다. 잠긴 find 참고 두 건은 성공 응답을 받았지만 비지 않은 값 표본과 입력은 각각 0이다. get attr 뒤 별도 입력 요청 사이에도 검증이 원자적이지 않다. 다른 출처의 일반 칸 keyboard type 거절은 주 문서 초점에서 확인하지 못하면 거절하는 승인 범위다.",
+      "where": "src/main/commands.mjs:782–835,1199–1217 및 src/main/frames.mjs:456–472"
+    },
+    {
+      "what": "멈춘 다른 출처 칸의 과거 확인은 snapshot·snapshot -s 모두 73.6초, tab create는 120초 동안 답이 없었다. -s와 tab create는 칸 잇기를 타지 않아 기존 지연으로 분류한다. 새 잠금·칸 순회의 총 시간 한도는 별도 must로 올렸다. 탭을 닫을 때 CDP connection failed 대신 닫힘으로 안내하면 원인을 구분할 수 있다.",
+      "where": ".rail/check/M9-2.json 및 src/main/tabs.mjs:168"
+    },
+    {
+      "what": "엄격 탭이 사람 차례이면 snapshot --frame 안내의 frame @eN은 실행할 수 없다. 엄격 탭에서 frame으로 고른 칸의 snapshot은 안 칸을 추가로 펼치지 않는다.",
+      "where": "src/main/commands.mjs:1128 및 src/main/frames.mjs:583–589"
+    },
+    {
+      "what": "mab skill은 8180바이트다. 늦게 생긴 로그인 칸의 다음 동작 거절과 새 창 탭의 공간 상속 안내가 빠졌다. 기본 인증 줄에는 snapshot·screenshot도 된다는 내용이 빠져 get만 된다는 뜻으로 바뀌었다.",
+      "where": "src/cli/skill.mjs:57–68"
+    },
+    {
+      "what": "가림 시험은 가려졌는지만 확인해서 두 번 지나는 회귀를 놓쳤다. 겹침 시험에서 내부 get attr을 제외한 이유는 맞지만 외부 명령 표본이 get text뿐이다. M9-3 제품 앱은 쿠키·표를 확인하고 비밀번호 칸 단독 보기의 가림은 가짜 엔진에 맡긴다. M9-5 참고 find 두 건과 다른 출처 일반 칸 1건은 관찰을 통과 수에 포함한다.",
+      "where": "tests/m9-2-frame-link.test.mjs:175–207, tests/m9-3-app.test.mjs:80, .rail/check/M9-5/late-password.test.mjs:154 및 .rail/check/M7-15-open/m4-oopif-focus.test.mjs"
+    },
+    {
+      "what": "스냅숏 파싱과 프레임 탐색·ref 수명·명령 잠금이 같은 모듈에 모여 있다. M10에서 스냅숏 필터가 바뀌면 칸 탐색에 쓰는 스냅숏까지 동시에 바뀌는지 확인이 필요하다. PLAN D-15의 키보드 줄 동결 표현에도 M9-5 예외를 밝히면 D-18과 맞는다.",
+      "where": "src/main/frames.mjs:201–365, docs/PLAN.md:155"
+    },
+    {
+      "what": "M9 흉내 사이트 전용 고정 합성 비밀번호·쿠키·표 리터럴이 공개 이력에 각각 한 번 있다. 계정 fixture 비밀번호와 실제 발급 형식의 값은 검출되지 않았다. 고정 시험 데이터와 실제 발급 값의 스캔 결과를 구분해야 한다.",
+      "where": "scripts/intranet-sim/server.mjs:40–42"
+    }
+  ]
+}
