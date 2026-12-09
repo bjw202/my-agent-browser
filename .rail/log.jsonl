@@ -1189,3 +1189,5 @@
 {"t":"2026-12-09T12:27:58.733Z","event":"worker_done","stage":"milestone","milestone":"M11","step":"M11-4","result":"ok","dispatch":"ctx_519a828b4234","state":"succeeded","via":"worker done"}
 {"t":"2026-12-09T12:27:58.734Z","event":"worker_closed","stage":"milestone","milestone":"M11","step":"M11-4","terminal":"structworker_ed45011c-3bde-472c-86c3-187d70a7ea97","dispatch":"ctx_519a828b4234"}
 {"t":"2026-12-09T12:28:01.662Z","event":"worker_start","stage":"milestone","milestone":"M11","step":"M11-4-check","agent":"claude","role":"check","terminal":"structworker_92f5fcd0-e68a-47ae-bc98-d82d5c6d0544","dispatch":"ctx_51467077ff74","name":"M11-4-check prompt 글 넣어 수락(G5) 확인","spec":".orchestration/M11-4-check-spec.md","via":"orca-agent"}
+{"t":"2026-12-09T12:30:03.546Z","event":"worker_done","stage":"milestone","milestone":"M11","step":"M11-4-check","result":"ok","dispatch":"ctx_51467077ff74","state":"succeeded","via":"worker done"}
+{"t":"2026-12-09T12:30:03.546Z","event":"worker_closed","stage":"milestone","milestone":"M11","step":"M11-4-check","terminal":"structworker_92f5fcd0-e68a-47ae-bc98-d82d5c6d0544","dispatch":"ctx_51467077ff74"}
