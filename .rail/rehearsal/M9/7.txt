@@ -1,24 +1,41 @@
+== 명령과 답 (스냅숏은 엄격 탭이라 JSON 로 오며 아래는 snapshot 글 부분)
 == before
 - heading "MANY 3" [level=1, ref=e1]
-- frame "f0" (http://127.0.0.1:60792) [ref=e2]:
+- frame "f0" (http://127.0.0.1:54530) [ref=e2]:
   - heading "CELL F0" [level=1, ref=e5]
   - button "누르기 F0" [ref=e6]
-- frame "f1" (http://localhost:60792) [ref=e3]:
-  - heading "CELL F1" [level=1, ref=e9]
-  - button "누르기 F1" [ref=e10]
-- frame "f2" (http://127.0.0.1:60792) [ref=e4]:
-  - heading "CELL F2" [level=1, ref=e7]
-  - button "누르기 F2" [ref=e8]
-== reload, click @e10
-mab: [t9] Unknown ref: e10
+- frame "f1" (http://localhost:54530) [ref=e3]:
+  - heading "CELL F1" [level=1, ref=e7]
+  - button "누르기 F1" [ref=e8]
+- frame "f2" (http://127.0.0.1:54530) [ref=e4]:
+  - heading "CELL F2" [level=1, ref=e9]
+  - button "누르기 F2" [ref=e10]
+== reload
+{"url":"http://127.0.0.1:54530/m9/many?n=3&x=1"}
+== click @e8 (옛 ref)
+mab: [t1] 쪽이 바뀌어(다시 불러오거나 이동함) 앞 snapshot 의 ref 가 지금 쪽에 없어 아무것도 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요
+exit 1
 == after
 - heading "MANY 3" [level=1, ref=e11]
-- frame "f0" (http://127.0.0.1:60792) [ref=e12]:
+- frame "f0" (http://127.0.0.1:54530) [ref=e12]:
   - heading "CELL F0" [level=1, ref=e15]
   - button "누르기 F0" [ref=e16]
-- frame "f1" (http://localhost:60792) [ref=e13]:
+- frame "f1" (http://localhost:54530) [ref=e13]:
   - heading "CELL F1" [level=1, ref=e17]
   - button "누르기 F1" [ref=e18]
-- frame "f2" (http://127.0.0.1:60792) [ref=e14]:
+- frame "f2" (http://127.0.0.1:54530) [ref=e14]:
+  - heading "CELL F2" [level=1, ref=e19]
+  - button "누르기 F2" [ref=e20]
+== 새 snapshot 의 F1 단추 click @e18
+{"clicked":"@e18"}
+== after2
+- heading "MANY 3" [level=1, ref=e11]
+- frame "f0" (http://127.0.0.1:54530) [ref=e12]:
+  - heading "CELL F0" [level=1, ref=e15]
+  - button "누르기 F0" [ref=e16]
+- frame "f1" (http://localhost:54530) [ref=e13]:
+  - heading "CLICKED F1" [level=1, ref=e17]
+  - button "누르기 F1" [ref=e18]
+- frame "f2" (http://127.0.0.1:54530) [ref=e14]:
   - heading "CELL F2" [level=1, ref=e19]
   - button "누르기 F2" [ref=e20]

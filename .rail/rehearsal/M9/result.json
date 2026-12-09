@@ -4,86 +4,85 @@
    "id": "0",
    "check": "지금 화면이 오늘 빌드인가",
    "result": "pass",
-   "saw": "준비됨 줄 10:38(지금 10:38), 커밋 ef14683, 탭 줄 탭 1개(t1), 시작 전 앞 앱 Orca",
+   "saw": "준비됨 줄 11:44(지금 11:44), 커밋 360f1c5, 탭 줄 탭 1개(t1, about:blank), 시작 전 앞 앱 Orca",
    "shot": "0.png"
   },
   {
    "id": "1",
    "check": "the-internet /nested_frames 스냅숏 한 번에 네 칸",
    "result": "pass",
-   "saw": "328ms, 칸 머리 줄 5(top·left·middle·right·bottom), LEFT·MIDDLE·RIGHT는 top 아래 들여 있고 BOTTOM은 bottom 아래, 네 글 모두 있음",
+   "saw": "(앞 리허설 ae74c0f 그대로, 조정자: 항목 7 만 다시) 328ms, 칸 머리 줄 5(top·left·middle·right·bottom), LEFT·MIDDLE·RIGHT는 top 아래 들여 있고 BOTTOM은 bottom 아래, 네 글 모두 있음",
    "shot": "1.png"
   },
   {
    "id": "2",
    "check": "frameset 다른 출처 칸 단추를 스냅숏 ref로 바로 누름",
    "result": "pass",
-   "saw": "/m9/xo snapshot 479ms, same·cross 머리 줄과 CELL SAME·CELL CROSS 보임, click @e6 답 {\"clicked\":\"@e6\"} 543ms, 다시 snapshot에 CLICKED CROSS, tabs에 strict:true(엄격)",
+   "saw": "(앞 리허설 ae74c0f 그대로, 조정자: 항목 7 만 다시) /m9/xo snapshot 479ms, same·cross 머리 줄과 CELL SAME·CELL CROSS 보임, click @e6 답 {\"clicked\":\"@e6\"} 543ms, 다시 snapshot에 CLICKED CROSS, tabs에 strict:true(엄격)",
    "shot": "2.png"
   },
   {
    "id": "3",
    "check": "the-internet /frames·/iframe",
    "result": "pass",
-   "saw": "/frames 칸 머리 줄 0, 링크 Nested Frames·iFrame 보임, 191ms; /iframe 칸 머리 줄 1(about:), 편집기 칸 글 'Your content goes here.' 있음, 199ms; 입력·제출 없음",
+   "saw": "(앞 리허설 ae74c0f 그대로, 조정자: 항목 7 만 다시) /frames 칸 머리 줄 0, 링크 Nested Frames·iFrame 보임, 191ms; /iframe 칸 머리 줄 1(about:), 편집기 칸 글 'Your content goes here.' 있음, 199ms; 입력·제출 없음",
    "shot": "3.png"
   },
   {
    "id": "4",
    "check": "칸 안 칸·빈 칸",
    "result": "pass",
-   "saw": "nest 508ms: NEST OUTER·MID·INNER·INNERX 모두 보이고 들여쓰기 0·1·2단계; 빈 칸 쪽 328ms, 머리 줄 4개 각각 '(empty page)'만 있고 멈추지 않음",
+   "saw": "(앞 리허설 ae74c0f 그대로, 조정자: 항목 7 만 다시) nest 508ms: NEST OUTER·MID·INNER·INNERX 모두 보이고 들여쓰기 0·1·2단계; 빈 칸 쪽 328ms, 머리 줄 4개 각각 '(empty page)'만 있고 멈추지 않음",
    "shot": "4.png"
   },
   {
    "id": "5",
    "check": "칸만 보기, 엄격 아닌 탭",
    "result": "pass",
-   "saw": "/m9/many?n=4&x=0 탭 엄격 아님(strict 표시 없음), snapshot --frame @e3 89ms에 F1 글만(F0·F2·F3 없음), 이어 snapshot에 네 칸 모두, 앞 앱 Orca(항목 5 뒤)",
+   "saw": "(앞 리허설 ae74c0f 그대로, 조정자: 항목 7 만 다시) /m9/many?n=4&x=0 탭 엄격 아님(strict 표시 없음), snapshot --frame @e3 89ms에 F1 글만(F0·F2·F3 없음), 이어 snapshot에 네 칸 모두, 앞 앱 Orca(항목 5 뒤)",
    "shot": "5.png"
   },
   {
    "id": "6",
    "check": "칸만 보기, 엄격 탭",
    "result": "pass",
-   "saw": "snapshot --frame @e2 거절(종료 1), 글에 'frame @eN … 뒤 snapshot, 돌아오기는 frame main' 안내 있음(단 CLI 한 줄에 code 이름 strict_tab 자체는 안 찍힘); frame @e2 → snapshot은 CLICKED CROSS 칸 글만; frame main → snapshot은 두 칸 모두",
+   "saw": "(앞 리허설 ae74c0f 그대로, 조정자: 항목 7 만 다시) snapshot --frame @e2 거절(종료 1), 글에 'frame @eN … 뒤 snapshot, 돌아오기는 frame main' 안내 있음(단 CLI 한 줄에 code 이름 strict_tab 자체는 안 찍힘); frame @e2 → snapshot은 CLICKED CROSS 칸 글만; frame main → snapshot은 두 칸 모두",
    "shot": "6.png"
   },
   {
    "id": "7",
    "check": "쪽이 바뀐 뒤 옛 칸 ref는 다른 것을 누르지 않음",
-   "result": "fail",
-   "judge": "taste",
-   "saw": "reload 뒤 옛 @e10 click → 'mab: [t9] Unknown ref: e10'(종료 1, 한 줄), 다시 snapshot에 CLICKED 0개(엉뚱한 곳은 안 눌림); 다만 기대한 '다시 snapshot' 안내 글이 아니라 영문 Unknown ref 글",
+   "result": "pass",
+   "saw": "/m9/many?n=3&x=1(엄격 탭) snapshot에서 F1 단추 @e8 → reload → 옛 @e8 click: 종료 1, 한 줄 한국어 '[t1] 쪽이 바뀌어(다시 불러오거나 이동함) 앞 snapshot 의 ref 가 지금 쪽에 없어 아무것도 누르지 않았습니다. mab --tab <id> snapshot 으로 다시 보고 고르세요', 영문 Unknown ref 0; 다시 snapshot에 CLICKED 0개; 새 snapshot의 F1 단추 @e18 click → {\"clicked\":\"@e18\"}, snapshot에 CLICKED F1",
    "shot": "7.png"
   },
   {
    "id": "8",
    "check": "칸 안 비밀번호·쿠키·표가 스냅숏에 안 나옴",
    "result": "pass",
-   "saw": "/m9/xpw·/m9/xc 각각 snapshot에서 비밀번호 0회·쿠키 값 0회·표 값 0회; 비밀번호 칸은 '••••••••', 쿠키·표는 <쿠키 값 가림>·<표 가림>으로 가려짐",
+   "saw": "(앞 리허설 ae74c0f 그대로, 조정자: 항목 7 만 다시) /m9/xpw·/m9/xc 각각 snapshot에서 비밀번호 0회·쿠키 값 0회·표 값 0회; 비밀번호 칸은 '••••••••', 쿠키·표는 <쿠키 값 가림>·<표 가림>으로 가려짐",
    "shot": "8.png"
   },
   {
    "id": "9",
    "check": "칸 많은 쪽 시간",
    "result": "pass",
-   "saw": "/m9/many?n=20&x=1 snapshot 562·330·333ms, 칸 머리 줄 20; run-tasks T11·T17 3회: T11 3.46·2.84·2.83초, T17 4.18·4.16·4.17초, 마지막 줄 '성공 6/6, 건너뜀 0'",
+   "saw": "(앞 리허설 ae74c0f 그대로, 조정자: 항목 7 만 다시) /m9/many?n=20&x=1 snapshot 562·330·333ms, 칸 머리 줄 20; run-tasks T11·T17 3회: T11 3.46·2.84·2.83초, T17 4.18·4.16·4.17초, 마지막 줄 '성공 6/6, 건너뜀 0'",
    "shot": "9.png"
   },
   {
    "id": "10",
    "check": "사진 장수",
    "result": "pass",
-   "saw": "앱 창 사진 10장(0~9.png, 창 번호로 앱 창만, 현재 탭 화면이라 일부는 직전 탭 모습), 사진 없는 항목: 10·11(글 항목)",
-   "shot": null
+   "saw": "이번 새로 찍은 앱 창 사진 2장(0·7.png, 창 번호로 앱 창만) + 앞 리허설 사진 8장(1~6·8·9.png, 앞 기록 10장 중 0·7 제외) = 지금 폴더 10장; 사진 없는 항목: 10·11(글 항목)",
+   "shot": "9.png"
   },
   {
    "id": "11",
    "check": "뒷정리와 주인 키보드",
    "result": "pass",
-   "saw": "앞 앱 이름 시작 전·항목 5 뒤·끝 모두 Orca; 앱·흉내 사이트 pid 종료 확인, 남은 Electron·intranet-sim·agent-browser 프로세스 0; 임시 자리 지움; 주인 앱 자리 안 건드림; 운영체제 창 안 뜸",
-   "shot": null
+   "saw": "이번 실행: 앞 앱 이름 시작 전·항목 7 뒤·끝 모두 Orca; 앱·흉내 사이트 pid 를 kill 로 닫고 남은 Electron·intranet-sim·agent-browser 프로세스 0, 엔진 소켓 폴더 비어 데몬 0; 임시 자리 지움; 주인 앱 자리 안 건드림; 운영체제 창 안 뜸",
+   "shot": "9.png"
   }
  ]
 }
