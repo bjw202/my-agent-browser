@@ -488,11 +488,11 @@
     "M9",
     "M10"
   ],
-  "updated": "2026-12-09T12:11:50.501Z",
+  "updated": "2026-12-09T12:27:59.844Z",
   "busy": {
-    "who": "claude:7233f66d-cc05-42a9-8c60-70ac1752653f",
-    "at": "2026-12-09T12:11:50.495Z",
+    "who": "claude:eba2fd31-bf8c-4088-b624-3aba1308da0c",
+    "at": "2026-12-09T12:27:59.839Z",
     "cmd": "status"
   },
-  "leader_session": "7233f66d-cc05-42a9-8c60-70ac1752653f"
+  "leader_session": "eba2fd31-bf8c-4088-b624-3aba1308da0c"
 }
