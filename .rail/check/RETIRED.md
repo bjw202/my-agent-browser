@@ -52,3 +52,18 @@
 ## 지운 재현 (감사5 must 3, 주인 손 2026-12-10)
 
 - 위 줄에 **지움** 이 붙은 파일은 이름·ps·pgrep·기록 파일로 찾은 뒤 숫자 pid·그룹에 신호를 보내는 마무리가 있어(또는 그런 도우미 `M12-audit3b/lib.mjs` killOwn 에 기대어) 지웠다. 기록은 git 이력에 남는다. `M12-audit3b/audit3b-preload.mjs` 도 함께 지웠고, `M12-audit3b/lib.mjs` 는 살아 있는 `f-reclaim-idle-off` 가 쓰는 root·tmp 만 남겼다.
+
+## 엔진 실행 폴더 설계로 뜻이 옮겨 간 재현 (감사7, 주인 결정 2026-12-10 항목 102)
+
+앱이 시작할 때마다 바탕 폴더(`MAB_ENGINE_SOCKET_DIR`) 아래 새 실행 폴더를 만들어 데몬을 거기 두므로, 앱 뒤 바탕 폴더에서 남은 데몬·`.pid` 를 세거나 치우던 아래 재현은 늘 0 을 보거나 아무것도 치우지 않는다(신호는 보내지 않아 지우지 않음). 같은 뜻은 실행 폴더 기록(`<MAB_HOME>/engine-run-dir`)으로 세는 시험 도우미 `tests/helpers/engine-run.mjs` 를 쓰는 tests 가 본다(옛→새 목록 `.orchestration/M12-audit7-fix-report.md`).
+
+| 물러난 재현 | 그때 본 것 | 같은 뜻을 지금 보는 곳 |
+|---|---|---|
+| `M11-8/app.mjs:42` | 앱 뒤 남은 `.pid` 0 | `tests/m11-8-app.mjs:42` |
+| `M5-1/sigterm-twice.test.mjs:18,37` | 끄기 신호 두 번 뒤 남은 데몬 0·정리 | `tests/m5-1-sigterm-twice.test.mjs` |
+| `M5-2/real-app.mjs:93` | 실제 앱 뒤 남은 데몬 세기·정리 | `checks/T-04.mjs:77` |
+| `M6-2/probe.test.mjs:23` | 정리 sweep | `tests/logout-detect.test.mjs:111` |
+| `M6-3/probe.test.mjs:24` | 정리 sweep | `tests/human-turn.test.mjs:188` |
+| `M6-4/read-during-basic-auth.test.mjs:23` | 정리 sweep | `tests/m6-4-read-basic-auth.test.mjs:23` |
+| `M7-1/state-save.test.mjs:20` | 정리 sweep | `tests/m7-1-fix.test.mjs:20` |
+| `M7-12/m11-verifier-strength.test.mjs:58` | 남은 데몬 세기 검증기 세기 | `tests/m11-8-app.mjs` |

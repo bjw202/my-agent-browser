@@ -51,6 +51,8 @@ async function main() {
   process.env.MAB_ENGINE_SOCKET_DIR = sockDir
   const { send } = await import('../src/cli/mab.mjs')
   const { Engine, engineBinary, engineEnv } = await import('../src/main/engine.mjs')
+  const { engineRun } = await import('../tests/helpers/engine-run.mjs')
+  const er = engineRun({ home, sockDir })
   const { startT06Server } = await import('./T-06-server.mjs')
   try {
     if (!fs.existsSync(engineBinary())) throw new Error('없음')
@@ -75,6 +77,7 @@ async function main() {
     p.stderr.on('data', (d) => (log += d))
     for (let i = 0; i < 80 && !log.includes('준비됨'); i++) await sleep(250)
     if (!log.includes('준비됨')) throw new Error('앱이 뜨지 않음: ' + log.slice(-300))
+    er.capture() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다
     return p
   }
   async function down(p, graceMs = 8000) {
@@ -140,12 +143,11 @@ async function main() {
   } finally {
     for (const p of live) await down(p, 3000)
     try {
-      const list = execFileSync(engineBinary(), ['session', 'list', '--json'], { env: Object.fromEntries(Object.entries(engineEnv({ socketDir: sockDir })).filter(([, v]) => v !== undefined)), encoding: 'utf8', timeout: 10_000 })
-      out.leftDaemons = (JSON.parse(list).data?.sessions ?? []).length
+      out.leftDaemons = er.sessions() // 옛: 바탕 폴더 session list → 새: 잡아 둔 실행 폴더(없어졌으면 0). 기대(0)는 그대로
     } catch {
       out.leftDaemons = -1
     }
-    await new Engine({ home, socketDir: sockDir, runId: 't06' }).sweep().catch(() => {})
+    await er.sweep('t06')
     srv?.close()
     fs.rmSync(home, { recursive: true, force: true })
     fs.rmSync(sockDir, { recursive: true, force: true })

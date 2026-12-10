@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
-import { engineSocketDirChecked } from '../src/main/paths.mjs'
+import { engineSocketDirChecked, readEngineRunDir } from '../src/main/paths.mjs'
 import { basicAuth, done, helperFill, login } from './helper.mjs'
 import { requireTempApp } from './runner-guard.mjs'
 import { leftDaemons, runAll, tallyLine } from './tasks.mjs'
@@ -61,14 +61,21 @@ const driver = {
   helper: { fill: (tab, sel, text) => helperFill(tab, sel, text), basicAuth: (tab, who) => basicAuth(tab, who), done: (tab) => done(tab), login: (tab, who) => login(tab, who) }
 }
 
+// 남은 데몬 세기는 앱이 떠 있을 때 미리 읽어 둔 실행 폴더(readEngineRunDir)로만 한다(감사7). 못 읽으면 "셈 못 함"(null → 실패, 0 으로 통과 안 함).
+// 실행 폴더가 이미 없으면 앱이 정상 종료하며 데몬 흔적(.pid·.sock)이 없음을 확인하고 지운 것이므로 0 으로 센다(남았으면 앱은 폴더를 두고 간다).
+let runDir = null
+function captureRunDir() { try { engineSocketDirChecked(process.env); runDir = readEngineRunDir(process.env) } catch { runDir = null } } // 바탕 폴더 판정 거절은 여기서 먼저 걸린다
 // 이 실행이 만든 탭의 남은 데몬 이름 목록. 조회·해석이 실패하면 null(0 으로 치지 않는다).
 function liveSessions() {
+  if (!runDir) return Promise.resolve(null)
+  if (!fs.existsSync(runDir)) return Promise.resolve([])
   return new Promise((resolve) => {
-    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDirChecked() } }, (_e, out) => resolve(leftDaemons(out, made)))
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: runDir } }, (_e, out) => resolve(leftDaemons(out, made)))
   })
 }
 
 requireTempApp() // 첫 소켓 연결 전: 임시 앱 자리·따로 둔 엔진 소켓이 아니면 요청 없이 멈춘다(M7-15)
+captureRunDir() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다
 try {
   await mab(['tab', 'list'])
 } catch (e) {

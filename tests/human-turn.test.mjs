@@ -184,8 +184,9 @@ before(async () => {
   process.env.MAB_HOME = home
   process.env.MAB_ENGINE_SOCKET_DIR = sockDir
   ;({ send } = await import(repo + '/src/cli/mab.mjs'))
-  const { Engine } = await import(repo + '/src/main/engine.mjs')
-  sweep = () => new Engine({ home, socketDir: sockDir, runId: 'ht' }).sweep().catch(() => {})
+  const { engineRun } = await import(repo + '/tests/helpers/engine-run.mjs')
+  // 옛: 바탕 폴더 sweep → 새: 기록으로 찾은 이 앱의 실행 폴더 sweep(기록이 없거나 폴더가 없으면 할 일 없음)
+  sweep = () => engineRun({ home, sockDir }).sweep('ht')
   sim = await startSim()
   // 느린 두 걸음 튕김: /late 는 업무 쪽이다가 1.5초 뒤 스스로 로그인 쪽 /gate 로 간다(답이 나간 뒤에 풀림)
   side = http.createServer((req, res) => {

@@ -15,7 +15,10 @@ const { send } = await import(repo + '/src/cli/mab.mjs')
 const { Engine, engineBinary, engineEnv } = await import(repo + '/src/main/engine.mjs')
 const { startSim } = await import(repo + '/scripts/intranet-sim/server.mjs')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const daemons = () => JSON.parse(execFileSync(engineBinary(), ['session', 'list', '--json'], { env: Object.fromEntries(Object.entries(engineEnv({ socketDir: sockDir })).filter(([, v]) => v !== undefined)), encoding: 'utf8' })).data?.sessions?.length
+const { engineRun } = await import(repo + '/tests/helpers/engine-run.mjs')
+const er = engineRun({ home, sockDir })
+// 옛: 바탕 폴더에서 session list → 새: 앱이 떠 있을 때 잡아 둔 실행 폴더에서 session list(폴더가 없어졌으면 0). 기대(0)는 그대로
+const daemons = () => er.sessions()
 
 test('SIGTERM 두 번 보낸 뒤에도 이 앱 데몬 0', async () => {
   const sim = await startSim({})
@@ -27,6 +30,7 @@ test('SIGTERM 두 번 보낸 뒤에도 이 앱 데몬 0', async () => {
     assert.ok(log.includes('준비됨'))
     const r = await send({ op: 'tab-create', url: sim.app + '/' })
     assert.ok(r.ok)
+    er.capture() // 앱이 떠 있을 때 실행 폴더를 잡아 둔다
     await sleep(500)
     const gone = new Promise((res) => p.once('exit', res))
     p.kill('SIGTERM'); await sleep(30); p.kill('SIGTERM')
@@ -34,7 +38,7 @@ test('SIGTERM 두 번 보낸 뒤에도 이 앱 데몬 0', async () => {
     assert.equal(daemons(), 0, '두 번째 SIGTERM 이 정리를 끊어 데몬이 남음')
   } finally {
     if (p.exitCode === null && p.signalCode === null) p.kill('SIGKILL')
-    await new Engine({ home, socketDir: sockDir, runId: 'tw' }).sweep().catch(() => {})
+    await er.sweep('tw') // 옛: 바탕 폴더 sweep → 새: 잡아 둔 실행 폴더 sweep
     sim.close(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(sockDir, { recursive: true, force: true })
   }
 })

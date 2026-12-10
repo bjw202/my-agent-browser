@@ -3,10 +3,11 @@
 // 제목 읽기·누르기·주소 읽기·칸 채우고 다시 읽기를 되풀이한다. 남의 값이 보이면 "섞임" 하나. 양식은 제출하지 않는다.
 // 판정 보고 2절의 관찰(--page 없이 읽어 남의 탭 제목을 받음)도 재현한다: --tab 없이 내린 명령은 거절(종료 코드 2)되어야 한다.
 import { execFile } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
-import { engineSocketDirChecked } from '../src/main/paths.mjs'
+import { engineSocketDirChecked, readEngineRunDir } from '../src/main/paths.mjs'
 import { requireTempApp } from './runner-guard.mjs'
 
 // 이름이 *-test.mjs 라 `node --test` 가 시험 파일로 집어 든다. 이 스크립트는 떠 있는 앱이 필요한 무거운 확인이라 그때는 건너뛴다.
@@ -119,9 +120,15 @@ async function worker(w) {
   }
 }
 
+// 남은 데몬 세기는 앱이 떠 있을 때 미리 읽어 둔 실행 폴더(readEngineRunDir)로만 한다(감사7). 못 읽으면 "셈 못 함"(null → 실패, 0 으로 통과 안 함).
+// 실행 폴더가 이미 없으면 앱이 정상 종료하며 데몬 흔적(.pid·.sock)이 없음을 확인하고 지운 것이므로 0 으로 센다(남았으면 앱은 폴더를 두고 간다).
+let runDir = null
+function captureRunDir() { try { engineSocketDirChecked(process.env); runDir = readEngineRunDir(process.env) } catch { runDir = null } } // 바탕 폴더 판정 거절은 여기서 먼저 걸린다
 function liveSessions() {
+  if (!runDir) return Promise.resolve(null)
+  if (!fs.existsSync(runDir)) return Promise.resolve([])
   return new Promise((resolve) => {
-    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDirChecked() } }, (_e, out) => {
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: runDir } }, (_e, out) => {
       try {
         const list = JSON.parse(out).data.sessions
         resolve(Array.isArray(list) ? list : null)
@@ -133,6 +140,7 @@ function liveSessions() {
 }
 
 requireTempApp() // 첫 소켓 연결 전(M7-15)
+captureRunDir() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다
 const up = await mabRaw('mix', ['tab', 'list'])
 if (up.code !== 0) {
   console.error(up.stderr)

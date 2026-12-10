@@ -15,6 +15,8 @@ const { send } = await import('../src/cli/mab.mjs')
 const { login } = await import('../scripts/helper.mjs')
 const { Engine, engineBinary, engineEnv } = await import('../src/main/engine.mjs')
 const { startSim } = await import('../scripts/intranet-sim/server.mjs')
+const { engineRun } = await import('../tests/helpers/engine-run.mjs')
+const er = engineRun({ home, sockDir })
 const acct = JSON.parse(fs.readFileSync(new URL('../scripts/intranet-sim/accounts.json', import.meta.url))).accounts[0]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const electron = path.resolve('node_modules/.bin/electron')
@@ -28,6 +30,7 @@ async function up() {
   p.stderr.on('data', (d) => (log += d))
   for (let i = 0; i < 80 && !log.includes('준비됨'); i++) await sleep(250)
   if (!log.includes('준비됨')) throw new Error('앱이 뜨지 않음: ' + log.slice(-300))
+  er.capture() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다(두 번째 실행이면 새 폴더로 바뀐다)
   return { p, log: () => log }
 }
 async function down(p, graceMs = 8000) {
@@ -74,12 +77,11 @@ try {
 } finally {
   for (const p of live) await down(p, 3000)
   try {
-    const list = execFileSync(engineBinary(), ['session', 'list', '--json'], { env: Object.fromEntries(Object.entries(engineEnv({ socketDir: sockDir })).filter(([, v]) => v !== undefined)), encoding: 'utf8', timeout: 10_000 })
-    out.leftDaemons = (JSON.parse(list).data?.sessions ?? []).length
+    out.leftDaemons = er.sessions() // 옛: 바탕 폴더 session list → 새: 앱이 떠 있을 때 잡은 마지막 실행 폴더(없어졌으면 0). 기대(0)는 그대로
   } catch (e) {
     out.leftDaemons = -1 // 셀 수 없음
   }
-  await new Engine({ home, socketDir: sockDir, runId: 't04' }).sweep().catch(() => {}) // 남은 데몬을 치운다(판정은 위에서 센 수로)
+  await er.sweep('t04') // 남은 데몬을 치운다(판정은 위에서 센 수로)
   sim?.close()
   fs.rmSync(home, { recursive: true, force: true })
   fs.rmSync(sockDir, { recursive: true, force: true })

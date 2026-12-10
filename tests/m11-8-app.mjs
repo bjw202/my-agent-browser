@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { engineRun } from './helpers/engine-run.mjs'
 
 export const repo = path.resolve(import.meta.dirname, '..')
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -23,6 +24,8 @@ export async function startApp(tag) {
   if (!log.includes('준비됨')) { p.kill('SIGTERM'); throw new Error('앱이 뜨지 않음: ' + log.slice(-200)) }
   const { send, main } = await import(path.join(repo, 'src/cli/mab.mjs'))
   const sockPath = path.join(home, 'mab.sock')
+  const er = engineRun({ home, sockDir: sock })
+  er.capture() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다
   return {
     pid: p.pid,
     send: (req) => send(req, { sock: sockPath, timeoutMs: 60_000 }),
@@ -39,7 +42,7 @@ export async function startApp(tag) {
       p.kill('SIGTERM')
       for (let i = 0; i < 40 && p.exitCode === null && p.signalCode === null; i++) await sleep(250)
       if (p.exitCode === null && p.signalCode === null) p.kill('SIGKILL')
-      const left = fs.existsSync(sock) ? fs.readdirSync(sock).filter((f) => f.endsWith('.pid')).length : 0
+      const left = er.pidFiles() // 옛: 바탕 폴더 바로 아래 .pid 수 → 새: 실행 폴더 아래 .pid 수(없어졌으면 0). 기대는 그대로
       fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(sock, { recursive: true, force: true })
       return { daemonPidFiles: left, exited: p.exitCode !== null || p.signalCode !== null }
     },

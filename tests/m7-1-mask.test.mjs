@@ -167,8 +167,9 @@ before(async () => {
   ;({ send, main: mabMain } = await import(repo + '/src/cli/mab.mjs'))
   helper = await import(repo + '/scripts/helper.mjs')
   acct = JSON.parse(fs.readFileSync(path.join(repo, 'scripts/intranet-sim/accounts.json'), 'utf8')).accounts[0]
-  const { Engine } = await import(repo + '/src/main/engine.mjs')
-  sweep = () => new Engine({ home, socketDir: sockDir, runId: 'm71' }).sweep().catch(() => {})
+  const { engineRun } = await import(repo + '/tests/helpers/engine-run.mjs')
+  // 옛: 바탕 폴더 sweep → 새: 기록으로 찾은 이 앱의 실행 폴더 sweep(기록이 없거나 폴더가 없으면 할 일 없음)
+  sweep = () => engineRun({ home, sockDir }).sweep('m71')
   sim = await startSim()
   // 쿠키는 포트와 상관없이 호스트(127.0.0.1)에 붙으므로, 이 쪽 서버가 받은 요청 머리에서 세션 쿠키 값을 알 수 있다(시험이 값을 아는 길)
   side = http.createServer((req, res) => {

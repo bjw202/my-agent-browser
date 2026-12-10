@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { engineRun } from './helpers/engine-run.mjs'
 
 export const root = path.resolve(import.meta.dirname, '..')
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -28,6 +29,8 @@ export async function startEnv(tag, entry = '.') {
   app.stderr.on('data', (d) => (log += d))
   for (let i = 0; i < 80 && !log.includes('준비됨'); i++) await sleep(250)
   if (!log.includes('준비됨')) { app.kill('SIGTERM'); throw new Error('앱이 안 뜸: ' + log.slice(-200)) }
+  const er = engineRun({ home, sockDir })
+  er.capture() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다(앱 뒤에는 기록이 지워질 수 있다)
   const run = (tab, args) => send({ op: 'run', tab, args })
   const open = async (url) => { const c = await send({ op: 'tab-create', url }); await sleep(400); return c.data.id }
   const stop = async () => {
@@ -36,7 +39,7 @@ export async function startEnv(tag, entry = '.') {
     if (app.exitCode === null) app.kill('SIGKILL')
     await sim.close()
     console.log(`앞 앱(끝난 뒤)=${frontApp()}`)
-    const left = fs.readdirSync(sockDir).filter((f) => f.endsWith('.pid')).length
+    const left = er.pidFiles() // 옛: 바탕 폴더 바로 아래 .pid 수 → 새: 실행 폴더 아래 .pid 수(폴더가 없어졌으면 0). 기대(0)는 그대로
     fs.rmSync(home, { recursive: true, force: true })
     fs.rmSync(sockDir, { recursive: true, force: true })
     return { daemonPidFiles: left }

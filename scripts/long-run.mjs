@@ -145,12 +145,19 @@ export function modesLine(byMode) {
 async function main() {
   const { requireTempApp } = await import('./runner-guard.mjs')
   requireTempApp() // 첫 소켓 연결·탭 생성 전(M7-15)
+  captureRunDir() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다
   const { startSim } = await import('./intranet-sim/server.mjs')
   const { leftDaemons } = await import('./tasks.mjs')
   const { login, done } = await import('./helper.mjs')
   const { send: realSend } = await import('../src/cli/mab.mjs')
   const { engineBinary } = await import('../src/main/engine.mjs')
-  const { engineSocketDirChecked } = await import('../src/main/paths.mjs')
+  const { engineSocketDirChecked, readEngineRunDir } = await import('../src/main/paths.mjs')
+  const fsMod = await import('node:fs')
+  // 남은 데몬 세기는 앱이 떠 있을 때 미리 읽어 둔 실행 폴더(readEngineRunDir)로만 한다(감사7). 못 읽으면 "셈 못 함"(null → 실패, 0 으로 통과 안 함).
+  // 실행 폴더가 이미 없으면 앱이 정상 종료하며 데몬 흔적(.pid·.sock)이 없음을 확인하고 지운 것이므로 0 으로 센다(남았으면 앱은 폴더를 두고 간다).
+  let runDir = null
+  function captureRunDir() { try { engineSocketDirChecked(process.env); runDir = readEngineRunDir(process.env) } catch { runDir = null } } // 바탕 폴더 판정 거절은 여기서 먼저 걸린다
+
 
   const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
   const MAB = path.join(ROOT, 'bin', 'mab.mjs')
@@ -383,8 +390,8 @@ async function main() {
 
   await sleep(500)
   // 남은 데몬: 조회·해석이 실패하면 null(0 으로 치지 않는다 → 실패 줄)
-  const left = await new Promise((resolve) => {
-    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDirChecked() } }, (_e, out) => resolve(tab ? leftDaemons(out, [tab]) : leftDaemons(out, [])))
+  const left = !runDir ? null : !fsMod.existsSync(runDir) ? [] : await new Promise((resolve) => {
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: runDir } }, (_e, out) => resolve(tab ? leftDaemons(out, [tab]) : leftDaemons(out, [])))
   })
   noteServerBypass(bypass, sim.log, gate.windows)
   const observed = withObservedModes(events, sim.log) // 풀림 꼴은 서버가 실제로 낸 응답으로 센다

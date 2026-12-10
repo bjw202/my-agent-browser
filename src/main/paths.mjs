@@ -88,10 +88,47 @@ export function assertEngineDirSafe(dir) {
 export function engineSocketDirChecked(env = process.env) {
   const dir = engineSocketDir(env)
   if (env.MAB_ENGINE_SOCKET_DIR?.trim() && !path.isAbsolute(dir)) throw engineDirUnsafe('relative path')
-  if (Buffer.byteLength(dir) > 64) throw engineDirUnsafe('path longer than 64 bytes')
+  // 바탕 폴더 상한 56바이트: 56 + `/r-XXXXXX`(9) + 소켓 이름(`mab-<6자>-t<번호>.sock` 최대 20) = 85 < 104 (맥 유닉스 소켓 한도)
+  if (Buffer.byteLength(dir) > 56) throw engineDirUnsafe('path longer than 56 bytes')
+  // 명시값은 정규 꼴(path.resolve 결과)과 같아야 한다: 끝 빗금·`.`·`..`·겹빗금으로 판정과 쓰임이 갈리지 않게(감사7 must 2)
+  if (env.MAB_ENGINE_SOCKET_DIR?.trim() && path.resolve(dir) !== dir) throw engineDirUnsafe('path is not normalized')
   const ownerBase = path.join('/tmp', `mab-ab-${process.getuid?.() ?? 'u'}`)
   if (!isDefaultAppHome(env) && canonPath(dir) === canonPath(ownerBase)) throw engineDirUnsafe('owner default dir')
   return assertEngineDirSafe(dir)
+}
+// 엔진 실행 폴더(감사7): 앱이 시작할 때마다 바탕 폴더(engineSocketDirChecked) 바로 아래 새 `r-XXXXXX`(0700, 내 소유)를 만들어 그 폴더만 쓰고 지운다.
+// 어느 폴더가 내 것인지는 앱 자리의 기록 파일(engine-run-dir, 0600, 한 줄 JSON {dir,dev,ino})에만 적는다. 이름으로 형제 폴더를 훑지 않는다.
+// 같은 사용자의 다른 프로그램이 일부러 폴더를 바꿔치기하는 것은 약속 밖(셸 직접 접근과 같은 선). 기록의 dev·ino 가 맞을 때만 쓰는 것은 실수·옛 찌꺼기를 막는 장치다.
+export function createEngineRunDir(base) {
+  const dir = fs.mkdtempSync(path.join(base, 'r-')) // 원자적 생성, 0700
+  const st = fs.lstatSync(dir)
+  return { dir, dev: st.dev, ino: st.ino }
+}
+export const engineRunDirFile = (env = process.env) => path.join(mabHome(env), 'engine-run-dir')
+export function writeEngineRunDir(env, rec) {
+  const f = engineRunDirFile(env)
+  fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 })
+  const tmp = `${f}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify({ dir: rec.dir, dev: rec.dev, ino: rec.ino }) + '\n', { mode: 0o600 })
+  fs.renameSync(tmp, f)
+  return f
+}
+export const engineRunDirUnknown = (why) => Object.assign(new Error(`engine run dir unknown: ${why}`), { code: 'engine_run_dir_unknown' })
+// 기록이 가리키는 실행 폴더를 돌려준다. 바탕 바로 아래·링크 아님·내 소유·0700·dev·ino 일치일 때만, 아니면 engine_run_dir_unknown.
+export function readEngineRunDir(env = process.env) {
+  const base = engineSocketDirChecked(env)
+  let rec
+  try { rec = JSON.parse(fs.readFileSync(engineRunDirFile(env), 'utf8')) } catch { throw engineRunDirUnknown('no record') }
+  if (!rec || typeof rec.dir !== 'string' || !path.isAbsolute(rec.dir) || !Number.isFinite(rec.dev) || !Number.isFinite(rec.ino)) throw engineRunDirUnknown('bad record')
+  let parent
+  try { parent = fs.realpathSync(path.dirname(rec.dir)) } catch { throw engineRunDirUnknown('no parent') }
+  if (parent !== fs.realpathSync(base) || !path.basename(rec.dir).startsWith('r-')) throw engineRunDirUnknown('not directly under base')
+  const st = fs.lstatSync(rec.dir, { throwIfNoEntry: false })
+  if (!st || st.isSymbolicLink() || !st.isDirectory()) throw engineRunDirUnknown('not a real directory')
+  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw engineRunDirUnknown('not mine')
+  if ((st.mode & 0o777) !== 0o700) throw engineRunDirUnknown('mode')
+  if (st.dev !== rec.dev || st.ino !== rec.ino) throw engineRunDirUnknown('dev/ino differs')
+  return rec.dir
 }
 // 전자(Electron) userData 자리: 기본 앱 자리면 null(Electron 기본 자리), 아니면 <앱 자리>/electron — 임시 자리 앱이 주인 앱의 "한 번에 하나" 잠금과 부딪히지 않게.
 export function electronUserDataDir(env = process.env, home = os.homedir()) {

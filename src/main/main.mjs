@@ -2,13 +2,14 @@
 // 앱 전체를 여는 원격 디버깅 포트 스위치는 쓰지 않는다(판정 보고 위험 2).
 import { app, BaseWindow, ipcMain, Notification, safeStorage, session, WebContentsView } from 'electron'
 import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAppHandler, humanTurnText } from './commands.mjs'
 import { attachDownloads } from './downloads.mjs'
 import { Engine } from './engine.mjs'
 import { createLoginKeep, createLoginSites } from './login-keep.mjs'
-import { APP_NAME, electronUserDataDir, engineSocketDirChecked, loginKeepFile, loginSitesFile, isTestProfile, mabHome, needsMockKeychain, socketPath } from './paths.mjs'
+import { APP_NAME, createEngineRunDir, electronUserDataDir, engineRunDirFile, engineSocketDirChecked, isDefaultAppHome, loginKeepFile, loginSitesFile, isTestProfile, mabHome, needsMockKeychain, readEngineRunDir, socketPath, writeEngineRunDir } from './paths.mjs'
 import { startServer } from './server.mjs'
 import { TabManager } from './tabs.mjs'
 
@@ -97,10 +98,23 @@ export async function startApp() {
 
 // 엔진과 소켓 서버를 붙인다: 지난번 데몬 정리 → 서버 열기. 탭이 닫히면(명령이든 × 든) 그 탭 데몬도 닫는다.
 export async function startService(tabs, env = process.env) {
-  const socketDir = engineSocketDirChecked(env) // 판정은 이 한 자리: 안전하지 않으면 던져서 엔진·sweep 없이 끝낸다
-  const engine = new Engine({ home: mabHome(env), socketDir, runId: randomBytes(3).toString('hex') })
-  const swept = await engine.sweep()
-  if (swept.length) console.log(`[mab] 지난번 데몬 ${swept.length}개를 닫았습니다`)
+  const base = engineSocketDirChecked(env) // 바탕 폴더 판정은 이 한 자리: 안전하지 않으면 던져서 엔진·sweep 없이 끝낸다
+  const home = mabHome(env)
+  let swept = 0
+  // 지난 실행이 남긴 실행 폴더: 기록이 맞을 때만 그 폴더 하나를 sweep 하고 지운다(이름으로 형제 폴더를 훑지 않는다)
+  let prev = null
+  try { prev = readEngineRunDir(env) } catch { /* 기록 없음·안 맞음: 손대지 않는다 */ }
+  if (prev) {
+    swept += (await new Engine({ home, socketDir: prev, runId: randomBytes(3).toString('hex') }).sweep()).length
+    fs.rmSync(prev, { recursive: true, force: true })
+  }
+  // 옛 판이 바탕 바로 아래 남긴 데몬: 기본 앱 자리(주인 앱)만 바탕을 한 번 sweep 한다. 임시 앱은 바탕을 훑지 않는다.
+  if (isDefaultAppHome(env)) swept += (await new Engine({ home, socketDir: base, runId: randomBytes(3).toString('hex') }).sweep()).length
+  // 이번 실행 폴더: 바탕 아래 새로 만들고 기록한다. 엔진에는 이 폴더만 넘긴다.
+  const run = createEngineRunDir(base)
+  writeEngineRunDir(env, run)
+  const engine = new Engine({ home, socketDir: run.dir, runId: randomBytes(3).toString('hex') })
+  if (swept) console.log(`[mab] 지난번 데몬 ${swept}개를 닫았습니다`)
   tabs.beforeClose = (id, endpoint) => engine.close(id, endpoint)
   // 로그인 유지: 첫 탭 전에 남긴 세션 쿠키를 되살리고, 쿠키가 바뀌면 잠깐 모아 다시 남긴다(갑자기 죽어도 남게).
   const cookies = session.defaultSession.cookies
@@ -128,7 +142,17 @@ export async function startService(tabs, env = process.env) {
   const closeAll = async () => {
     await loginKeep.flush().catch(() => {}) // 끄기 전에 로그인부터 남긴다
     await Promise.all(tabs.list().map((t) => engine.close(t.id, tabs.endpointOf(t.id))))
-    await engine.sweep() // 탭 밖에서 생긴 데몬까지(이 앱 소켓 폴더 것만)
+    await engine.sweep() // 탭 밖에서 생긴 데몬까지(이 실행 폴더 것만)
+    // 데몬 흔적(.pid·.sock)이 없을 때만 실행 폴더와 기록을 지운다. 남았으면 다음 시작이 치우도록 둔다(지우면 남은 데몬을 셀 곳이 사라진다).
+    try {
+      const left = fs.readdirSync(run.dir).filter((n) => n.endsWith('.pid') || n.endsWith('.sock'))
+      const st = fs.lstatSync(run.dir)
+      if (left.length) console.log(`[mab] 데몬 흔적 ${left.length}개가 남아 실행 폴더를 두고 갑니다`)
+      else if (st.dev === run.dev && st.ino === run.ino) {
+        fs.rmSync(run.dir, { recursive: true, force: true })
+        fs.rmSync(engineRunDirFile(env), { force: true })
+      }
+    } catch { /* 폴더가 이미 없음 */ }
     await server.close()
     tabs.beforeClose = null // 정리 뒤 창이 닫히며 탭이 정리될 때 데몬을 다시 띄우지 않게
   }

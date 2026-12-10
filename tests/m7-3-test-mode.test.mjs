@@ -190,7 +190,9 @@ test('실제 앱: 기본 앱 자리로 판정되면 MAB_TEST_MODE=1 과 helper �
   const sim = await startSim()
   const saved = { home: process.env.MAB_HOME, sock: process.env.MAB_ENGINE_SOCKET_DIR }
   const procs = []
-  const sweep = (h) => new Engine({ home: h, socketDir: sockDir, runId: 'm73' }).sweep().catch(() => {})
+  // 옛: 바탕 폴더 sweep → 새: 그 앱 자리의 기록으로 찾은 실행 폴더 sweep(기록이 없거나 폴더가 없으면 할 일 없음)
+  const { engineRun } = await import(repo + '/tests/helpers/engine-run.mjs')
+  const sweep = (h) => engineRun({ home: h, sockDir }).sweep('m73')
   async function launch(home, extra) {
     process.env.MAB_HOME = home
     process.env.MAB_ENGINE_SOCKET_DIR = sockDir

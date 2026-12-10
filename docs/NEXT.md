@@ -30,3 +30,7 @@
 | NEXT 옮김의 세부 빠짐 | 감사5 nice 첫 후보(꺼짐 시험의 파일 검사·skill sim 음성 대조) 줄에 다른 명령·인자·내보낸 함수의 회귀는 코드 대조에 의존한다는 세부가 빠짐(위 같은 줄에 합침) | 기록: `.rail/review/M12-audit6.json` nice 5 |
 | 앱 자리 경로의 대소문자 합치기 | 맥에서 앱 자리 경로를 대소문자 없이 견준다. 대소문자를 구별하는 볼륨에서 대소문자만 다른 두 자리는 같은 자리로 본다(기본 맥 볼륨은 구별하지 않음) | `src/main/paths.mjs` canonPath. 기록: `.rail/review/M12-audit6.json` must 2 |
 | tests/m7-3-test-mode 임시 폴더 잔존 | tests/m7-3-test-mode 의 임시 폴더(/tmp/m73r-*)가 시험 뒤 남는 일이 있음 — 마무리에서 지우기 | `tests/m7-3-test-mode.test.mjs` |
+| 엔진 실행 폴더 설계 | 앱이 시작할 때마다 바탕 폴더 아래 새 실행 폴더(`r-…`)를 만들어 그 폴더만 쓰고 정리한다. 기록(`engine-run-dir`, 0600)의 dev·ino 가 맞을 때만 다음 시작이 그 폴더를 치우고, 끝날 때는 데몬 흔적(.pid·.sock)이 없을 때만 폴더·기록을 지운다. 임시 앱은 바탕 폴더를 훑지 않고 기본 앱 자리만 옛 데몬을 한 번 정리. 같은 사용자의 다른 프로그램이 일부러 폴더를 바꿔치기하는 것은 약속 밖(셸 직접 접근과 같은 선) | `src/main/paths.mjs`·`main.mjs`. 기록: `.rail/review/M12-audit7.json` must 1·2·3, 주인 결정 2026-12-10 |
+| 감사6 정적·함수 시험의 사각(감사7 nice 1) | A⑧ 과 B③ 은 이름·정규식으로 배선을 확인. 타 UID·중간 링크·교체와 실제 Electron 잠금은 확인하지 않음 | `.rail/check/M12-audit6/a-*`·`b-*`. 기록: `.rail/review/M12-audit7.json` nice 1 |
+| 실행기와 앱의 바탕 폴더 관계(감사7 nice 2) | runner-guard 는 명시값 유무만 본다(이번에 세 스크립트가 바탕 판정을 미리 부르고 기록으로 실행 폴더를 잡게 함). 앱과 실행기가 서로 다른 유효한 명시값으로 시작하는 관계를 검증하는 시험은 없음 | `scripts/runner-guard.mjs`·`scripts/run-tasks.mjs`·`mix-test.mjs`·`long-run.mjs`. 기록: `.rail/review/M12-audit7.json` nice 2 |
+| 임시 자리 electron 폴더의 별칭(감사7 nice 3) | 임시 앱 자리의 하위 electron 폴더가 다른 프로필의 별칭인 경우는 검사하지 않음. 다른 프로필에 닿는지 Electron 으로 재현하지 않음 | `src/main/paths.mjs` electronUserDataDir, `src/main/main.mjs`. 기록: `.rail/review/M12-audit7.json` nice 3 |
