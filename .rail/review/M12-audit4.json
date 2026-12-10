@@ -1,0 +1,48 @@
+{
+  "must": [
+    {
+      "what": "S14 stop은 수정되거나 오래된 실행 기록을 현재 종료 증거로 받아들인다. 같은 표지만 보이는 final.json은 살아 있는 제어 소켓보다 우선하고, 종료 확인 뒤에는 소켓 위치와 별개인 state.json의 sockDir로 조회와 재귀 삭제를 한다.",
+      "where": "scripts/s14-run.mjs:244–250, 550–567, 582–599; tests/m12-audit2-s14-stop-no-signal.test.mjs:53–68",
+      "repro": "정적 대조: 임시 실행의 종료 기록과 아직 살아 있는 제어 소켓이 함께 존재할 때 final의 표지가 state와 같으면 소켓은 한 번도 확인하지 않는다. 다른 자리의 state와 final을 함께 잘못 보관한 경우에도 final 경로는 st.dir 검사 없이 셈으로 간다. 별도로 정상 종료 답을 받은 state의 sockDir만 다른 임시 실행의 폴더를 가리키는 표본을 대조하면, 그 폴더가 이 실행 소유인지 검사하지 않고 조회 및 삭제한다. 기존 시험은 final 표지만 다른 경우와 sockDir가 비어 있는 경우를 검사한다."
+    },
+    {
+      "what": "S14 묶음 종료는 우두머리가 끝난 뒤에도 숫자 그룹의 존재를 원래 묶음의 정체로 취급한다. 번호가 재사용되거나 그룹 확인 직후 묶음이 빌 때 관계없는 묶음이 TERM 또는 KILL을 받을 수 있다.",
+      "where": "scripts/s14-run.mjs:199–224, 345–362, 398–405, 529–537",
+      "repro": "정적 순서 대조: 유예 중 우두머리와 마지막 구성원이 끝나고 그 번호가 재사용된 상태에서 sendGroup에 들어간다. 신호 0은 현재 번호의 존재만 알려 주므로 새 묶음에도 성공한다. 마지막 원래 구성원이 신호 0과 실제 신호 사이에 끝나는 순서에도 같은 문제가 있다. 기존 시험은 묶음 밖 대역에 다른 번호를 배정한다."
+    },
+    {
+      "what": "잠긴 재현과 이관 시험의 마무리 코드가 시험 자식이 이미 사라졌다는 단언 직후에도 그룹 번호와 양수 PID로 직접 KILL을 보낸다.",
+      "where": ".rail/check/M12-audit3b/lib.mjs:88–89; .rail/check/M12-audit3b/b-group-close.test.mjs:20–24; tests/m12-audit-orphan-late-owned.test.mjs:28–35, 60–65; tests/m12-8-orphan-only-descendants.test.mjs:19–25, 31–34; tests/m12-audit2-orphan-marker.test.mjs:43–47",
+      "repro": "정적 대조: closeOwned 또는 closeGroup이 성공해 우두머리와 묶음이 이미 없다고 확인한 성공 경로에서도 finally는 killOwn을 실행한다. 이 시점에 숫자가 재사용됐을 때 반환받은 ChildProcess가 원래 자식이라는 사실은 두 숫자 대상의 현재 소유를 보증하지 않는다."
+    },
+    {
+      "what": "감독이 앱을 띄운 직후 강제 종료되거나 초기 state 쓰기에 실패하면 start는 앱을 띄우지 않은 것으로 판단해 조사에 필요한 임시 자리를 지운다.",
+      "where": "scripts/s14-run.mjs:425–430, 519–521, 529–543; tests/m12-6-fix-orphan.test.mjs:69–99",
+      "repro": "정적 순서 대조: 앱용 별도 묶음 생성은 성공하고 초기 state 갱신은 저장소 오류 또는 감독의 비정상 종료로 완료되지 않은 경우, 기존 state에 electron이 없고 final도 없다. 감독 묶음만 비면 nothingLeft가 참이라 경고 없이 앱의 임시 자리와 포인터를 지운다. 기존 0.5초 시험은 앱 pid를 성공적으로 기록한 뒤 정상 SIGTERM 정리를 확인한다."
+    },
+    {
+      "what": "명령 기록의 고정 어휘가 S14 감싸개에는 적용되지 않으며, mab 자체의 검사 집합도 기본 일회성 JS와 같은 프로세스에서 변경 가능하다.",
+      "where": "scripts/s14-run.mjs:41–72, 299–307; src/cli/mab.mjs:204–244, 258–275; src/cli/script.mjs:204–237",
+      "repro": "합성 표본의 정적 대조: 지원하지 않는 첫 낱말과 하위 명령을 쓰거나 일회성 스크립트가 임의의 오류 분류를 돌려주면 감싸개가 각각 argv와 출력에서 읽어 cmds.jsonl에 기록한다. 별도로 기본 일회성 JS에서 내보낸 가변 코드 집합이 바뀐 뒤 합성 오류가 발생하면 mab 자체도 그 글을 rec의 code로 인정한다. 현재 어휘 시험은 집합을 변경하지 않는 일반 오류와 mab 기록 파일만 확인한다."
+    },
+    {
+      "what": "S14 stop의 셈은 기록 초기화 실패와 실행 도중의 새 호출을 닫힌 시점으로 묶지 않아, 수행 중인 호출이 빠진 상태에서 통과할 수 있다.",
+      "where": "scripts/s14-run.mjs:283–307, 561–588; .rail/check/M12-audit3b/d-pending-uncounted.test.mjs:33–56",
+      "repro": "정적 대조: 완료 조건을 충족한 실행에서 .start를 쓸 수 없는 상태로 시작한 호출은 쓰기 예외를 무시한 채 mab까지 띄운다. 호출이 아직 끝나지 않아 감싸개 줄도 없으면 missingStarted에 들어갈 표지가 없다. 별도로 stop이 rec을 읽은 뒤 셈을 완료하기 전에 시작한 감싸개도 시작을 금지하는 절차가 없어 이번 판정에서 빠진다. 잠긴 시험은 .start가 이미 있는 표본을 검사하며, 실제 mab 기록의 존재는 조건부로만 확인한다."
+    }
+  ],
+  "nice": [
+    {
+      "what": "진짜 Electron 통합 시험은 정상 종료를 확인하지만 앱이 살아 있을 때 앱 묶음이 생겼다는 양성 단언과 신호를 무시하는 실제 종료 대조가 없다. 감독의 앱 실행만 일반 spawn으로 바뀌어도 Electron 래퍼가 정상 TERM을 전달하는 경우 사후에 없는 그룹과 PID를 확인하는 시험은 통과할 수 있다.",
+      "where": ".rail/check/M12-audit3b/b-group-close.test.mjs:7–35; tests/m12-6-s14-app.test.mjs:71–118; tests/m12-6-fix-orphan.test.mjs:23–46, 69–99; .rail/check/RETIRED.md:23"
+    },
+    {
+      "what": "되찾기 CLI 오류·사용법에 작업 공간 ID가 여전히 남아 있다. 상주 실행은 제거됐지만 비표준 옵션 표기는 feature_off 대신 일반 스크립트 인자로 해석될 수 있다. 두 경우의 안내가 실제 동작과 일치하는지 별도 정리가 필요하다.",
+      "where": "src/cli/mab.mjs:67–79, 102–113; src/cli/script.mjs:270–273; src/main/spaces.mjs:76–86"
+    },
+    {
+      "what": "S14의 감싸개와 고아 도우미에서 옛 ps 검색은 빠졌지만 시험 앱의 일반 엔진 오류·시간 초과 정리에는 이전부터 있던 개별 PID 조회와 문자 비교 후 신호 경로가 남아 있다. 이번 변경의 회귀로 확정하지 않았으며 S14 소스 검색만으로 전이 경로를 검증할 수 없다.",
+      "where": "src/main/commands.mjs:810–846; src/main/engine.mjs:118–141; .claude/rules/engine.md"
+    }
+  ]
+}
