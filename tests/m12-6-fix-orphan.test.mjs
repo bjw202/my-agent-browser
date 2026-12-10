@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { parseStartOpts, parseWrapArgs } from '../scripts/s14-run.mjs'
-import { orphanTargets, processMentions } from './helpers/orphan-targets.mjs'
+import { orphanTargets, processHasRunMarker } from './helpers/orphan-targets.mjs'
 const root = path.resolve(import.meta.dirname, '..')
 // 앱을 띄우는 시험: 임시 MAB_HOME·시험 표지(start 가 자기 임시 자리로 다시 정한다)
 const SAFE = { MAB_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'm126f-home-')), MAB_TEST_MODE: '1', MAB_QUIET: '1' }
@@ -28,9 +28,11 @@ test('감독이 시작 도중 SIGTERM 을 받아도 띄운 앱이 남지 않는�
     for (let i = 0; i < 100 && !sup; i++) { await sleep(100); sup = pg(['-f', `_supervise ${dir}`])[0] }
     for (let i = 0; i < 300 && !kids.length; i++) { await sleep(100); kids = descendants(sup) }
     assert.ok(kids.length, '감독이 앱을 띄우지 않음')
+    const runId = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).runId // (감독이 죽으면 start 가 임시 자리를 지우니 죽이기 전에 읽는다) start 가 감독을 띄우기 전에 적어 둔 이 실행의 난수 표지
+    assert.match(String(runId), /^[0-9a-f]{32,}$/, 'state.json 에 실행 표지가 없음')
     process.kill(sup, 'SIGTERM') // start 의 시간 초과·stop 이 시작 도중에 보내는 것과 같은 신호
     await sleep(4000)
-    kids = orphanTargets({ supervisor: sup, kids, apps: pg(['-f', APP]), before, descendantsOf: descendants, ownedBy: (pid) => processMentions(pid, `MAB_HOME=${path.join(dir, 'home')}`) }) // 감독의 자손, 또는 감독이 죽으며 부모를 잃은 이 시험 임시 앱 자리 앱만(남이 띄운 앱은 건드리지 않는다)
+    kids = orphanTargets({ supervisor: sup, kids, apps: pg(['-f', APP]), before, descendantsOf: descendants, ownedBy: (pid) => processHasRunMarker(pid, runId) }) // 감독의 자손, 또는 감독이 죽으며 부모를 잃은 이 실행의 표지(MAB_S14_RUN=<runId> 정확히)를 가진 앱만(남이 띄운 앱은 건드리지 않는다)
     const left = [...new Set(kids)].filter(alive)
     assert.deepEqual(left, [], '감독이 죽은 뒤 앱이 고아로 남음')
   } finally {
@@ -72,6 +74,8 @@ test('start 가 시간 안에 못 뜨면 띄운 것을 닫고 소켓 폴더·임
   assert.ok(!fs.existsSync(ptr), '포인터 파일이 남음')
   assert.deepEqual([...socks()].filter((n) => !beforeSocks.has(n)), [], '소켓 폴더가 남음')
   await sleep(500)
-  const left = orphanTargets({ supervisor: null, kids: [], apps: pg(['-f', APP]), before: beforeApps, descendantsOf: descendants, ownedBy: (p) => processMentions(p, dir) }) // 이 시험의 임시 자리(dir)를 가진 앱만
+  const runId = (r.stderr.match(/실행 표지: MAB_S14_RUN=([0-9a-f]{32,})/) ?? [])[1] // start 가 못 떴을 때 알려 주는 이 실행의 난수 표지
+  assert.ok(runId, '실행 표지를 알려야 함')
+  const left = orphanTargets({ supervisor: null, kids: [], apps: pg(['-f', APP]), before: beforeApps, descendantsOf: descendants, ownedBy: (p) => processHasRunMarker(p, runId) }) // 이 실행의 표지를 정확히 가진 앱만
   try { assert.deepEqual(left, [], '앱이 남음') } finally { for (const p of left) { try { process.kill(p, 'SIGTERM') } catch {} } }
 })

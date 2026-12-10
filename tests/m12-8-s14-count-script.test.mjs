@@ -1,4 +1,6 @@
-// M12-8 b / M12-7 리뷰 must 8 — 시험 1 은 지금 실패해야 함, 대조(시험 2)는 지금도 통과.
+// M12-8 b / M12-7 리뷰 must 8 (감사2 #6 로 셈은 mab 기록으로: records[i] 가 감싸개 줄 cmds[i] 의 mab 기록 {name,code,exit}).
+// 새 기대: js 기록 줄은 풀림 시각을 품든 말든 셈 못 함이라 판정이 통과가 아니다. 대조: 걸음을 한 줄씩 부르면(기록 name 이 각각 click) 그대로 센다.
+// (아래는 옛 머리 설명)
 // 문제: s14 감싸개(scripts/s14-run.mjs wrap)는 `mab js` 한 번을 cmds.jsonl 한 줄로만 적는다(name:'js', loggedOut·code 없음).
 //       대본 안 여러 걸음에서 풀림·거절·추가 읽기가 나도 셈(s14Counts·s14Verdict)은 그 걸음들을 못 보고 "헛걸음 0·통과"로 낸다.
 // 기대: 셈이 그 걸음들을 세거나, 걸음을 못 세는 js 줄이 풀림 시간대에 걸리면 "못 셈"으로 판정을 통과(code 0)로 내지 않는다.
@@ -17,8 +19,9 @@ const simLog = [
   { kind: 'expired-response', mode: 'redirect', t: base + 1500 }, // 세 번째 걸음 도중 세션이 풀림
 ]
 const dones = [{ t: base + 3000, from: base }]
+const rec = (name) => ({ name, code: null, exit: 0 })
 const verdict = (cmds) => {
-  const c = s14Counts({ cmds, simLog, dones: [{ t: base - 10, from: base - 10 }, ...dones], items: 1 })
+  const c = s14Counts({ cmds, records: cmds.map((x) => rec(x.name)), simLog, dones: [{ t: base - 10, from: base - 10 }, ...dones], items: 1 })
   return { c, v: s14Verdict(c, { left: 0, apps: 0 }) }
 }
 

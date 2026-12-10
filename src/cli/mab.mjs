@@ -1,5 +1,6 @@
 // mab 명령줄: 앱 안 소켓 서버에 JSON 한 줄을 보내고 답을 찍는다. 다리 주소는 받지도 보내지도 않는다.
 // 종료 코드: 0 성공, 1 명령 실패, 2 쓰는 법 잘못, 3 앱이 꺼져 있음.
+import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { MAX_TIMER_MS, NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView, errorTail } from '../main/commands.mjs'
@@ -199,7 +200,41 @@ export function send(req, { sock = socketPath(), timeoutMs = 120_000 } = {}) {
   })
 }
 
-export async function main(argv = process.argv.slice(2), { out = process.stdout, err = process.stderr } = {}) {
+// mab 가 해석한 명령 이름: 앞쪽 --tab·--session 을 건너뛴 첫 낱말(없거나 도움말 꼴이면 help). 인자·값은 담지 않는다.
+export function commandNameOf(argv) {
+  let i = 0
+  while (i < argv.length) {
+    const a = String(argv[i])
+    if (a === '--tab' || a === '--session') i += 2
+    else if (a.startsWith('--tab=') || a.startsWith('--session=')) i += 1
+    else break
+  }
+  const first = argv[i] === undefined ? '' : String(argv[i])
+  return first === '' || first === '--help' || first === '-h' || first === 'help' ? 'help' : first
+}
+
+// 환경 변수 MAB_CMD_RECORD=<파일> 이 있을 때만, 어떤 길로 끝나든 {name, code, exit} 한 줄을 0600 으로 덧붙인다(인자·값·출력 글은 넣지 않는다: 비밀 통로가 되지 않게). 쓰기 실패는 무시.
+function appendRecord(file, name, code, exit) {
+  try {
+    const fd = fs.openSync(file, 'a', 0o600)
+    try { fs.fchmodSync(fd, 0o600); fs.writeSync(fd, JSON.stringify({ name, code, exit }) + '\n') } finally { fs.closeSync(fd) }
+  } catch {}
+}
+
+export async function main(argv = process.argv.slice(2), io = {}) {
+  const file = process.env.MAB_CMD_RECORD
+  if (!file) return mainRun(argv, io, () => {})
+  let code = null
+  let exit = 1
+  try {
+    exit = await mainRun(argv, io, (c) => { code = typeof c === 'string' ? c : null })
+    return exit
+  } finally {
+    appendRecord(file, commandNameOf(argv), code, exit)
+  }
+}
+
+async function mainRun(argv, { out = process.stdout, err = process.stderr }, note) {
   const p = parseArgs(argv)
   if (p.help) return out.write(HELP + '\n'), 0
   if (p.skill) {
@@ -209,14 +244,14 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     const names = sl.ok && Array.isArray(sl.data?.names) ? sl.data.names.filter((n) => typeof n === 'string') : []
     return out.write(SKILL + siteListLine(names)), 0
   }
-  if (p.error) return err.write(`mab: ${p.error.split('\n')[0]} ${errorTail({ code: p.code ?? (p.error === NEED_TAB ? 'need_tab' : 'usage') })}\n`), 2
+  if (p.error) return note(p.code ?? (p.error === NEED_TAB ? 'need_tab' : 'usage')), err.write(`mab: ${p.error.split('\n')[0]} ${errorTail({ code: p.code ?? (p.error === NEED_TAB ? 'need_tab' : 'usage') })}\n`), 2
   if (p.script) {
     const { readScript, runScript } = await import('./script.mjs')
     let code
     try {
       code = readScript(p.script)
     } catch (e) {
-      return err.write(`mab js: 스크립트를 읽지 못했습니다 (${String(e.message).replace(/\s*[\r\n]+\s*/g, ' ')}) [script_unreadable]\n`), 2
+      return note('script_unreadable'), err.write(`mab js: 스크립트를 읽지 못했습니다 (${String(e.message).replace(/\s*[\r\n]+\s*/g, ' ')}) [script_unreadable]\n`), 2
     }
     try {
       // 사람을 기다리는 걸음은 소켓 시간 한도를 그 기다림에 맞춘다
@@ -224,6 +259,7 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
       await runScript(code, { send: stepSend, session: p.session, out, timeoutMs: p.timeoutMs })
       return 0
     } catch (e) {
+      note(e?.code ?? 'script_error')
       err.write(`mab js: ${String(e?.message ?? e).split('\n')[0]} ${errorTail({ code: e?.code ?? 'script_error', url: e?.url, committed: e?.committed, stopped: e?.stopped, dialog: e?.dialog, reason: e?.reason, late: e?.late })}\n`)
       if (e?.receipt) err.write(`receipt ${JSON.stringify(e.receipt)}\n`)
       return e?.code === 'app_down' ? 3 : e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1
@@ -231,10 +267,12 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
   }
   const res = await send(p.req, p.sendTimeoutMs ? { timeoutMs: p.sendTimeoutMs } : undefined)
   if (res.down) {
+    note('app_down')
     err.write('mab: 앱이 꺼져 있습니다. my-agent-browser 폴더에서 `npm start` 로 앱을 띄운 뒤 다시 하세요. [app_down]\n')
     return 3
   }
   if (!res.ok) {
+    note(res.code)
     err.write(`mab: ${res.tab ? `[${res.tab}] ` : ''}${String(res.error ?? '알 수 없는 오류').split('\n')[0]} ${errorTail(res)}\n`)
     return res.code === 'usage' || res.code === 'need_tab' ? 2 : 1
   }

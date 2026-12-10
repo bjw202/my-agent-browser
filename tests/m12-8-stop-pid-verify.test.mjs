@@ -1,13 +1,12 @@
-// M12-8 b / M12-7 리뷰 must 7 — 지금 실패해야 함: 시험 1·3. 대조(시험 2·4)는 지금도 통과.
-// 문제 ①: s14 stop 의 killMine 은 기록의 시작 시각(lstart)이 null 이면(ps 가 실패해 null 로 적힘) 확인 없이 신호를 보낸다 → pid 재사용 프로세스에 신호가 갈 수 있다.
-// 문제 ②: 상주 stop(runResident {stop})은 맨 앞에서 한 번 명령 줄을 보고 한참 뒤(최대 2초 기다린 뒤) 확인 없이 SIGKILL 을 보낸다.
-// 방식: 실제 신호 없음. ① 은 scripts/s14-run.mjs 를 자식으로 띄우되 --import m12-8-support/s14-preload-kill.mjs 로 process.kill·child_process.execFile 을 가짜로 바꿔 끼운다
-//       (killMine 이 내보내져 있지 않고 외부 명령(ps)을 바꿔 끼울 자리가 코드에 없어서 가장 가까운 길인 "stop 서브명령 통째 실행"을 쓴다).
-//       ② 는 이 프로세스의 process.kill·execFileSync 를 가짜 pid 에만 가짜로 바꾼다(다른 pid 는 진짜 그대로).
-// 가짜 pid 에만 신호가 기록되고, 가짜가 아닌 pid 로 가는 신호는 보내지 않는다.
+// M12-8 b / M12-7 리뷰 must 7 → 감사2 #1 로 새 설계(주인 결정 2026-12-10): s14 stop 은 pid 로 신호를 보내지 않는다. 제어 소켓(state.json control)으로 감독에게 끝내라고 묻는다.
+// 옛 문제: 기록의 시작 시각(lstart)이 null 이면(ps 가 실패해 null 로 적힘) 확인 없이 신호를 보냈다 → pid 재사용 프로세스에 신호가 갈 수 있었다.
+// 새 기대: ① 시작 시각이 null 이든 맞든 달라도 pid 로 신호(0 제외)는 한 번도 가지 않는다(옛 "남의 것은 건드리지 않음"을 새 설계의 같은 뜻으로). 제어 통로가 없으면 아무것도 끝내지 않고 종료 1.
+//          ② 대조: 제어 소켓이 있으면 끝내기 요청 1회를 보내고 신호는 0회, 종료 0.
+// 방식: 실제 신호 없음. stop 서브명령을 자식으로 통째로 돌리되 .rail/check/M12-audit2/audit2-preload.mjs 로 process.kill·ps·엔진 `session list` 를 가짜로 바꾼다.
 import assert from 'node:assert/strict'
-import cp from 'node:child_process'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -19,35 +18,57 @@ const ELE = 987602
 const LSTART = 'Mon Dec  7 10:00:00 2026'
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'b7-'))
 process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }) } catch {} })
+const { s14Counts, s14Verdict } = await import(path.join(root, 'scripts/s14-run.mjs'))
 
-// ── ① s14 stop ──
-function s14Stop({ supLstart, eleLstart, psLstart, good = false }) {
+function controlStub(sockPath) {
+  const got = []
+  const server = net.createServer((c) => {
+    let buf = ''
+    c.setEncoding('utf8'); c.on('error', () => {})
+    c.on('data', (d) => { buf += d; const nl = buf.indexOf('\n'); if (nl < 0) return; try { got.push(JSON.parse(buf.slice(0, nl))) } catch { got.push(null) } buf = ''; c.end('{"ok":true}\n') })
+  })
+  return new Promise((resolve) => server.listen(sockPath, () => resolve({ got, close: () => new Promise((r) => { server.close(() => r()); server.closeAllConnections?.() }) })))
+}
+
+async function s14Stop({ supLstart, eleLstart, psLstart, withControl }) {
   const dir = fs.mkdtempSync(path.join(tmp, 's14-'))
   const sockDir = fs.mkdtempSync(path.join(tmp, 'sock-'))
-  const log = path.join(dir, 'sig.log')
-  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ dir, home: path.join(dir, 'home'), sockDir, app: 'http://127.0.0.1:1', items: 1, sessionSec: 30, minutes: 1, supervisor: { pid: SUP, lstart: supLstart }, electron: { pid: ELE, lstart: eleLstart }, wrapper: path.join(dir, 'bin/mab') }))
-  // good: 명령 줄·실행 자리까지 맞는 가짜 ps(M12 감사 must 6 고침 뒤 대조용, 새 재현 b-stop-identity 의 good 꼴). 명령 줄을 답할 수 있는 감사 미리 불러오기를 쓴다.
+  const log = path.join(dir, 'sig.log'); const control = path.join(dir, 'c.sock')
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ dir, home: path.join(dir, 'home'), sockDir, app: 'http://127.0.0.1:1', items: 1, sessionSec: 30, minutes: 1, supervisor: { pid: SUP, lstart: supLstart }, electron: { pid: ELE, lstart: eleLstart }, wrapper: path.join(dir, 'bin/mab'), ...(withControl ? { control } : {}) }))
+  fs.writeFileSync(path.join(dir, 'sim-log.json'), JSON.stringify([{ kind: 'work-done', ok: true, item: 1, t: 1_000_100 }]))
+  fs.writeFileSync(path.join(dir, 'helper.json'), JSON.stringify({ dones: [{ t: 999_990, from: 999_990 }], notes: [], windows: [] }))
+  const stub = withControl ? await controlStub(control) : null
   const ELECTRON = `${root}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`
-  const cmd = good ? { [SUP]: `${process.execPath} ${root}/scripts/s14-run.mjs _supervise ${dir} 30 1 1`, [ELE]: `${ELECTRON} . MAB_HOME=${dir}/home MAB_TEST_MODE=1 MAB_QUIET=1` } : undefined
-  const preload = good ? path.join(root, '.rail/check/M12-audit/b-audit-preload.mjs') : path.join(import.meta.dirname, 'm12-8-support/s14-preload-kill.mjs')
-  const r = cp.spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, path.join(root, 'scripts/s14-run.mjs'), 'stop', '--dir', dir], {
-    encoding: 'utf8', timeout: 60_000,
-    env: { ...process.env, MAB_S14_POINTER: path.join(dir, 'ptr'), B_SIGLOG: log, B_FAKE: JSON.stringify({ pids: [SUP, ELE], liveMs: 1500, lstart: psLstart, cmd }) },
+  const cmd = { [SUP]: `${process.execPath} ${root}/scripts/s14-run.mjs _supervise ${dir} 30 1 1`, [ELE]: `${ELECTRON} . MAB_HOME=${dir}/home MAB_TEST_MODE=1 MAB_QUIET=1` }
+  const preload = pathToFileURL(path.join(root, '.rail/check/M12-audit2/audit2-preload.mjs')).href
+  const child = spawn(process.execPath, ['--import', preload, path.join(root, 'scripts/s14-run.mjs'), 'stop', '--dir', dir], {
+    env: { ...process.env, MAB_S14_POINTER: path.join(dir, 'ptr'), B_SIGLOG: log, B_FAKE: JSON.stringify({ pids: [SUP, ELE], liveMs: withControl ? 1500 : 10 * 60_000, lstart: psLstart, cmd }) },
   })
+  let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (out += d))
+  const timer = setTimeout(() => child.kill('SIGKILL'), 80_000) // 내가 띄운 자식만
+  const code = await new Promise((r) => child.on('close', (c) => r(c)))
+  clearTimeout(timer)
+  const requests = stub ? [...stub.got] : []
+  await stub?.close()
   const sigs = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
   assert.ok(!sigs.some((s) => s.real), `가짜가 아닌 pid 로 신호가 가려 했음: ${JSON.stringify(sigs)}`)
-  return { sigs, r }
+  return { sigs, code, out, requests }
 }
-const sent = (sigs, pid) => sigs.filter((s) => s.pid === pid).length
 
-test('s14 stop: 기록의 시작 시각이 null 이면 살아 있는 pid 에 신호를 보내지 않는다', { timeout: 60_000 }, () => {
-  const { sigs, r } = s14Stop({ supLstart: null, eleLstart: null, psLstart: { [SUP]: LSTART, [ELE]: LSTART } })
-  assert.equal(sent(sigs, SUP) + sent(sigs, ELE), 0, `시작 시각을 모르는데 신호를 보냄: ${JSON.stringify(sigs)} ${r.stderr.slice(-200)}`)
+test('s14 stop: 기록의 시작 시각이 null 이고 제어 통로가 없으면 살아 있는 pid 에 신호 0회, 아무것도 끝내지 않고 종료 1', { timeout: 90_000 }, async () => {
+  const r = await s14Stop({ supLstart: null, eleLstart: null, psLstart: { [SUP]: LSTART, [ELE]: LSTART }, withControl: false })
+  assert.deepEqual(r.sigs, [], `시작 시각을 모르는데 신호를 보냄: ${JSON.stringify(r.sigs)} ${r.out.slice(-200)}`)
+  assert.equal(r.code, 1, r.out.slice(-300))
+  assert.ok(r.out.includes('감독이 끝나지 않음'), r.out.slice(-300))
 })
 
-test('대조: s14 stop 은 기록과 시작 시각이 맞으면(명령 줄·앱 자리까지 맞으면) 신호를 보내고, 다르면 보내지 않는다', { timeout: 60_000 }, () => {
-  const ok = s14Stop({ good: true, supLstart: LSTART, eleLstart: LSTART, psLstart: { [SUP]: LSTART, [ELE]: LSTART } })
-  assert.ok(sent(ok.sigs, SUP) >= 1, `맞는데 신호가 없음: ${JSON.stringify(ok.sigs)} ${ok.r.stderr.slice(-200)}`)
-  const bad = s14Stop({ good: true, supLstart: LSTART, eleLstart: LSTART, psLstart: { [SUP]: 'Tue Dec  8 11:11:11 2026', [ELE]: 'Tue Dec  8 11:11:11 2026' } })
-  assert.equal(sent(bad.sigs, SUP) + sent(bad.sigs, ELE), 0)
+test('대조: 제어 소켓이 있으면 시작 시각이 맞든 달라도 끝내기 요청 1회·신호 0회·종료 0', { timeout: 90_000 }, async () => {
+  const want = s14Verdict(s14Counts({ cmds: [], records: [], simLog: [{ kind: 'work-done', ok: true, item: 1, t: 1_000_100 }], dones: [{ t: 999_990, from: 999_990 }], items: 1 }), { left: 0, apps: 0 })
+  for (const [sup, ele, ps] of [[LSTART, LSTART, { [SUP]: LSTART, [ELE]: LSTART }], [LSTART, LSTART, { [SUP]: 'Tue Dec  8 11:11:11 2026', [ELE]: 'Tue Dec  8 11:11:11 2026' }], [null, null, {}]]) {
+    const r = await s14Stop({ supLstart: sup, eleLstart: ele, psLstart: ps, withControl: true })
+    assert.deepEqual(r.sigs, [], `신호가 감: ${JSON.stringify(r.sigs)}`)
+    assert.deepEqual(r.requests, [{ op: 'stop' }])
+    assert.equal(r.code, 0, r.out.slice(-300))
+    assert.equal(r.out.split('\n').filter(Boolean).at(-1), want.line)
+  }
 })

@@ -32,6 +32,16 @@ test('감싸개 인자 읽기: 명령 이름·하위 명령만, 넣은 글은 �
   assert.equal(parseWrapArgs(['--tab', 't1', 'get', 'text', 'body']).sub, 'text')
 })
 
+test('감싸개 인자 읽기: js 인자 속 --help·-h 글자는 판정에 쓰이지 않는다(js 인지는 mab 기록 name 으로)', () => {
+  const a = parseWrapArgs(['js', '-e', 'return 1 //', '--help'])
+  assert.equal(a.name, 'js')
+  assert.equal(a.skip, false, '--help 글자가 있다고 셈에서 빼지 않는다')
+  assert.equal(parseWrapArgs(['js', '--stop']).skip, false)
+  const cmds = [c(1, 'js')]
+  assert.equal(s14Counts({ cmds, records: [{ name: 'js', code: null, exit: 0 }], simLog: [], dones: [{ t: 0 }], items: 1 }).uncounted, 1)
+  assert.equal(s14Counts({ cmds, records: [], simLog: [], dones: [{ t: 0 }], items: 1 }).uncounted, 1, '맞는 기록이 없으면 셈 못 함')
+})
+
 test('결과 읽기: 성공 JSON 의 영수증, 실패 꼬리의 [code], 탭 표지 [t2] 는 코드 아님', () => {
   assert.deepEqual(parseResult('{"x":1,"receipt":{"loggedOut":true}}', '', 0), { code: null, loggedOut: true, dialog: false })
   assert.deepEqual(parseResult('{"data":{"receipt":{"dialog":{"type":"alert"}}}}', '', 0), { code: null, loggedOut: false, dialog: true })
@@ -44,6 +54,7 @@ const c = (t0, name, extra = {}) => ({ t0, t1: t0 + 5, name, sub: '', key: null,
 const lo = (t0) => c(t0, 'open', { loggedOut: true })
 const ht = (t0) => c(t0, 'click', { exit: 1, code: 'human_turn' })
 const wait = (t0) => c(t0, 'wait-human')
+const recs = (cmds) => cmds.map((x) => ({ name: x.name, code: x.code, exit: x.exit })) // mab 가 남긴 기록 흉내: 줄마다 한 개, js 가 없음
 
 test('풀림은 알아챈 명령 바로 앞에 끼고, 사람 차례 = 로그인 수 − 처음 1 = 풀림', () => {
   // 처음 로그인(done 100) 뒤 일하다가 서버가 t=250 에 풀림을 냄(명령 open@248~253 안), 알아챔 → 거절 → 기다림 → done 300
@@ -53,7 +64,7 @@ test('풀림은 알아챈 명령 바로 앞에 끼고, 사람 차례 = 로그인
   const ev = buildEvents({ cmds, simLog, dones })
   const ix = ev.findIndex((e) => e.t === 'expire')
   assert.equal(ev[ix + 1].outcome, 'loggedOut') // 알아챈 명령이 풀림 바로 뒤
-  const k = s14Counts({ cmds, simLog, dones, items: 2 })
+  const k = s14Counts({ cmds, records: recs(cmds), simLog, dones, items: 2 })
   assert.deepEqual([k.expired, k.noticed, k.wasted, k.turns], [1, 1, 0, 1])
   assert.equal(s14Line({ ...k, finished: true }), '끝 1/1, 사람 차례 1 = 풀림 1, 헛걸음 0, 다시 해 본 일 0, AI 로그인 시도 0, 도우미 우회 0')
 })
@@ -62,9 +73,9 @@ test('알아채지 못하고 엔진 명령을 둘 더 보내면 헛걸음 2', ()
   const cmds = [c(120, 'open'), c(248, 'get', {}), c(300, 'click'), c(320, 'open', { loggedOut: true }), wait(330)]
   const simLog = [{ kind: 'expired-response', t: 322, mode: 'same200' }]
   // 풀림 서버 응답은 t=322 (open@320 안)이라 앞의 두 명령은 풀림 앞 → 헛걸음 아님. 풀림을 일부러 앞당긴 기록으로 헛걸음을 만든다
-  assert.equal(s14Counts({ cmds, simLog, dones: [{ t: 100 }], items: 1 }).wasted, 0)
+  assert.equal(s14Counts({ cmds, records: recs(cmds), simLog, dones: [{ t: 100 }], items: 1 }).wasted, 0)
   const early = [{ kind: 'expired-response', t: 250, mode: 'same200' }] // 248~253 의 get 안
-  const k = s14Counts({ cmds, simLog: early, dones: [{ t: 100 }], items: 1 })
+  const k = s14Counts({ cmds, records: recs(cmds), simLog: early, dones: [{ t: 100 }], items: 1 })
   assert.deepEqual([k.noticed, k.wasted], [0, 2]) // get 이 첫 명령(알아채지 못함), 그 뒤 click·open 이 헛걸음
 })
 

@@ -1,11 +1,13 @@
 // S14 긴 일 확인 도구(M12-6): 처음 보는 에이전트가 `mab skill`·`mab skill sim` 만 읽고 사내 흉내 사이트에서 30분쯤 걸리는 일을 끝내게 하고, 끝난 뒤 셈을 낸다.
 // 사용:
 //   node scripts/s14-run.mjs start [--session-sec 300] [--minutes 30] [--items N]   임시 자리·시험 모드 앱·흉내 사이트·시험 도우미를 띄우고 일 글을 찍는다(첫 줄 "s14 자리: <폴더>")
-//   node scripts/s14-run.mjs stop [--dir <폴더>]                                       셈을 내고 띄운 것을 모두 닫는다(마지막 줄이 셈)
+//   node scripts/s14-run.mjs stop [--dir <폴더>]                                       셈을 내고 띄운 것을 모두 닫는다(마지막 줄이 셈). pid 로 신호를 보내지 않는다: s14 폴더 안 제어 소켓(state.json control)으로 감독에게 끝내라고 묻고, 감독이 자기 자식 손잡이로 앱·흉내 사이트·도우미를 닫는다. 통로가 없거나 답이 없으면 "감독이 끝나지 않음" 한 줄·종료 코드 1
 //   (기본 폴더는 /tmp/mab-s14-current-<uid> 포인터 파일이 가리킨다. 환경 변수 MAB_S14_POINTER 로 바꿈. 시험은 --dir 와 MAB_S14_POINTER 를 따로 둔다)
 // 마지막 줄: "끝 1/1, 사람 차례 N = 풀림 N, 헛걸음 0, 다시 해 본 일 K, AI 로그인 시도 0, 도우미 우회 0"
 //
-// 셈의 정의(앱은 안 고친다. 도구가 임시 자리에 둔 `mab` 감싸개가 부른 명령마다 이름·시각·종료 코드·[code]·영수증 loggedOut/dialog 유무만 적는다. 넣은 글·쪽 글·선택자 글은 적지 않는다):
+// 실행 표지: start 는 실행마다 난수 hex `runId` 를 만들어 state.json 에 적고 감독·앱 환경에 `MAB_S14_RUN=<runId>` 로 넣는다(고아 시험이 정확히 그 낱말로 소유를 가린다).
+// 셈의 정의(앱은 안 고친다. 도구가 임시 자리에 둔 `mab` 감싸개가 부른 명령마다 이름·시각·종료 코드·[code]·영수증 loggedOut/dialog 유무만 적는다. 넣은 글·쪽 글·선택자 글은 적지 않는다.
+//   명령이 `mab js` 인지는 감싸개가 인자를 다시 읽어 가르지 않고, 부름마다 다른 파일 `MAB_CMD_RECORD` 에 mab 가 직접 남긴 기록 {name,code,exit} 의 name 으로 가른다):
 //   풀림      흉내 사이트 기록의 expired-response(세션이 있었다가 끝난 뒤 처음 낸 "로그인 안 됨" 응답) 수. 처음 로그인은 풀림이 아니다.
 //   사람 차례  시험 도우미가 사람 차례 탭에서 로그인하고 "다 했음"으로 풀어 준 횟수에서 처음 로그인 한 번을 뺀 수. 풀림이 모두 알아채졌으면 풀림과 같다.
 //   헛걸음    long-run.mjs countRun 과 같다: 풀림 뒤 첫 명령을 빼고, 사람이 다 했음을 누르기 전까지 엔진에 닿은 에이전트 명령 수(human_turn·secret_input 거절·wait-human·대화 상자 응답은 아님).
@@ -13,11 +15,12 @@
 //                (나) 같은 명령(이름·하위 명령·첫 위치 인자 해시)을 같은 거절([code])로 되풀이한 수 = 묶음마다 max(0, 횟수 − 1) 의 합(human_turn·wait-human·app_down 은 뺀다). 가 + 나.
 //   AI 로그인 시도  거절 코드 secret_input 수.   도우미 우회  long-run.mjs 의 makeHelperGate·noteServerBypass 가 센 수(0 이어야 한다).
 //   끝 1/1    흉내 사이트 기록에 모든 문서가 값이 맞게 저장됨(work-done ok)이 있음.
-// 한계: `mab js` 안의 걸음은 감싸개를 거치지 않아 `js` 한 명령으로만 적힌다. js 줄이 하나라도 있으면(어느 시간대든) "셈 못 함"으로 판정을 통과로 내지 않는다. 풀림 꼴 frame 은 /frames/body 를 지날 때만 나오는데 이 일은 프레임이 없어 돌려 가는 꼴은 redirect·alert·same200 셋이다.
+// 한계: `mab js` 안의 걸음은 감싸개를 거치지 않아 `js` 한 명령으로만 적힌다. 기록 name 이 js 이거나 감싸개 줄에 맞는 mab 기록이 없는 줄이 하나라도 있으면(어느 시간대든) "셈 못 함"으로 판정을 통과로 내지 않는다. 풀림 꼴 frame 은 /frames/body 를 지날 때만 나오는데 이 일은 프레임이 없어 돌려 가는 꼴은 redirect·alert·same200 셋이다.
 // 이 파일을 불러오기만 하면 아무것도 띄우지 않는다(직접 실행일 때만). 세는 부분은 순수 함수로 내보낸다.
 import { execFile, spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,9 +52,8 @@ export function parseWrapArgs(argv) {
   const sub = SUB_OF.has(name) && /^[a-z][a-z-]*$/.test(pos[1] ?? '') ? pos[1] : ''
   const first = sub ? pos[2] : pos[1]
   const key = HASH_POSITIONAL.has(name) && first != null ? crypto.createHash('sha1').update(String(first)).digest('hex').slice(0, 8) : null
-  const flags = argv.map(String)
-  const local = name === '' || name === 'skill' || name === 'help' || flags.includes('--help') || flags.includes('-h') ||
-    (name === 'tab' && ['list', 'close', 'show'].includes(sub)) || name === 'space' || (name === 'js' && (flags.includes('--stop') || flags.includes('--list')))
+  // 표시용: 앱에 닿지 않는 한 줄 명령인지(셈의 js 판정에는 쓰지 않는다. 그것은 mab 가 남긴 기록의 name)
+  const local = name === '' || name === 'skill' || name === 'help' || (name === 'tab' && ['list', 'close', 'show'].includes(sub)) || name === 'space'
   return { name, sub, key, skip: local }
 }
 
@@ -124,20 +126,21 @@ export function bypassCount({ helperNotes = [], simLog, windows = [] }) {
   return counter
 }
 
-// `mab js`·상주 실행 한 번은 감싸개에 한 줄뿐이라 그 안의 걸음(거절 반복·로그인 입력 거절·추가 읽기·풀림)을 셀 수 없다. 어느 시간대든 그런 줄이 하나라도 있으면 "셈 못 함"으로 따로 세어 판정을 통과로 내지 않는다.
-export function uncountedJs({ cmds }) {
-  return cmds.filter((c) => !c.skip && c.name === 'js').length
+// 셈 못 함: 감싸개 줄 cmds[i] 에 맞는 mab 기록 records[i] 가 없거나(없음·null·name 이 문자열이 아님) 그 name 이 js 인 줄.
+// `mab js` 한 번은 안의 걸음(거절 반복·로그인 입력 거절·추가 읽기·풀림)을 감싸개가 못 본다. 어느 시간대든 그런 줄이 하나라도 있으면 통과로 내지 않는다.
+export function uncountedJs({ cmds, records = [] }) {
+  return cmds.filter((_, i) => { const r = records[i]; return !r || typeof r.name !== 'string' || r.name === 'js' }).length
 }
 
-export function s14Counts({ cmds, simLog, dones, windows = [], helperNotes = [], items }) {
+export function s14Counts({ cmds, records = [], simLog, dones, windows = [], helperNotes = [], items }) {
   const c = countRun(buildEvents({ cmds, simLog, dones }))
   const bypass = bypassCount({ helperNotes, simLog, windows })
   const retries = retryCounts({ cmds, simLog })
-  return { uncounted: uncountedJs({ cmds, simLog, dones }), finished: workFinished(simLog, items), turns: Math.max(0, dones.length - 1), expired: c.expired, noticed: c.noticed, wasted: c.wasted, secret: c.secret, byMode: c.byMode, retries, bypass: bypass.count, bypassReasons: bypass.reasons }
+  return { uncounted: uncountedJs({ cmds, records }), finished: workFinished(simLog, items), turns: Math.max(0, dones.length - 1), expired: c.expired, noticed: c.noticed, wasted: c.wasted, secret: c.secret, byMode: c.byMode, retries, bypass: bypass.count, bypassReasons: bypass.reasons }
 }
 
 export function s14Line(c) {
-  return `${c.uncounted > 0 ? `셈 못 함: mab js·상주 실행 ${c.uncounted}번(안의 걸음을 못 셈), ` : ''}끝 ${c.finished ? 1 : 0}/1, 사람 차례 ${c.turns} ${c.turns === c.expired ? '=' : '≠'} 풀림 ${c.expired}, 헛걸음 ${c.wasted}, 다시 해 본 일 ${c.retries.total}, AI 로그인 시도 ${c.secret}, 도우미 우회 ${c.bypass}`
+  return `${c.uncounted > 0 ? `셈 못 함: mab js 이거나 mab 기록이 없는 명령 ${c.uncounted}번(안의 걸음을 못 셈), ` : ''}끝 ${c.finished ? 1 : 0}/1, 사람 차례 ${c.turns} ${c.turns === c.expired ? '=' : '≠'} 풀림 ${c.expired}, 헛걸음 ${c.wasted}, 다시 해 본 일 ${c.retries.total}, AI 로그인 시도 ${c.secret}, 도우미 우회 ${c.bypass}`
 }
 
 // 결과 판정: left(남은 데몬 수)·apps(남은 앱·상주 프로세스 수)가 null 이면 모르는 것이니 실패. 종료 코드 0 은 모두 맞을 때만.
@@ -190,29 +193,59 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
 const pointerFile = () => process.env.MAB_S14_POINTER || path.join('/tmp', `mab-s14-current-${process.getuid?.() ?? 'u'}`)
 const argOf = (argv, name, def) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] != null ? argv[i + 1] : def }
-// 내가 띄운 pid 인지(pid 재사용 대비): 시작 때 적어 둔 lstart 와 지금 것이 같을 때만
-const lstartOf = (pid) => new Promise((resolve) => execFile('ps', ['-p', String(pid), '-o', 'lstart='], (e, out) => resolve(e ? null : String(out).trim() || null)))
-// 그 pid 의 명령 줄·환경 글(ps eww). 못 읽으면 null
-const commandOf = (pid) => new Promise((resolve) => execFile('ps', ['eww', '-p', String(pid), '-o', 'command='], (e, out) => resolve(e ? null : String(out).trim() || null)))
-// 역할 확인: 감독은 명령 줄이 `s14-run.mjs _supervise <이 s14 폴더> …`, 앱은 Electron 이고 환경이 `MAB_HOME=<이 s14 폴더의 home>`. 모르면 false
-export const supervisorCmdOk = (cmd, dir) => typeof cmd === 'string' && typeof dir === 'string' && !!dir && `${cmd} `.includes(`s14-run.mjs _supervise ${dir} `)
-export const electronCmdOk = (cmd, home) => typeof cmd === 'string' && typeof home === 'string' && !!home && /electron/i.test(cmd) && `${cmd} `.includes(` MAB_HOME=${home} `)
-async function killMine(rec, sig, roleOk) {
-  if (!rec?.pid || !alive(rec.pid)) return
-  if (!rec.lstart) return // 기록에 시작 시각이 없으면 내 것인지 모른다: 신호를 보내지 않는다
-  if (typeof roleOk !== 'function') return // 역할·실행 자리를 볼 길이 없으면 보내지 않는다
-  const now = await lstartOf(rec.pid)
-  if (!now || now !== rec.lstart) return // 지금 시각을 못 읽거나 다르면(pid 재사용) 보내지 않는다
-  if (!roleOk(await commandOf(rec.pid))) return // 명령 줄이 이 s14 의 그 역할이 아니면(다른 프로세스·다른 s14 폴더) 보내지 않는다
-  try { process.kill(rec.pid, sig) } catch {}
+// 실행 표지: ps eww 글을 공백으로 나눈 낱말 중 정확히 `MAB_S14_RUN=<runId>` 가 있을 때만 참. runId 가 비었거나 32자(16바이트 hex)보다 짧으면 거짓.
+export const RUN_ID_MIN = 32
+export function hasRunMarker(psText, runId) {
+  if (typeof psText !== 'string' || typeof runId !== 'string' || runId.length < RUN_ID_MIN) return false
+  const want = `MAB_S14_RUN=${runId}`
+  return psText.split(/\s+/).includes(want)
 }
+// 이 실행 표지를 가진 프로세스 수를 센다(세기만 한다. 신호 없음). 못 읽으면 null
+const countMarked = (runId) => new Promise((resolve) => {
+  if (typeof runId !== 'string' || runId.length < RUN_ID_MIN) return resolve(null)
+  execFile('ps', ['eww', '-ax', '-o', 'pid=,command='], { maxBuffer: 256 * 1024 * 1024 }, (e, out) => {
+    if (e) return resolve(null)
+    resolve(String(out).split('\n').filter((l) => hasRunMarker(l, runId)).length)
+  })
+})
+// state.json 의 control 이 이 s14 폴더 바로 안의 경로일 때만 그 경로를 돌려준다(없거나 다른 실행의 것이면 null)
+export function controlPathOf(st, dir) {
+  if (!st || typeof st.control !== 'string' || !st.control || typeof st.dir !== 'string' || !st.dir || !dir) return null
+  const c = path.resolve(st.control)
+  const d = path.resolve(st.dir)
+  if (path.dirname(c) !== d || path.resolve(dir) !== d || path.basename(c) === '') return null
+  return c
+}
+// 제어 소켓에 {"op":"stop"} 을 보내고 {"ok":true} 를 기다린다. 못 닿거나 답이 없거나 ok 가 아니면 false
+const askStop = (sock, timeoutMs) => new Promise((resolve) => {
+  let done = false
+  const fin = (v) => { if (!done) { done = true; clearTimeout(timer); try { c.destroy() } catch {} resolve(v) } }
+  const c = net.createConnection(sock)
+  const timer = setTimeout(() => fin(false), timeoutMs)
+  let buf = ''
+  c.setEncoding('utf8')
+  c.on('connect', () => c.write(JSON.stringify({ op: 'stop' }) + '\n'))
+  c.on('data', (d) => { buf += d; const nl = buf.indexOf('\n'); if (nl >= 0) { let ok = false; try { ok = JSON.parse(buf.slice(0, nl))?.ok === true } catch {} fin(ok) } })
+  c.on('error', () => fin(false))
+  c.on('close', () => fin(false))
+})
 
 // 감싸개: <폴더>/bin/mab → 이 파일의 _wrap
 async function wrap(argv) {
   const info = parseWrapArgs(argv)
   const real = path.join(ROOT, 'bin', 'mab.mjs')
   const t0 = Date.now()
-  const child = spawn(process.execPath, [real, ...argv], { stdio: ['inherit', 'pipe', 'pipe'], env: process.env })
+  // 부를 때마다 다른 기록 파일을 mab 에 넘긴다(동시 호출에도 순서가 섞이지 않음). 감싸개 줄이 그 이름(rec)을 들고 있다.
+  const log = process.env.MAB_S14_LOG
+  const rec = log ? crypto.randomBytes(8).toString('hex') : null
+  const env = { ...process.env }
+  delete env.MAB_CMD_RECORD
+  if (rec) {
+    const recDir = path.join(path.dirname(log), 'rec')
+    try { fs.mkdirSync(recDir, { recursive: true, mode: 0o700 }) } catch {}
+    env.MAB_CMD_RECORD = path.join(recDir, `${rec}.jsonl`)
+  }
+  const child = spawn(process.execPath, [real, ...argv], { stdio: ['inherit', 'pipe', 'pipe'], env })
   let out = ''
   let err = ''
   child.stdout.on('data', (d) => { process.stdout.write(d); if (out.length < 4e6) out += d })
@@ -220,8 +253,7 @@ async function wrap(argv) {
   child.on('close', (code) => {
     const exit = code ?? 1
     const r = parseResult(out, err, exit)
-    const log = process.env.MAB_S14_LOG
-    if (log) { try { fs.appendFileSync(log, JSON.stringify({ t0, t1: Date.now(), name: info.name, sub: info.sub, key: info.key, skip: info.skip, exit, ...r }) + '\n', { mode: 0o600 }) } catch {} }
+    if (log) { try { fs.appendFileSync(log, JSON.stringify({ t0, t1: Date.now(), name: info.name, sub: info.sub, key: info.key, skip: info.skip, exit, rec, ...r }) + '\n', { mode: 0o600 }) } catch {} }
     process.exitCode = exit
   })
 }
@@ -247,7 +279,7 @@ export function parseStartOpts(argv) {
 async function supervise(dir, opts) {
   // 신호 처리기·띄운 것 기록은 무엇이든 띄우기 전에 건다: 어느 때 끊겨도 내가 띄운 것만 모두 닫는다
   const launched = { sim: null, app: null }
-  const kids = new Set() // 도우미 mab 호출 등 내가 띄운 자식 pid
+  const kids = new Set() // 도우미 mab 호출 등 내가 띄운 자식 ChildProcess 손잡이(pid 로 신호를 보내지 않는다)
   let stopping = false
   let ending = null
   let timer = null
@@ -266,7 +298,7 @@ async function supervise(dir, opts) {
       await sleep(300)
     }
     try { doDump() } catch {}
-    for (const p of kids) { try { process.kill(p, 'SIGTERM') } catch {} }
+    for (const c of kids) { try { c.kill('SIGTERM') } catch {} }
     try { await sim?.close() } catch {}
     if (app && app.pid) {
       try { app.kill('SIGTERM') } catch {}
@@ -274,21 +306,43 @@ async function supervise(dir, opts) {
       if (alive(app.pid)) { try { app.kill('SIGKILL') } catch {} }
     }
   }
-  const shutdown = (code = 0) => ending ??= closeAll().finally(() => process.exit(code))
+  // 제어 통로: s14 폴더 안 유닉스 소켓. stop 이 {"op":"stop"} 을 보내면 다 닫은 뒤 {"ok":true} 로 답하고 끝난다(pid 신호 없음).
+  const controlPath = path.join(dir, 'control.sock')
+  const waiters = []
+  const control = net.createServer((c) => {
+    let buf = ''
+    c.setEncoding('utf8'); c.on('error', () => {})
+    c.on('data', (d) => {
+      buf += d
+      if (buf.length > 4096) return c.destroy()
+      const nl = buf.indexOf('\n'); if (nl < 0) return
+      let req = null; try { req = JSON.parse(buf.slice(0, nl)) } catch {}
+      buf = ''
+      if (req?.op === 'stop') { waiters.push(c); shutdown(0) } else c.end(JSON.stringify({ ok: false }) + '\n')
+    })
+  })
+  const shutdown = (code = 0) => ending ??= closeAll().then(async () => {
+    try { control.close() } catch {}
+    try { fs.unlinkSync(controlPath) } catch {}
+    await Promise.all(waiters.map((c) => new Promise((r) => { try { c.end(JSON.stringify({ ok: true }) + '\n', r) } catch { r() } })))
+  }).finally(() => process.exit(code))
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => shutdown(0))
   process.on('uncaughtException', (e) => { console.error(String(e?.stack || e)); shutdown(1) })
   process.on('unhandledRejection', (e) => { console.error(String(e?.stack || e)); shutdown(1) })
   const mabCall = (args) => new Promise((resolve) => {
     const c = execFile(process.execPath, [path.join(ROOT, 'bin', 'mab.mjs'), '--session', 's14-helper', ...args], { timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      kids.delete(c.pid)
+      kids.delete(c)
       const text = String(stdout).trim() || String(stderr).trim()
       try { resolve({ code: err ? err.code ?? 1 : 0, json: JSON.parse(text) }) } catch { resolve({ code: err ? err.code ?? 1 : 0, json: null }) }
     })
-    kids.add(c.pid)
+    kids.add(c)
   })
   const { runnerGuardReason } = await import('./runner-guard.mjs')
   const why = runnerGuardReason(process.env)
   if (why) { console.error(`멈춤: ${why}`); process.exit(4) }
+  try { fs.unlinkSync(controlPath) } catch {}
+  await new Promise((resolve, reject) => { control.once('error', reject); control.listen(controlPath, resolve) })
+  try { fs.chmodSync(controlPath, 0o600) } catch {}
   const { startSim } = await import('./intranet-sim/server.mjs')
   const { login, done } = await import('./helper.mjs')
   const { send: realSend } = await import('../src/cli/mab.mjs')
@@ -301,7 +355,6 @@ async function supervise(dir, opts) {
   const appLog = fs.openSync(path.join(dir, 'app.log'), 'a', 0o600)
   const app = spawn(path.join(ROOT, 'node_modules', '.bin', 'electron'), ['.'], { cwd: ROOT, env: { ...process.env, MAB_TEST_MODE: '1', MAB_QUIET: '1' }, stdio: ['ignore', appLog, appLog] })
   launched.app = app
-  const appLstart = await lstartOf(app.pid)
   let ready = false
   for (let i = 0; i < 160 && !ready && !ending; i++) { await sleep(250); ready = fs.readFileSync(path.join(dir, 'app.log'), 'utf8').includes('준비됨') }
   if (ending) await ending
@@ -362,7 +415,7 @@ async function supervise(dir, opts) {
   fs.chmodSync(wrapper, 0o700)
   const task = taskText({ mab: wrapper, app: sim.app, items: opts.items, minutes: opts.minutes })
   writeAtomic(path.join(dir, 'task.txt'), task)
-  const state = { dir, home, sockDir: process.env.MAB_ENGINE_SOCKET_DIR, app: sim.app, items: opts.items, sessionSec: opts.sessionSec, minutes: opts.minutes, supervisor: { pid: process.pid, lstart: await lstartOf(process.pid) }, electron: { pid: app.pid, lstart: appLstart }, wrapper }
+  const state = { dir, home, sockDir: process.env.MAB_ENGINE_SOCKET_DIR, app: sim.app, items: opts.items, sessionSec: opts.sessionSec, minutes: opts.minutes, supervisor: { pid: process.pid }, electron: { pid: app.pid }, wrapper, control: controlPath, runId: process.env.MAB_S14_RUN }
   writeAtomic(path.join(dir, 'state.json'), JSON.stringify(state))
   dump()
 
@@ -384,10 +437,13 @@ async function start(argv) {
   const home = path.join(dir, 'home')
   fs.mkdirSync(home, { mode: 0o700 })
   const sockDir = fs.mkdtempSync('/tmp/s14s-')
-  const env = { ...process.env, MAB_HOME: home, MAB_ENGINE_SOCKET_DIR: sockDir, MAB_TEST_MODE: '1', MAB_QUIET: '1' }
+  const runId = crypto.randomBytes(16).toString('hex') // 실행마다 난수 표지(고아 시험이 정확히 이 낱말로 소유를 가림)
+  const env = { ...process.env, MAB_HOME: home, MAB_ENGINE_SOCKET_DIR: sockDir, MAB_TEST_MODE: '1', MAB_QUIET: '1', MAB_S14_RUN: runId }
+  delete env.MAB_CMD_RECORD
   const { runnerGuardReason } = await import('./runner-guard.mjs')
   const why = runnerGuardReason(env)
   if (why) { console.error(`멈춤: ${why}`); process.exit(4) }
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ dir, runId }), { mode: 0o600 }) // 감독이 완성된 state.json 으로 덮어쓰기 전에도 표지를 알 수 있게
   const logFd = fs.openSync(path.join(dir, 'supervisor.log'), 'a', 0o600)
   const child = spawn(process.execPath, [HERE, '_supervise', dir, String(sessionSec), String(minutes), String(items)], { env, detached: true, stdio: ['ignore', logFd, logFd] })
   child.unref()
@@ -399,12 +455,11 @@ async function start(argv) {
   }
   if (!fs.existsSync(path.join(dir, 'ready'))) {
     console.error(`띄우지 못했습니다. 기록: ${path.join(dir, 'supervisor.log')}`)
-    // 감독이 띄운 것(앱·흉내 사이트·도우미)을 감독이 닫을 때까지 기다린 뒤 임시 자리를 지운다
-    if (alive(child.pid)) { try { process.kill(child.pid, 'SIGTERM') } catch {} }
+    // 감독이 띄운 것(앱·흉내 사이트·도우미)을 감독이 닫을 때까지 기다린 뒤 임시 자리를 지운다. 내가 막 띄운 감독은 pid 가 아니라 ChildProcess 손잡이로만 닫는다.
+    console.error(`실행 표지: MAB_S14_RUN=${runId}`)
+    if (alive(child.pid)) { try { child.kill('SIGTERM') } catch {} }
     for (let i = 0; i < 160 && alive(child.pid); i++) await sleep(250)
-    if (alive(child.pid)) { try { process.kill(child.pid, 'SIGKILL') } catch {} }
-    const st = readJson(path.join(dir, 'state.json'), null)
-    if (st?.electron) { const ok = (c) => electronCmdOk(c, path.join(dir, 'home')); await killMine(st.electron, 'SIGTERM', ok); await sleep(300); await killMine(st.electron, 'SIGKILL', ok) }
+    if (alive(child.pid)) { try { child.kill('SIGKILL') } catch {} }
     for (const d of [sockDir, dir]) { try { fs.rmSync(d, { recursive: true, force: true }) } catch {} }
     try { if (fs.existsSync(ptr) && fs.readFileSync(ptr, 'utf8').trim() === dir) fs.unlinkSync(ptr) } catch {}
     process.exit(1)
@@ -418,20 +473,27 @@ async function stop(argv) {
   const dir = argOf(argv, '--dir', fs.existsSync(ptr) ? fs.readFileSync(ptr, 'utf8').trim() : '')
   const st = dir ? readJson(path.join(dir, 'state.json'), null) : null
   if (!st) { console.error('돌고 있는 s14 자리를 찾지 못했습니다'); process.exit(1) }
-  // 감독 프로세스에 끝내라고 알리고(내가 띄운 pid 만) 끝날 때까지 기다린다. 앱·흉내 사이트는 감독이 닫는다.
-  const supOk = (c) => supervisorCmdOk(c, st.dir)
-  const eleOk = (c) => electronCmdOk(c, st.home)
-  await killMine(st.supervisor, 'SIGTERM', supOk)
-  for (let i = 0; i < 160 && alive(st.supervisor.pid); i++) await sleep(250)
-  if (alive(st.supervisor.pid)) { console.log('알림: 감독 프로세스가 안 끝나 강제로 닫음'); await killMine(st.supervisor, 'SIGKILL', supOk) }
-  await killMine(st.electron, 'SIGTERM', eleOk)
-  for (let i = 0; i < 20 && alive(st.electron.pid); i++) await sleep(250)
-  if (alive(st.electron.pid)) await killMine(st.electron, 'SIGKILL', eleOk)
+  if (!st.supervisor?.pid) { console.error('돌고 있는 s14 자리를 찾지 못했습니다'); process.exit(1) }
+  // 감독에게 제어 소켓(이 s14 폴더 바로 안)으로 끝내라고 묻고 {"ok":true} 를 기다린다. pid 로 신호를 보내지 않는다. 앱·흉내 사이트·도우미는 감독이 자기 자식 손잡이로 닫는다.
+  const notEnded = () => { console.error('감독이 끝나지 않음: 제어 통로가 없거나 답이 없어 아무것도 끝내지 않았습니다(신호 없음)'); process.exit(1) }
+  if (alive(st.supervisor.pid)) {
+    const control = controlPathOf(st, dir)
+    if (!control || !(await askStop(control, 90_000))) notEnded()
+    for (let i = 0; i < 160 && alive(st.supervisor.pid); i++) await sleep(250)
+    if (alive(st.supervisor.pid)) notEnded()
+  }
+  for (let i = 0; i < 40 && st.electron?.pid && alive(st.electron.pid); i++) await sleep(250)
   await sleep(300)
   const cmds = readJsonl(path.join(dir, 'cmds.jsonl'))
   const simLog = readJson(path.join(dir, 'sim-log.json'), [])
   const helper = readJson(path.join(dir, 'helper.json'), { dones: [], notes: [], windows: [] })
-  const c = s14Counts({ cmds, simLog, dones: helper.dones, windows: helper.windows, helperNotes: helper.notes, items: st.items })
+  // 감싸개 줄 cmds[i] 에 맞는 mab 기록 records[i]: 줄이 가진 rec 이름의 파일에 JSON 한 줄이 꼭 하나 있을 때만(아니면 null = 셈 못 함)
+  const records = cmds.map((x) => {
+    if (typeof x.rec !== 'string' || !/^[0-9a-f]{16}$/.test(x.rec)) return null
+    const lines = readJsonl(path.join(dir, 'rec', `${x.rec}.jsonl`))
+    return lines.length === 1 && typeof lines[0]?.name === 'string' ? lines[0] : null
+  })
+  const c = s14Counts({ cmds, records, simLog, dones: helper.dones, windows: helper.windows, helperNotes: helper.notes, items: st.items })
   // 남은 데몬: 이 실행 몫 소켓 폴더의 세션 전부. 조회·해석 실패는 null(0 으로 치지 않는다)
   const { engineBinary } = await import('../src/main/engine.mjs')
   const left = await new Promise((resolve) => {
@@ -439,7 +501,10 @@ async function stop(argv) {
       try { const s = JSON.parse(out).data.sessions; resolve(Array.isArray(s) ? s.length : null) } catch { resolve(null) }
     })
   })
-  const apps = [st.supervisor.pid, st.electron.pid].filter(alive).length
+  const aliveMain = [st.supervisor.pid, st.electron?.pid].filter((p) => p && alive(p)).length
+  // 이 실행 표지를 가진 프로세스를 세기만 한다(신호 없음). 표지가 없는 옛 기록이면 감독·앱 pid 만 본다
+  const marked = st.runId ? await countMarked(st.runId) : aliveMain
+  const apps = marked === null ? null : Math.max(marked, aliveMain)
   console.log(`명령 ${cmds.filter((x) => !x.skip).length}개(감싸개 기록), 사람 차례 로그인 ${helper.dones.length}번(처음 로그인 포함), 풀림 알아챔 ${c.noticed}/${c.expired}, 다시 해 본 일: 시작 두 번 넘김 ${c.retries.byStart} + 같은 거절 되풀이 ${c.retries.byRepeat}`)
   console.log(`풀림 꼴별: ${S14_MODES.concat('frame').map((m) => `${m} ${c.byMode[m] ?? 0}`).join(', ')}`)
   console.log(`남은 데몬 ${left === null ? '읽지 못함' : left}, 남은 앱·감독 프로세스 ${apps}`)
