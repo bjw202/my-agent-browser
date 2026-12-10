@@ -1,0 +1,43 @@
+{
+  "must": [
+    {
+      "what": "엔진 오류·이동·eval·명령 마감 정리가 소유한 손잡이 없이 숫자 PID에 SIGKILL을 보낸다. ps 결과의 부분 문자열과 환경 낱말은 소유권 증명이 아니고, 관측 뒤 PID가 재사용돼도 신호 전 이를 막는 장치가 없다.",
+      "where": "src/main/engine.mjs:120–140; src/main/commands.mjs:822,846,898,1883; src/main/frames.mjs:417",
+      "repro": "정적 순서 대조: 엔진 명령이 마감되어 killDaemon이 세션 .pid를 읽고 ps가 원래 데몬의 일치 결과를 얻는다. 신호 전에 데몬이 종료되고 그 번호가 다른 프로세스에 재배정되는 경우를 대조하면, Node는 관측한 프로세스의 손잡이를 쥐지 않고 같은 숫자에 SIGKILL을 보낸다. 기존 tests/m8-1-fix-small.test.mjs:22–40은 텍스트 비교만 검증한다."
+    },
+    {
+      "what": "앱 시작·종료 sweep은 현재 실행이 소유하지 않는 살아 있는 엔진 세션도 닫을 수 있다. 다른 MAB_HOME에 대한 단일 인스턴스 잠금은 분리되지만 기본 엔진 소켓 폴더는 사용자 번호별로 공유된다.",
+      "where": "src/main/paths.mjs:55–58; src/main/main.mjs:43–44,96–100,124–127,134–142; src/main/engine.mjs:144–154",
+      "repro": "정적 대조: 같은 사용자의 서로 다른 두 임시 앱 자리를 사용하고 두 실행 모두 동일한 임시 엔진 소켓 폴더를 받는 구성에서, A의 탭 데몬이 살아 있는 동안 B가 시작하는 순서를 본다. B의 sweep은 A의 세션까지 열거해 close를 요청한다. 엔진 소켓 폴더 지정을 생략해도 같은 사용자 기본값이 공유된다. 실제 앱이나 데몬으로 실행하지 않았다."
+    },
+    {
+      "what": "물러난 상주 재현 가운데 현재도 초기화와 마무리를 실행할 수 있는 resident-edge가 다른 실행의 프로세스에 TERM을 보낼 수 있다. 새 상주 호출의 feature_off 실패도 마무리의 이름 검색을 막지 않는다.",
+      "where": ".rail/check/M12-4/resident-edge.test.mjs:28–41,47–53; .rail/check/RETIRED.md:11",
+      "repro": "정적 대조: 이 보관본을 직접 실행했을 때 첫 상주 호출은 feature_off로 실패하고 test.after는 계속 돈다. ps 스냅숏에 별개 예전 실행의 같은 이름 상주 행이 있다면 임시 앱 자리나 실행 표지 확인 없이 그 숫자에 TERM을 보낸다. 폐기 문서와 기본 시험 검색 범위는 이 파일의 직접 실행을 차단하지 않는다."
+    },
+    {
+      "what": "mab 기록 배열은 직접 수정할 수 없지만, 한도 없는 동일 프로세스 mab js가 공유 배열 메서드를 변경한 뒤 임의의 오류 코드를 던지면 고정 어휘 기록 보장이 깨진다.",
+      "where": "src/cli/mab.mjs:224–234,238–247,270–279; src/cli/script.mjs:207–212,234–238; .rail/check/M12-audit4/a-record-vocab-frozen.test.mjs:29–64",
+      "repro": "정적 대조: 임시 기록을 켠 일반 일회성 JS가 공유 배열 멤버십 판정의 결과를 바꾼 뒤 미등록 합성 분류의 오류를 낸 경우를 따라간다. finally의 recordCode는 그 시점에 상속된 includes를 호출하며, 참이면 원래 오류 글이 JSON에 들어간다. 잠긴 시험은 내보낸 컬렉션의 변경만 시도한다."
+    },
+    {
+      "what": "mab js의 feature_off 검사는 실제 코드 값이 아닌 첫 -e 바로 뒤도 예외로 두고 공통 꼬리 옵션 처리 뒤에 돈다. 일부 꺼진 옵션은 검사 전에 사라지거나 파일 실행을 막지 못한다.",
+      "where": "src/cli/mab.mjs:49–81; src/cli/script.mjs:270–273; .rail/check/M12-audit4b/b-js-off-forms.test.mjs:32–73",
+      "repro": "정적 대조: `mab js /tmp/합성.js -e --list`의 --list는 eAt 예외가 되고 readScript는 첫 파일을 읽어 실행한다. `mab js -e 1 --tab --keep`은 공통 꼬리 처리가 --keep을 탭 값으로 소비해 검사 목록에서 빼며, JS는 탭 값 없이도 실행된다. 각 꼴을 `mab js --timeout-ms=100 -e 1` 및 정상 파일 호출과 대조한다."
+    }
+  ],
+  "nice": [
+    {
+      "what": "꺼짐 시험은 실제 S14 진입점과 호출 기록을 확인한다. 파일 검사는 빈 폴더의 최종 새 이름만 보므로 기존 파일 수정·삭제 또는 생성 직후 삭제, 다른 명령/인자와 내보낸 함수 호출까지의 회귀 방지는 코드 대조에 의존한다. 앱이 꺼진 skill sim 음성 대조는 살아 있는 사이트 안내 출력의 관문 검증을 대체하지 않는다.",
+      "where": "tests/m12-6-s14-pure.test.mjs:132–145; .rail/check/M12-audit4b/a-s14-off.test.mjs:28–57,78–107,134–139; tests/m12-5-site-guide.test.mjs:38–43,98–124"
+    },
+    {
+      "what": "이관 보고서의 ‘옮길 것 없음’은 삭제된 생성물의 권한, 옛 감싸개 기록, 묶음 동작에는 타당하다. 그러나 아직 생성되는 앱 로그·흉내 서버 로그·도우미 결과를 한 실제 실행에서 계정 표본과 대조한 단언은 남은 순수 안내/명령 기록 단언과 범위가 다르다. 일반 실제 앱 포커스와 사이트 안내 가림은 별도 시험에 남았으며, S14 실제 여러 풀림과 최종 집계를 잇는 대조는 사라졌다.",
+      "where": ".orchestration/M12-audit4b-fix-report.md:3–12; 0259c15:tests/m12-6-s14-app.test.mjs:66–147; tests/m12-6-s14-pure.test.mjs:62–126; tests/m12-audit2-s14-cmd-record.test.mjs:35–44,58–92; tests/m12-2-app.test.mjs:131; tests/m12-3-app.test.mjs:108; tests/m12-5-site-guide.test.mjs:38–43"
+    },
+    {
+      "what": "일부 계속 실행되는 시험은 이미 종료된 ChildProcess에 대해서도 kill을 호출한다. 표준 Node 손잡이의 종료 후 호출은 제거된 내부 핸들로 false를 반환해 숫자 PID 신호 경로와 다르지만, 감사4 도우미처럼 호출 자체를 막는 규약은 일반 마무리에 일관되게 적용되지 않았다.",
+      "where": "tests/helpers/own-procs.mjs:4–6; tests/m11-2-app.test.mjs:40–42; tests/m11-3-app.test.mjs:55–57; tests/m8-2-app-nav.test.mjs:28–30; tests/m12-2-app.test.mjs:39–41; tests/m12-3-app.test.mjs:39–41; tests/m9-1-env.mjs:30–36; tests/m8-8-env.mjs:24–30; .rail/check/M6-2/probe.test.mjs:44; .rail/check/M6-3/probe.test.mjs:34"
+    }
+  ]
+}

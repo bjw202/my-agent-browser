@@ -1603,3 +1603,6 @@
 {"t":"2026-12-10T03:17:22.114Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit4b-fix","terminal":"structworker_348cd6d4-3cac-491d-bea7-57af4b45fd1e","dispatch":"ctx_7dc39b0cf52e"}
 {"t":"2026-12-10T03:20:39.696Z","event":"hook_held","stage":"done","milestone":null,"hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":1}
 {"t":"2026-12-10T03:22:56.490Z","event":"hook_held","stage":"done","milestone":null,"hook":"stop-check","reason":"`node --test` 가 종료 코드 1로 끝났다","count":1}
+{"t":"2026-12-10T03:34:21.191Z","event":"worker_start","stage":"done","milestone":null,"step":"M12-audit5","agent":"codex","role":"audit","terminal":"structworker_439e908c-6468-4376-a118-d036c7582127","dispatch":"ctx_4ec556c01af9","name":"M12-audit5 레일 감사 — 감싸개 꺼짐·감사4 must 처리·공개 판 신호 길(읽기 전용, 30분)","spec":".orchestration/M12-audit5-spec.md","via":"orca-agent"}
+{"t":"2026-12-10T03:37:47.463Z","event":"worker_done","stage":"done","milestone":null,"step":"M12-audit5","result":"ok","dispatch":"ctx_4ec556c01af9","state":"succeeded","via":"worker done"}
+{"t":"2026-12-10T03:37:47.463Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit5","terminal":"structworker_439e908c-6468-4376-a118-d036c7582127","dispatch":"ctx_4ec556c01af9"}
