@@ -1559,3 +1559,6 @@
 {"t":"2026-12-10T01:10:42.978Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit3","terminal":"structworker_6e0731b4-5bb9-455e-9b8d-81d07b63e786","dispatch":"ctx_39de479a6897"}
 {"t":"2026-12-10T01:10:43.235Z","event":"compact_started","stage":"done","milestone":null,"trigger":"auto","session":"63e8e589-3595-41f7-83b4-e3815a6d3a00"}
 {"t":"2026-12-10T01:12:17.239Z","event":"compact_resumed","stage":"done","milestone":null,"session":"63e8e589-3595-41f7-83b4-e3815a6d3a00","source":"compact"}
+{"t":"2026-12-10T01:14:46.187Z","event":"worker_start","stage":"done","milestone":null,"step":"M12-audit3-repro","agent":"claude","role":"check","terminal":"structworker_1cf70ebf-9152-4d08-b8b5-c631097a1454","dispatch":"ctx_22c4d64d8f2b","name":"M12-audit3-repro 재현 잠그기 — 명령 기록 고정 낱말·label 회귀·bind prompt/pick/finish","spec":".orchestration/M12-audit3-repro-spec.md","via":"orca-agent"}
+{"t":"2026-12-10T01:16:12.318Z","event":"worker_done","stage":"done","milestone":null,"step":"M12-audit3-repro","result":"ok","dispatch":"ctx_22c4d64d8f2b","state":"succeeded","via":"worker done"}
+{"t":"2026-12-10T01:16:12.318Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit3-repro","terminal":"structworker_1cf70ebf-9152-4d08-b8b5-c631097a1454","dispatch":"ctx_22c4d64d8f2b"}
