@@ -1635,3 +1635,6 @@
 {"t":"2026-12-10T05:37:54.391Z","event":"hook_passed","stage":"done","milestone":null,"hook":"stop-check","reason":"worker-busy","workers":["M12-audit6-fix2"]}
 {"t":"2026-12-10T05:54:09.937Z","event":"worker_done","stage":"done","milestone":null,"step":"M12-audit6-fix2","result":"ok","dispatch":"ctx_295ec4bb7db4","state":"succeeded","via":"worker done"}
 {"t":"2026-12-10T05:54:09.937Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit6-fix2","terminal":"structworker_c12f1fa0-0fe3-4139-bbd2-07c546d1d39e","dispatch":"ctx_295ec4bb7db4"}
+{"t":"2026-12-10T05:55:30.032Z","event":"worker_start","stage":"done","milestone":null,"step":"M12-audit7","agent":"codex","role":"audit","terminal":"structworker_e6562db6-43cc-4aff-84a3-bcc1f05abea5","dispatch":"ctx_dc1d0a5c2875","name":"M12-audit7 레일 감사 — 감사6 고침·문서, 임시 앱 한 번(30분)","spec":".orchestration/M12-audit7-spec.md","via":"orca-agent"}
+{"t":"2026-12-10T05:58:19.625Z","event":"worker_done","stage":"done","milestone":null,"step":"M12-audit7","result":"ok","note":"Codex 주간 한도로 멈춤, 기록 json(must 3·nice 3·live)은 다 쓴 뒤라 리더가 닫음","dispatch":"ctx_dc1d0a5c2875","state":"stopped","via":"worker done"}
+{"t":"2026-12-10T05:58:19.625Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit7","terminal":"structworker_e6562db6-43cc-4aff-84a3-bcc1f05abea5","dispatch":"ctx_dc1d0a5c2875"}
