@@ -5,6 +5,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { MAX_TIMER_MS, NEED_TAB, USE_UPLOAD, WAIT_HUMAN_DEFAULT_MS, engineView, errorTail } from '../main/commands.mjs'
 import { isSiteName, socketPath } from '../main/paths.mjs'
+import { COMMANDS } from '../main/strict.mjs'
 
 export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (앱을 먼저 npm start 로 띄우세요). 자세한 안내: mab skill
 
@@ -210,8 +211,17 @@ export function commandNameOf(argv) {
     else break
   }
   const first = argv[i] === undefined ? '' : String(argv[i])
-  return first === '' || first === '--help' || first === '-h' || first === 'help' ? 'help' : first
+  const name = first === '' || first === '--help' || first === '-h' || first === 'help' ? 'help' : first
+  return KNOWN_NAMES.has(name) ? name : OTHER
 }
+
+// M12-audit3 #4: 기록의 name·code 는 고정 낱말만 적는다(모르는 글은 OTHER). 입력 글이 기록으로 새지 않게.
+export const OTHER = 'other'
+// 이름: mab 가 직접 해석하는 첫 낱말 + 엔진 명령 분류표(strict.mjs COMMANDS)의 이름들. 새 명령이 분류표에 생기면 같이 는다.
+export const KNOWN_NAMES = new Set(['help', 'js', 'skill', 'login', 'space', 'tab', 'wait-human', 'handoff', 'takeover', ...Object.keys(COMMANDS)])
+// 코드: mab·앱·스크립트 실행기가 실제로 내는 오류 코드(commands·mab·script·앱 쪽 code 글)
+export const KNOWN_CODES = new Set(['ambiguous', 'app_down', 'app_timeout', 'bad_reply', 'command_timeout', 'dialog_changed', 'dialog_lock_busy', 'dialog_open', 'doc_changed', 'download_pending', 'engine_error', 'eval_timeout', 'feature_off', 'human_turn', 'leave_blocked', 'login_forget_failed', 'login_keep_off', 'nav_timeout', 'navigating', 'need_tab', 'no_dialog', 'no_option', 'no_tab', 'not_found', 'not_found_quiet', 'not_ready', 'not_reclaimable', 'save_failed', 'script_error', 'script_timeout', 'script_unreadable', 'secret_input', 'secret_script', 'secret_unreadable', 'select_mismatch', 'site_bad', 'site_not_found', 'strict_tab', 'tab_limit', 'tab_open_failed', 'unreadable', 'unsupported', 'usage', 'wait_timeout'])
+export const recordCode = (c) => (c === null ? null : KNOWN_CODES.has(c) ? c : OTHER)
 
 // 환경 변수 MAB_CMD_RECORD=<파일> 이 있을 때만, 어떤 길로 끝나든 {name, code, exit} 한 줄을 0600 으로 덧붙인다(인자·값·출력 글은 넣지 않는다: 비밀 통로가 되지 않게). 쓰기 실패는 무시.
 function appendRecord(file, name, code, exit) {
@@ -230,7 +240,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     exit = await mainRun(argv, io, (c) => { code = typeof c === 'string' ? c : null })
     return exit
   } finally {
-    appendRecord(file, commandNameOf(argv), code, exit)
+    appendRecord(file, commandNameOf(argv), recordCode(code), exit)
   }
 }
 
