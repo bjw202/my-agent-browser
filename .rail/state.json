@@ -556,11 +556,11 @@
     "M11",
     "M12"
   ],
-  "updated": "2026-12-10T02:50:05.928Z",
+  "updated": "2026-12-10T02:57:12.306Z",
   "busy": {
     "who": "claude:63e8e589-3595-41f7-83b4-e3815a6d3a00",
-    "at": "2026-12-10T02:50:05.928Z",
-    "cmd": "worker done M12-audit4-repro"
+    "at": "2026-12-10T02:57:12.306Z",
+    "cmd": "worker done M12-audit4b-repro"
   },
   "leader_session": "63e8e589-3595-41f7-83b4-e3815a6d3a00"
 }
