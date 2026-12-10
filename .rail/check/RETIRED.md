@@ -16,21 +16,26 @@
 | `M12-audit/b-resident-swap-midcall.test.mjs` | 호출 도중 앱이 바뀌면 새 앱에 걸음 | 상주 프로세스가 없음: `tests/m12-audit2-resident-off.test.mjs:29-30`·`:44` |
 | `M12-audit/b-resident-var-scope.test.mjs` | 블록 `var`·`let` 범위 | 변환기가 없음: `tests/m12-audit2-resident-off.test.mjs:41`·`:44` |
 
-## s14 설계 변경 (주인 결정 2026-12-10 두 번: stop 은 신호 대신 제어 소켓·표지 주고받기, 셈은 mab 기록·끝나지 않은 호출은 셈 못 함, 감싸개·도우미는 자기 프로세스 묶음만 닫고 남의 것은 찾지 않음)
+## 긴 일 감싸개 꺼짐 (주인 결정 2026-12-10 항목 102: start·stop·_supervise·_wrap 은 `feature_off`, 셈 순수 함수만 남음, 다음 판 설계는 docs/NEXT.md)
+
+앞서 두 번 바꾼 설계(제어 소켓·실행 표지·묶음 닫기)는 감사3·감사4 must 로 끝내 꺼졌다. 지운 tests 파일의 옮긴 단언 목록은 `.orchestration/M12-audit4b-fix-report.md`(리더 보관)와 커밋 메시지에 있다.
 
 | 물러난 재현 | 그때 본 것 | 같은 뜻을 지금 보는 곳 |
 |---|---|---|
-| `M12-6/s14-orphan.test.mjs` | 감독 중단 뒤 띄운 앱이 남지 않음(정리 대상은 이 시험 것만) | `tests/m12-6-fix-orphan.test.mjs:23`(감독 묶음을 closeOwned 로 닫으면 감독이 띄운 앱도 남지 않음), `:69`(시작 실패 길도 묶음이 빈 뒤에만 임시 자리 지움). 남의 것: `tests/m12-audit2-orphan-marker.test.mjs:40`(정확한 표지를 가진 묶음 밖은 안 닫힘), `tests/m12-audit-orphan-late-owned.test.mjs:54`(표지·MAB_HOME 이 같아도 묶음 밖은 안 닫힘). 이 거울은 옛 표지 고르기(`processMentions`)로 정리하므로 돌리지 않는다 |
-| `M12-8/b-stop-pid-verify.test.mjs` | 시작 시각 null 이면 신호 없음, 대조 "다 맞으면 신호" | 신호는 어떤 경우에도 0: `tests/m12-8-stop-pid-verify.test.mjs:17`(state pid 가 같은 표지·MAB_HOME 의 남의 프로세스여도 신호 0·남의 것 생존·통로 없으면 종료 1), 대조 `:34`(제어 소켓에 `{op:"stop",runId}` 1회·신호 0), `tests/m12-audit2-s14-stop-no-signal.test.mjs:22`·`:37` |
-| `M12-8/b-s14-count-script.test.mjs` | js 대본 안 걸음을 못 세면 통과로 내지 않음 | `tests/m12-8-s14-count-script.test.mjs:28`, 대조 `:35` (기록 기준으로 바뀜, 이 거울은 아직 통과하나 옛 입력 꼴). 끝나지 않은 호출: `tests/m12-audit2-s14-cmd-record.test.mjs:85`, 대조 `:89` |
-| `M12-8/b-orphan-only-descendants.test.mjs` | 자손도 처음 목록도 아닌 남의 Electron 은 정리 대상 아님 | `tests/m12-8-orphan-only-descendants.test.mjs:14`(넘긴 묶음만 닫고 같은 표지의 묶음 밖 대역은 생존), 대조 `:28`(우두머리·손자 모두 닫힘). 이 거울은 옛 `orphanTargets` 를 써서 이제 실패 |
-| `M12-audit/b-stop-identity.test.mjs` | 명령 줄·실행 자리가 다르면 신호 없음, 대조 "다 맞으면 신호" | `tests/m12-audit-s14-resident-stop-identity.test.mjs:17`(같은 표지·MAB_HOME 의 남의 프로세스 둘이 pid 자리에 있어도 신호 0·생존·종료 1), 대조 `:28`(요청 1회·신호 0), `:35`(다른 s14 폴더 소켓이면 요청 0), `:47`(표지가 다른 감독의 ok 는 끝난 것 아님) |
-| `M12-audit/b-s14-js-anywhere.test.mjs` | 성공한 js 줄이 있으면 통과 아님, 대조 "js 없으면 통과" | `tests/m12-audit-s14-js-anywhere.test.mjs:21`·`:26`(인자를 다시 읽지 않고 mab 기록 name 으로), `:32`(맞는 기록이 없는 줄은 셈 못 함), 대조 `:41`. `tests/m12-audit2-s14-cmd-record.test.mjs:35`·`:66`·`:71`·`:85` |
-| `M12-audit/b-orphan-late-owned.test.mjs` | 늦게 뜬 이 시험 소유 앱은 들고 남의 앱은 빠짐 | `tests/m12-audit-orphan-late-owned.test.mjs:23`(부모를 잃은 손자도 같은 묶음이라 닫힘, 묶음 밖은 그대로), `:44`(숫자 pid·빈 목록은 아무것도 안 닫음), `:54`(환경·MAB_HOME·표지가 같아도 묶음 밖은 안 닫힘) |
-| `M12-audit2/b-s14-stop-no-signal.test.mjs` | stop 은 신호 대신 제어 소켓 `{op:"stop"}` | 요청에 runId 를 실음: `tests/m12-audit2-s14-stop-no-signal.test.mjs:22`(신호·ps 0), `:28`(`{op:"stop",runId}` 1회), `:37`(통로 없음 → 종료 1), `:44`(감독 답에 남은 묶음 수 없음·1 이상이면 통과 아님) |
-| `M12-audit2/c-orphan-marker.test.mjs` | 고아 정리는 정확한 실행 표지로만 | 표지로 고르지 않고 묶음만: `tests/m12-audit2-orphan-marker.test.mjs:21`(옛 표지 고르기 이름 없음), `:25`·`:29`(controlReply runId 정확 일치), `:34`(비슷한 runId 의 ok 는 끝난 것 아님), `:40`(정확한 표지의 묶음 밖은 안 닫힘) |
-
-- 앞서 적었던 "`M12-audit2/c-orphan-marker.test.mjs:56` 거울 반쪽" 은 그 파일 전체가 위 줄로 물러나 따로 두지 않는다.
+| `M12-6/s14-orphan.test.mjs` | 감독 중단 뒤 띄운 앱이 남지 않음(정리 대상은 이 시험 것만) | 앱을 띄우는 길이 없음 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음) |
+| `M12-8/b-stop-pid-verify.test.mjs` | 시작 시각 null 이면 신호 없음 | stop 이 아무것도 하지 않음, 신호 0 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음) |
+| `M12-8/b-s14-count-script.test.mjs` | js 대본 안 걸음을 못 세면 통과로 내지 않음 | 셈 순수 함수는 남음: `tests/m12-8-s14-count-script.test.mjs:28`, 대조 `:35` (이 거울은 아직 통과하나 옛 입력 꼴) |
+| `M12-8/b-orphan-only-descendants.test.mjs` | 자손도 처음 목록도 아닌 남의 Electron 은 정리 대상 아님 | 정리할 것을 띄우지 않고 남의 것을 찾지 않음 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음). 시험 마무리는 자기 손잡이만: `tests/helpers/own-procs.mjs` `cleanupOwn`, `.rail/check/M12-audit4/b-teardown-no-signal-after-close.test.mjs` |
+| `M12-audit/b-stop-identity.test.mjs` | 명령 줄·실행 자리가 다르면 신호 없음 | stop 이 아무것도 끝내지 않음, 신호 0 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음) |
+| `M12-audit/b-s14-js-anywhere.test.mjs` | 성공한 js 줄이 있으면 통과 아님 | 셈 순수 함수는 남음: `tests/m12-audit-s14-js-anywhere.test.mjs:21`·`:26`·`:32`, 대조 `:41`, mab 기록 `tests/m12-audit2-s14-cmd-record.test.mjs:35`·`:46` |
+| `M12-audit/b-orphan-late-owned.test.mjs` | 늦게 뜬 이 시험 소유 앱은 들고 남의 앱은 빠짐 | 앱을 띄우지 않음 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음) |
+| `M12-audit2/b-s14-stop-no-signal.test.mjs` | stop 은 신호 대신 제어 소켓 | stop 은 소켓도 신호도 쓰지 않음 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음) |
+| `M12-audit2/c-orphan-marker.test.mjs` | 고아 정리는 정확한 실행 표지로만 | 표지로 고를 것이 없음 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음) |
+| `M12-audit3b/a-no-scan.test.mjs` | stop 이 ps·신호를 안 씀, 도우미가 ps 를 안 씀, 묶음 밖 대역 생존 | 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음). 도우미 `tests/helpers/orphan-targets.mjs` 지움(`.rail/check/M12-audit4b/a-s14-off.test.mjs:110`) |
+| `M12-audit3b/b-group-close.test.mjs` | spawnGroup·closeGroup 이 묶음 전체를 닫음 | 묶음을 띄우는 길이 없음 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음) |
+| `M12-audit3b/c-stop-runid.test.mjs` | 표지가 다른 감독은 끝내지 않음 | stop 이 아무것도 끝내지 않음 — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음) |
+| `M12-audit3b/d-pending-uncounted.test.mjs` | 끝나지 않은 호출은 셈 못 함 | 감싸개가 호출을 대신하지 않음(`_wrap` 꺼짐) — 감싸개 꺼짐: `tests/m12-6-s14-pure.test.mjs:132`(start·stop·_supervise·_wrap 이 종료 2·`[feature_off]`·자식 0·신호 0·소켓 0) · `.rail/check/M12-audit4b/a-s14-off.test.mjs:60`·`:66`·`:72`(띄우지도 신호도 소켓도 파일도 없음)·`:86`(프로세스를 띄우거나 닫는 이름을 내보내지 않음). 셈 함수 `missingStarted` 는 남음 |
+| `M12-audit3b/e-orphan-helper-group.test.mjs` | 시험 도우미도 자기 묶음만 닫음 | 도우미 지움, 마무리는 `tests/helpers/own-procs.mjs` `cleanupOwn`(이미 끝난 손잡이에 신호 없음): `.rail/check/M12-audit4/b-teardown-no-signal-after-close.test.mjs` |
 
 ## 주인 없음 되찾기 꺼짐 (주인 결정 2026-12-10, 끝냄 되찾기만 남음, 설계는 docs/NEXT.md)
 

@@ -32,6 +32,13 @@ test('감싸개 인자 읽기: 명령 이름·하위 명령만, 넣은 글은 �
   assert.equal(parseWrapArgs(['--tab', 't1', 'get', 'text', 'body']).sub, 'text')
 })
 
+test('감싸개 인자 읽기: 값 있는 옵션의 값은 위치 인자가 아니다 (m12-6-fix-orphan 에서 옮김)', () => {
+  const a = parseWrapArgs(['--timeout-ms', '60000', 'fill', '#note', 'AAA'])
+  assert.equal(a.name, 'fill')
+  assert.equal(a.key, parseWrapArgs(['fill', '#note', 'AAA']).key)
+  assert.equal(parseWrapArgs(['--tab', 't1', 'wait-human', '--timeout-ms', '5000']).name, 'wait-human')
+})
+
 test('감싸개 인자 읽기: js 인자 속 --help·-h 글자는 판정에 쓰이지 않는다(js 인지는 mab 기록 name 으로)', () => {
   const a = parseWrapArgs(['js', '-e', 'return 1 //', '--help'])
   assert.equal(a.name, 'js')
@@ -117,4 +124,23 @@ test('일 글·예시 안내에 회사 주소·계정 값이 없다(가짜 계�
   }
   assert.ok(texts[0].includes('skill sim') && texts[0].includes('wait-human') && texts[0].includes('사람 몫'))
   assert.ok(Buffer.byteLength(texts[1]) < 4000)
+})
+
+// ── 긴 일 감싸개는 이번 판에서 꺼짐(주인 결정 2026-12-10, M12-audit4b). 옛 시험(앱·감독 띄우기, stop·묶음 닫기, 신호)을 대신해 "꺼짐"을 본다.
+// 기록만 하는 가짜 child_process·process.kill·net(.rail/check/M12-audit4b/audit4b-preload.mjs) 아래에서 돌려, 신호·자식·소켓이 0 임을 본다.
+const PRELOAD = path.join(root, '.rail/check/M12-audit4b/audit4b-preload.mjs')
+test('꺼짐: start·stop·_supervise·_wrap 은 종료 2·표준 오류 한 줄 [feature_off]·자식 0·신호 0·소켓 0 (남의 프로세스에 신호를 보내지 않음)', () => {
+  for (const args of [['start'], ['start', '--items', 'abc'], ['stop'], ['stop', '--dir', os.tmpdir()], ['_supervise', os.tmpdir(), '20', '30', '3'], ['_wrap', '--help']]) {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'm126off-'))
+    const blog = path.join(base, 'b.log')
+    try {
+      const r = spawnSync(process.execPath, ['--import', PRELOAD, path.join(root, 'scripts/s14-run.mjs'), ...args], { cwd: base, encoding: 'utf8', timeout: 20000, env: { ...process.env, B_LOG: blog, MAB_HOME: path.join(base, 'home'), MAB_TEST_MODE: '1', MAB_QUIET: '1', MAB_S14_POINTER: path.join(base, 'ptr') } })
+      assert.equal(r.status, 2, `${args[0]}: ${r.stderr}`)
+      assert.equal(r.stdout, '')
+      assert.equal(r.stderr.split('\n').filter((l) => l.trim()).length, 1)
+      assert.match(r.stderr, /\[feature_off\]/)
+      assert.equal(fs.existsSync(blog), false, `${args[0]}: 자식·신호·소켓 기록이 있음`)
+      assert.deepEqual(fs.readdirSync(base).sort(), [], `${args[0]}: 새 파일이 생김`)
+    } finally { fs.rmSync(base, { recursive: true, force: true }) }
+  }
 })

@@ -68,7 +68,9 @@ export function parseArgs(argv, env = process.env) {
     let args = rest.slice(1)
     let timeoutMs
     // 상주 실행(--keep·--stop·--list)은 이번 판에서 꺼 둠(주인 결정 2026-12-10, docs/NEXT.md). 앱에 닿기 전에 거절한다.
-    if (args.slice(0, args.indexOf('-e') < 0 ? 6 : args.indexOf('-e')).some((a) => ['--keep', '--stop', '--list'].includes(a))) return { error: "상주 실행(mab js --keep·--stop·--list)은 이번 판에서 꺼 둔 기능입니다. 쓰는 법: mab js -e '<코드>' (한 번 호출)", code: 'feature_off' }
+    // -e 다음 한 칸은 코드 글이라 옵션이 아니다. 그 밖 어느 자리든 --keep·--stop·--list(와 =값 꼴)는 거절한다.
+    const eAt = args.indexOf('-e')
+    if (args.some((a, k) => !(eAt >= 0 && k === eAt + 1) && /^--(keep|stop|list)(=|$)/.test(a))) return { error: "상주 실행(mab js --keep·--stop·--list)은 이번 판에서 꺼 둔 기능입니다. 쓰는 법: mab js -e '<코드>' (한 번 호출)", code: 'feature_off' }
     const i = args.findIndex((a) => a === '--timeout-ms' || a.startsWith('--timeout-ms='))
     if (i === 0) {
       const raw = args[i].includes('=') ? args[i].slice(args[i].indexOf('=') + 1) : args[i + 1]
@@ -212,16 +214,18 @@ export function commandNameOf(argv) {
   }
   const first = argv[i] === undefined ? '' : String(argv[i])
   const name = first === '' || first === '--help' || first === '-h' || first === 'help' ? 'help' : first
-  return KNOWN_NAMES.has(name) ? name : OTHER
+  return nameOf(name)
 }
 
 // M12-audit3 #4: 기록의 name·code 는 고정 낱말만 적는다(모르는 글은 OTHER). 입력 글이 기록으로 새지 않게.
-export const OTHER = 'other'
+const OTHER = 'other'
 // 이름: mab 가 직접 해석하는 첫 낱말 + 엔진 명령 분류표(strict.mjs COMMANDS)의 이름들. 새 명령이 분류표에 생기면 같이 는다.
-export const KNOWN_NAMES = new Set(['help', 'js', 'skill', 'login', 'space', 'tab', 'wait-human', 'handoff', 'takeover', ...Object.keys(COMMANDS)])
+// 낱말 목록은 이 모듈 안에서만 보이고 내보내지 않는 얼린 배열이다(바깥에서 바꿀 길 없음).
+const knownNames = Object.freeze(['help', 'js', 'skill', 'login', 'space', 'tab', 'wait-human', 'handoff', 'takeover', ...Object.keys(COMMANDS)])
 // 코드: mab·앱·스크립트 실행기가 실제로 내는 오류 코드(commands·mab·script·앱 쪽 code 글)
-export const KNOWN_CODES = new Set(['ambiguous', 'app_down', 'app_timeout', 'bad_reply', 'command_timeout', 'dialog_changed', 'dialog_lock_busy', 'dialog_open', 'doc_changed', 'download_pending', 'engine_error', 'eval_timeout', 'feature_off', 'human_turn', 'leave_blocked', 'login_forget_failed', 'login_keep_off', 'nav_timeout', 'navigating', 'need_tab', 'no_dialog', 'no_option', 'no_tab', 'not_found', 'not_found_quiet', 'not_ready', 'not_reclaimable', 'save_failed', 'script_error', 'script_timeout', 'script_unreadable', 'secret_input', 'secret_script', 'secret_unreadable', 'select_mismatch', 'site_bad', 'site_not_found', 'strict_tab', 'tab_limit', 'tab_open_failed', 'unreadable', 'unsupported', 'usage', 'wait_timeout'])
-export const recordCode = (c) => (c === null ? null : KNOWN_CODES.has(c) ? c : OTHER)
+const knownCodes = Object.freeze(['ambiguous', 'app_down', 'app_timeout', 'bad_reply', 'command_timeout', 'dialog_changed', 'dialog_lock_busy', 'dialog_open', 'doc_changed', 'download_pending', 'engine_error', 'eval_timeout', 'feature_off', 'human_turn', 'leave_blocked', 'login_forget_failed', 'login_keep_off', 'nav_timeout', 'navigating', 'need_tab', 'no_dialog', 'no_option', 'no_tab', 'not_found', 'not_found_quiet', 'not_ready', 'not_reclaimable', 'save_failed', 'script_error', 'script_timeout', 'script_unreadable', 'secret_input', 'secret_script', 'secret_unreadable', 'select_mismatch', 'site_bad', 'site_not_found', 'strict_tab', 'tab_limit', 'tab_open_failed', 'unreadable', 'unsupported', 'usage', 'wait_timeout'])
+const nameOf = (n) => (knownNames.includes(n) ? n : OTHER)
+export const recordCode = (c) => (c === null ? null : knownCodes.includes(c) ? c : OTHER)
 
 // 환경 변수 MAB_CMD_RECORD=<파일> 이 있을 때만, 어떤 길로 끝나든 {name, code, exit} 한 줄을 0600 으로 덧붙인다(인자·값·출력 글은 넣지 않는다: 비밀 통로가 되지 않게). 쓰기 실패는 무시.
 function appendRecord(file, name, code, exit) {
