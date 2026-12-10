@@ -16,7 +16,6 @@ export const HELP = `mab — my-agent-browser 를 명령줄로 조종합니다 (
   mab --tab <id> handoff [메모] | takeover  이 탭을 사람에게 넘김(띠에 메모) | 스스로 넘긴 탭을 되찾음
   mab login forget                      (사람용) 앱이 남긴 내 로그인을 지움. 열린 탭 로그인은 그대로
   mab js [--timeout-ms <ms>] [파일 | -e '<코드>' | 표준 입력]  스크립트 한 번에 여러 동작 (tab("t3"), newTab(주소), tabs())
-  mab js --keep <이름> [--space s2] -e '<코드>' | --stop <이름> | --list  이름 붙인 상주 실행(호출 사이 변수가 이어짐, 한 작업 공간에 묶임)
 
   로그인한 탭(mab tab list 에 strict)은 읽기(snapshot·get text)와 동작(click·fill·open·wait …)만 됨. eval·쿠키·저장소·get html 은 strict_tab 으로 거절 — snapshot·get text 로 하세요
   동작 답에는 일이 있을 때만 receipt 가 붙음: popups(새 창이 된 탭 id), dialog(떠 있는 대화 상자), url(바뀐 주소), downloads
@@ -66,26 +65,8 @@ export function parseArgs(argv, env = process.env) {
   if (rest[0] === 'js') {
     let args = rest.slice(1)
     let timeoutMs
-    // M12-4: 이름 붙인 상주 실행 — mab js --keep <이름> [--space <s>] [--timeout-ms n] (-e '<코드>' | 파일 | 표준 입력) | --stop <이름> | --list
-    if (args.slice(0, args.indexOf('-e') < 0 ? 6 : args.indexOf('-e')).some((a) => ['--keep', '--stop', '--list'].includes(a))) {
-      const R = { script: null }
-      const usage = { error: '쓰는 법: mab js --keep <이름> [--space <작업 공간>] [--timeout-ms <ms>] [파일 | -e \'<코드>\'] | mab js --stop <이름> | mab js --list' }
-      let k = 0
-      for (; k < args.length; k++) {
-        const a = args[k]
-        const val = () => (args[k + 1] !== undefined && !args[k + 1].startsWith('-') ? args[++k] : null)
-        if (a === '--keep' || a === '--stop') { R[a.slice(2)] = val(); if (R[a.slice(2)] === null) return usage }
-        else if (a === '--list') R.list = true
-        else if (a === '--space') { R.space = val(); if (R.space === null || !/^[A-Za-z0-9_-]{1,16}$/.test(R.space)) return usage }
-        else if (a === '--timeout-ms') { const v = args[++k]; R.timeoutMs = Number(v); if (v === undefined || v.trim() === '' || !Number.isFinite(R.timeoutMs) || R.timeoutMs <= 0) return usage }
-        else break
-      }
-      const modes = [R.keep, R.stop, R.list].filter((x) => x !== undefined).length
-      if (modes !== 1) return usage
-      const more = args.slice(k)
-      if ((R.stop !== undefined || R.list) && (more.length || R.space || R.timeoutMs)) return usage
-      return { resident: R, scriptArgs: more, session }
-    }
+    // 상주 실행(--keep·--stop·--list)은 이번 판에서 꺼 둠(주인 결정 2026-12-10, docs/NEXT.md). 앱에 닿기 전에 거절한다.
+    if (args.slice(0, args.indexOf('-e') < 0 ? 6 : args.indexOf('-e')).some((a) => ['--keep', '--stop', '--list'].includes(a))) return { error: "상주 실행(mab js --keep·--stop·--list)은 이번 판에서 꺼 둔 기능입니다. 쓰는 법: mab js -e '<코드>' (한 번 호출)", code: 'feature_off' }
     const i = args.findIndex((a) => a === '--timeout-ms' || a.startsWith('--timeout-ms='))
     if (i === 0) {
       const raw = args[i].includes('=') ? args[i].slice(args[i].indexOf('=') + 1) : args[i + 1]
@@ -228,20 +209,7 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     const names = sl.ok && Array.isArray(sl.data?.names) ? sl.data.names.filter((n) => typeof n === 'string') : []
     return out.write(SKILL + siteListLine(names)), 0
   }
-  if (p.error) return err.write(`mab: ${p.error.split('\n')[0]} ${errorTail({ code: p.error === NEED_TAB ? 'need_tab' : 'usage' })}\n`), 2
-  if (p.resident) {
-    const { runResident } = await import('./resident.mjs')
-    const R = p.resident
-    if (R.keep !== undefined) {
-      try {
-        const { readScript } = await import('./script.mjs')
-        R.code = readScript(p.scriptArgs)
-      } catch (e) {
-        return err.write(`mab js: 스크립트를 읽지 못했습니다 (${String(e.message).replace(/\s*[\r\n]+\s*/g, ' ')}) [script_unreadable]\n`), 2
-      }
-    }
-    return runResident(R, { out, err })
-  }
+  if (p.error) return err.write(`mab: ${p.error.split('\n')[0]} ${errorTail({ code: p.code ?? (p.error === NEED_TAB ? 'need_tab' : 'usage') })}\n`), 2
   if (p.script) {
     const { readScript, runScript } = await import('./script.mjs')
     let code

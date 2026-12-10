@@ -1201,12 +1201,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   // 칸 안 ref 를 누르러 칸을 도는 동안 사람 차례·대화 상자가 생겼는지: 엔진 바로 앞에서 한 번 더 본다(M8-8 과 같은 약속)
   // D-19 가(엔진 직전 한 자리): 사람 차례·대화 상자에 더해, 로그인 안 한 탭에서만 되는 명령(gctx.guarded)은 문서 세대와 엄격 표지도 다시 본다(D-18). 엄격 감지 함수는 부르기만 한다.
   const recheckFrameSend = (id, v, helper, gctx) => {
-    // M12-8 must 4: 상주 실행(bind)의 묶기·엄격 검사와 --label 의 엄격 거절도 엔진 직전 이 한 자리에서 다시 본다(자물쇠를 기다리는 사이 바뀐 탭)
-    if (gctx?.bind !== undefined) {
-      const bt = tabs.get?.(id)
-      if (bt && bt.space !== gctx.bind) return { code: 'bind_outside', error: `탭 ${id} 는 묶인 작업 공간(${gctx.bind}) 밖입니다` }
-      if (tabs.strictOf?.(id) || localStrict.has(id)) return { code: 'strict_tab', error: `탭 ${id} 는 로그인한 탭이라 상주 실행이 더 닿지 못합니다. 상주 실행을 끄고(mab js --stop <이름>) 사람 차례로 두세요` }
-    }
+    // M12-8 must 4: --label 의 엄격 거절도 엔진 직전 이 한 자리에서 다시 본다(자물쇠를 기다리는 사이 바뀐 탭)
     if (gctx?.label && (tabs.strictOf?.(id) || localStrict.has(id))) return { code: 'strict_tab', error: `탭 ${id} 는 로그인한 탭이라 --label 이 붙은 동작을 보내지 않았습니다` }
     if (gctx?.guarded && !gctx.strict && ((docGen(id) !== gctx.gen) || tabs.strictOf?.(id) || localStrict.has(id))) return { code: 'doc_changed', error: DOC_CHANGED_TEXT }
     if (!helper && tabs.humanTurnOf?.(id) && !HUMAN_TURN_OK.has(v[0])) return { code: 'human_turn', error: humanTurnMessage(id, tabs.humanTurnOf?.(id)?.reason) }
@@ -1733,10 +1728,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
           if (docGen(id) !== genNow) return changed
         }
       }
-      const reqGate = { ...(req.bind !== undefined ? { bind: req.bind } : {}), ...(typeof req.label === 'string' && req.label.trim() && origLabelCmd ? { label: true } : {}) } // M12-audit must 2: label 유무는 사용자가 낸 원래 명령(req.args) 기준 — 선택자가 find 로 바뀐 뒤 이름이 아니다
-      // M12-audit must 3: 앱이 엔진 없이 직접 쓰는 길(prompt 글·pick 파일 넣기)은 쓰는 바로 앞에서 상주 묶기를 다시 본다
-      const bindGone = () => req.bind !== undefined && tabs.get?.(id)?.space !== req.bind
-      const BIND_GONE = { code: 'bind_outside', error: `탭 ${id} 는 묶인 작업 공간(${req.bind}) 밖입니다` }
+      const reqGate = { ...(typeof req.label === 'string' && req.label.trim() && origLabelCmd ? { label: true } : {}) } // M12-audit must 2: label 유무는 사용자가 낸 원래 명령(req.args) 기준 — 선택자가 find 로 바뀐 뒤 이름이 아니다
       let selectVerify = null
       const guarded0 = classify(args, view).tier !== 'allow' || (view[0] === 'get' && view[1] === 'value') // M11-7 must 6: 허용 등급은 사용자가 낸 원래 명령 기준(select --index 를 값 select 로 바꾼 뒤에도 같다)
       // M11-2(G25): select 의 --index 풀기와 없는 항목 목록. 로그인한 탭은 위 분류표에서 이미 거절됐다(--index 는 표 밖 옵션). 항목은 <select> 요소의 option 만 읽는다.
@@ -1777,7 +1769,6 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
         else if (args[1] === 'accept' || args[1] === 'dismiss') {
           // 글 넣기는 탭 독점 안에서, 보내기 직전 엄격 표지·사람 차례·문서 세대를 다시 본다(must 3: 모든 넣기를 한 자리에서)
           const send = async () => {
-            if (bindGone()) return { stop: BIND_GONE }
             if (dialogText) {
               const h = tabs.humanTurnOf?.(id)
               if (tabs.strictOf?.(id) || localStrict.has(id) || (h && h.reason !== 'handoff' && !helperAllowed(req, id))) return { stop: { code: 'strict_tab', error: PROMPT_TEXT_STRICT_MSG } }
@@ -1812,8 +1803,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
             if (pr.success) {
               const ev = await tabs.chooserWait(id, tok, 3000)
               const h = tabs.humanTurnOf?.(id)
-              if (ev && bindGone()) pr = { success: false, data: null, mabCode: BIND_GONE.code, error: BIND_GONE.error }
-              else if (!ev) pr = { success: false, data: null, mabCode: 'no_chooser', error: `누른 곳이 파일 고르기 창을 열지 않았습니다(${files.length}개 파일은 넣지 않음). 누를 곳이 올리기 단추인지 snapshot 으로 보세요. input[type=file] 자체에는 upload <칸> <파일> 을 씁니다` }
+              if (!ev) pr = { success: false, data: null, mabCode: 'no_chooser', error: `누른 곳이 파일 고르기 창을 열지 않았습니다(${files.length}개 파일은 넣지 않음). 누를 곳이 올리기 단추인지 snapshot 으로 보세요. input[type=file] 자체에는 upload <칸> <파일> 을 씁니다` }
               else if (!strict && (tabs.strictOf?.(id) || localStrict.has(id))) pr = { success: false, data: null, mabCode: 'strict_tab', error: '누르는 사이 이 탭이 로그인한 탭이 되어 파일을 넣지 않았습니다' }
               else if (!helperAllowed(req, id) && h) pr = { success: false, data: null, mabCode: 'human_turn', error: humanTurnMessage(id, h.reason) }
               else if (docGen(id) !== genNow) pr = { success: false, data: null, mabCode: 'doc_changed', error: DOC_CHANGED_TEXT }
@@ -2000,32 +1990,9 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   const notReadySince = new Map() // 탭 id → not_ready 를 처음 낸 때
   const notReadyHintMs = () => { const n = Number(process.env.MAB_NOT_READY_HINT_MS); return Number.isFinite(n) && n >= 0 && process.env.MAB_NOT_READY_HINT_MS ? n : 5000 }
   const tabOpenFailed = (e) => ({ ok: false, code: 'tab_open_failed', error: `탭을 열지 못해 만든 것을 모두 치웠습니다(${oneLine(String(e?.message ?? e)).slice(0, 120)}). 같은 명령을 다시 하세요` })
-  // M12-4(G39): 상주 실행이 보내는 요청의 묶기 검사. 앱이 직접 판정한다(엄격 감지는 strictOf·localStrict 를 부르기만).
-  // 묶인 작업 공간 밖 탭·작업 공간, 목록 밖 요청은 거절하고, 묶인 탭이 로그인한 탭이 되면 그 뒤 호출은 모두 거절한다.
-  const BIND_OPS = new Set(['run', 'wait-human', 'handoff', 'takeover', 'tab-create', 'tab-list', 'space-list', 'tab-close', 'tab-show', 'tab-release', 'tab-adopt', 'space-finish'])
-  const bindCheck = (req) => {
-    const b = req.bind
-    const fail = (code, error, tab) => ({ ok: false, code, error, ...(tab ? { tab } : {}) })
-    if (typeof b !== 'string' || !spaces.get(b)) return fail('bind_outside', '묶인 작업 공간이 없습니다(끝났거나 앱이 다시 떴음). 상주 실행을 끄고(mab js --stop <이름>) 새로 시작하세요')
-    if (!BIND_OPS.has(req.op)) return fail('bind_outside', '묶인 상주 실행에서는 쓸 수 없는 요청입니다')
-    if (req.op === 'tab-list' || req.op === 'space-list') return null
-    if (req.op === 'tab-create' || req.op === 'space-finish' || req.op === 'tab-adopt') {
-      if (req.space !== b) return fail('bind_outside', `묶인 작업 공간(${b}) 밖에는 닿을 수 없습니다`)
-      if (req.op !== 'tab-adopt') return null
-    }
-    const id = typeof req.tab === 'string' ? req.tab.trim() : ''
-    if (!id) return null // 탭 없는 요청은 안쪽이 거절한다
-    const t = tabs.get?.(id)
-    if (!t) return null
-    if (req.op !== 'tab-adopt' && t.space !== b) return fail('bind_outside', `탭 ${id} 는 묶인 작업 공간(${b}) 밖입니다`, id)
-    if (tabs.strictOf?.(id) || localStrict.has(id)) return fail('strict_tab', `탭 ${id} 는 로그인한 탭이라 상주 실행이 더 닿지 못합니다. 상주 실행을 끄고(mab js --stop <이름>) 사람 차례로 두세요`, id)
-    return null
-  }
   return async function handle(req) {
-    if (req && req.bind !== undefined) {
-      const refused = bindCheck(req)
-      if (refused) return refused
-    }
+    // 상주 실행은 이번 판에서 꺼 둠(주인 결정 2026-12-10): bind 가 붙은 요청은 무엇이든 엔진·탭 동작 없이 여기서 거절한다.
+    if (req && req.bind !== undefined) return { ok: false, code: 'feature_off', error: "상주 실행은 이번 판에서 꺼 둔 기능입니다. 대신 mab js -e '<코드>' 로 한 번 호출하세요" }
     // M12-2: 그 작업 공간이나 그 탭에 닿는 명령이 도는 동안 작업 공간은 살아 있고, 시작·끝 때 마지막 활동을 갱신한다.
     const t = typeof req?.tab === 'string' ? tabs.get?.(req.tab.trim()) : null
     const ends = [...new Set([req?.space, req?.into, t?.space].filter((x) => typeof x === 'string'))].map((x) => spaces.begin(x))

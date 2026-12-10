@@ -13,7 +13,7 @@
 ## 코드 지도
 - `src/main/` 앱: 창·탭 줄·사람 차례 띠(main, tabbar.*), 탭·다리·대화 상자·풀림·엄격 표지(tabs·tab-preload), 소켓(server), 요청·거절·가림·한도(commands), 칸 잇기·화면 안 자르기·엔진 직전 확인(frames), 엄격 분류표(strict), 엔진·데몬(engine), 내려받기·작업 공간·되찾기·로그인 유지(downloads·spaces·login-keep), 맥 자리(paths) — `.claude/rules/`
 - `src/vendor/orca/` Orca 다리 11파일(토큰 127.0.0.1 웹소켓 ↔ 탭 디버거) — `.claude/rules/bridge.md`
-- `src/cli/` `mab`, `mab js`(script), 상주 실행(resident), `mab skill`(skill, 8KB 이하) — rules/spaces-resident
+- `src/cli/` `mab`, `mab js`(script, 상주 실행 `--keep` 은 꺼짐), `mab skill`(skill, 8KB 이하) — rules/spaces-resident
 - `scripts/` 과제(`run-tasks`+`tasks`)·ego 비교(`compare`)·긴 일 감싸개(`s14-run`)·흉내 사이트(`intranet-sim/`, 가짜 계정은 `accounts.json` 에만)·비밀 훑기
 - 흐름: `mab --tab t2 click …` → `mab.sock` → commands(분류표·가림) → frames(rawRun 확인) → engine(환경 변수로 다리 주소) → 탭 다리 → 페이지
 - 약속: 다리는 127.0.0.1+64자 토큰, 없으면 404, Origin 403, 다리 주소는 엔진 인자·mab 답에 없다 (tests/bridge, cli, run-guard)
@@ -26,7 +26,7 @@
 - 약속(D-14): 60초 넘게 멈춘 명령 없음(`nav_timeout`·`navigating`·`eval_timeout`·`leave_blocked`·`command_timeout`) (tests/m8-*, checks/T-06.mjs)
 - 약속(D-15·D-16·D-19): 칸 글·머리말·안내 줄·`loc=`·후보도 관문으로 가린 뒤 자르고, 칸이 바뀐 ref·여러 개 걸린 선택자는 아무것도 안 누름, 사람 차례·대화 상자·값 넣는 대상 칸은 엔진 직전 rawRun 한 자리(넣기는 탭 독점)에서 다시 봄 (tests/m9-*, m10-*, checks/T-07.mjs)
 - 약속(S13): 실패는 한 줄+`[code]`·바른 꼴, 명령 중 파일 고르기는 가로챔, 로그인한 탭은 `--index`·`--clip`·pick·prompt 글 거절, prompt 글도 한 자리 (tests/m11-*)
-- 약속(S14·D-17): 사이트 안내는 앱 자리에만·관문 지나서, 로그인한 탭은 `--label`·상주 묶기 거절(엔진 직전 다시 봄) (tests/m12-*)
+- 약속(S14·D-17): 사이트 안내는 앱 자리에만·관문 지나서, 로그인한 탭은 `--label` 거절(엔진 직전 다시 봄), 상주 실행은 `feature_off` (tests/m12-*)
 - 새 층은 운영체제를 모르게. 맥 가정은 paths.mjs·engine.mjs 엔진 패키지 이름에만. 결정은 docs/PLAN.md
 
 ## 이 레포에서 배운 규칙

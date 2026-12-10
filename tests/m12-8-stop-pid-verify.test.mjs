@@ -8,7 +8,6 @@
 import assert from 'node:assert/strict'
 import cp from 'node:child_process'
 import fs from 'node:fs'
-import { syncBuiltinESMExports } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -51,56 +50,4 @@ test('대조: s14 stop 은 기록과 시작 시각이 맞으면(명령 줄·앱 
   assert.ok(sent(ok.sigs, SUP) >= 1, `맞는데 신호가 없음: ${JSON.stringify(ok.sigs)} ${ok.r.stderr.slice(-200)}`)
   const bad = s14Stop({ good: true, supLstart: LSTART, eleLstart: LSTART, psLstart: { [SUP]: 'Tue Dec  8 11:11:11 2026', [ELE]: 'Tue Dec  8 11:11:11 2026' } })
   assert.equal(sent(bad.sigs, SUP) + sent(bad.sigs, ELE), 0)
-})
-
-// ── ② 상주 stop ──
-// 가짜 ps: 시험 시작 뒤 MATCH_MS 동안은 이 이름의 상주 실행 명령 줄·시작 시각, 그 뒤에는 다른 프로세스(pid 재사용)로 답한다.
-// 맨 앞 확인(t≈0)은 통과하고 신호 직전(상주 stop 이 최대 2초 기다린 뒤)에는 다르게 보인다. 확인을 어디에 두든 신호 직전에 다시 보면 0회가 된다.
-const FAKE = 987603
-const MATCH_MS = 600
-const realKill = process.kill.bind(process)
-const realExecFileSync = cp.execFileSync
-const killed = []
-let tStart = 0
-let driftCmd = true
-process.kill = (pid, sig = 0) => {
-  if (pid !== FAKE) return realKill(pid, sig)
-  if (sig === 0) { if (killed.length) { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e } return true }
-  killed.push({ pid, sig: String(sig) })
-  return true
-}
-cp.execFileSync = (file, args, opts) => {
-  if (file === 'ps' && args?.includes(String(FAKE))) {
-    const same = !driftCmd || Date.now() - tStart < MATCH_MS
-    if (args.includes('command=')) return same ? `node ${root}/src/cli/resident.mjs --serve rr sp1 MAB_HOME=${process.env.MAB_HOME}\n` : '/usr/sbin/cfprefsd agent\n'
-    if (args.includes('lstart=')) return same ? LSTART + '\n' : 'Tue Dec  8 11:11:11 2026\n'
-    const e = new Error('ps 형식 모름(가짜)'); throw e
-  }
-  return realExecFileSync(file, args, opts)
-}
-syncBuiltinESMExports()
-process.env.MAB_HOME = fs.mkdtempSync('/tmp/b7r-')
-const { runResident } = await import(path.join(root, 'src/cli/resident.mjs'))
-process.on('exit', () => { process.kill = realKill; try { fs.rmSync(process.env.MAB_HOME, { recursive: true, force: true }) } catch {} }) // test.after 는 쓰지 않는다(이 파일에서 첫 시험 전에 돌아 가짜가 풀렸다)
-
-async function residentStop(drift) {
-  fs.mkdirSync(path.join(process.env.MAB_HOME, 'res'), { recursive: true, mode: 0o700 })
-  // lstart 칸 이름은 모른다(지금 메타에는 없음): 흔한 이름을 모두 적어 둔다. 지금 코드는 어느 것도 읽지 않는다.
-  fs.writeFileSync(path.join(process.env.MAB_HOME, 'res', 'rr.json'), JSON.stringify({ name: 'rr', space: 'sp1', pid: FAKE, at: Date.now(), lstart: LSTART, startedAt: LSTART, started: LSTART, home: process.env.MAB_HOME, mabHome: process.env.MAB_HOME }), { mode: 0o600 })
-  killed.length = 0; driftCmd = drift; tStart = Date.now()
-  const out = { s: '', write(x) { out.s += x } }
-  const err = { s: '', write(x) { err.s += x } }
-  const code = await runResident({ stop: 'rr' }, { out, err })
-  return { code, killed: [...killed], out: out.s, err: err.s }
-}
-
-test('상주 stop: 신호 직전에 명령 줄·시작 시각이 기록과 다르면 신호를 보내지 않는다', { timeout: 30_000 }, async () => {
-  const r = await residentStop(true)
-  assert.equal(r.killed.length, 0, `다른 프로세스로 바뀐 pid 에 신호를 보냄: ${JSON.stringify(r.killed)}`)
-})
-
-test('대조: 상주 stop 은 기록과 같은 프로세스면(명령 줄·앱 자리까지 맞으면) SIGKILL 을 한 번 보낸다', { timeout: 30_000 }, async () => {
-  const r = await residentStop(false)
-  assert.equal(r.killed.length, 1, JSON.stringify(r))
-  assert.equal(r.killed[0].pid, FAKE)
 })
