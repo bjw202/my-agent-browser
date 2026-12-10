@@ -1,0 +1,51 @@
+{
+  "must": [
+    {
+      "what": "명시한 엔진 소켓 폴더가 기본 앱의 폴더와 같아도 임시 앱의 시작·종료 sweep이 주인 세션을 닫는다. 스크립트의 사전 검사도 값의 유무만 본다. 자동으로 정한 폴더도 기존 심볼릭 링크를 따라가므로 이름이 다르다는 것만으로 격리되지는 않는다.",
+      "where": "src/main/paths.mjs:59–64; src/main/engine.mjs:69–76,149–157; src/main/main.mjs:96–99,124–128; scripts/runner-guard.mjs:6–9",
+      "repro": "정적 대조. 서로 다른 두 가상 앱 자리를 두고 임시 앱의 MAB_ENGINE_SOCKET_DIR에 다른 앱의 엔진 폴더나 그 별칭을 준다. 임시 앱의 Engine 생성자가 받아들인 경로에서 sweep이 세션 전체를 닫는다. 명시값을 빼더라도 임시 앱의 해시 폴더가 다른 앱의 폴더를 가리키는 기존 링크라면 mkdir·chmod 모두 대상을 따라간다. 실제 앱이나 소켓으로 실행하지 않았다."
+    },
+    {
+      "what": "명시한 기본 MAB_HOME과 생략한 기본 MAB_HOME이 같은 엔진 폴더와 CLI 소켓을 쓰면서 Electron의 단일 인스턴스 잠금 경로는 달라질 수 있다. 대소문자를 구별하는 macOS 볼륨에서는 별개 앱 폴더도 같은 해시나 기본 경로로 합쳐진다.",
+      "where": "src/main/paths.mjs:13–29,42–45,55–64; src/main/main.mjs:41–44,97–98,134–142; src/main/server.mjs:10–16",
+      "repro": "정적 대조. 첫 실행은 MAB_HOME을 생략하고 두 번째는 같은 기본 경로를 명시한다. 기본 경로를 가리키는 심볼릭 링크, 같은 cwd 기준 상대 표기, 끝 빗금도 기본으로 판정한다. 두 번째 실행만 Electron userData에 electron 하위 폴더를 강제하므로 첫 실행의 잠금과 분리된 채 같은 엔진 폴더를 sweep하고 같은 CLI 소켓을 지울 수 있다. 별도로 대소문자 구별 볼륨의 기본 자리와 그 대소문자만 바꾼 별개 자리를 대조하면 29줄에서 둘이 합쳐진다."
+    },
+    {
+      "what": "명시한 상대 엔진 소켓 경로는 호출별 cwd에서 다른 폴더를 뜻한다. 앱의 시작·종료 sweep과 세 스크립트가 같은 함수를 호출해도 다른 데몬 집합을 볼 수 있다. 명시값에는 길이 검사도 없다.",
+      "where": "src/main/paths.mjs:56–64; src/main/engine.mjs:69–76,84–89,149–154; scripts/run-tasks.mjs:67; scripts/mix-test.mjs:124; scripts/long-run.mjs:387",
+      "repro": "정적 대조. 절대 MAB_HOME과 상대 MAB_ENGINE_SOCKET_DIR를 준 앱과 스크립트를 서로 다른 cwd를 기준으로 비교한다. 같은 문자열이 다른 실제 폴더를 가리킨다. 앱 내부에서도 요청 cwd로 엔진을 실행하는 run과 앱 cwd에서 실행하는 sweep이 엇갈린다. 104바이트 이상인 명시 경로는 그대로 전달되고 세션 소켓 이름이 추가된다."
+    },
+    {
+      "what": "mab js 실행 예외는 고정 낱말로 바뀌지만 파싱과 읽기 실패는 여전히 별도 code를 기록한다. 같은 js 종료 코드 2에서 기록값이 달라지므로 기록 code가 종료 코드에서만 정해진다는 문서와 어긋난다.",
+      "where": "src/cli/mab.mjs:237–256,269–289; docs/NEXT.md:21; .claude/rules/spaces-resident.md:17",
+      "repro": "정적 대조. 임시 기록이 켜진 mab js --list는 exit 2에 feature_off, 존재하지 않는 파일을 지정한 mab js는 exit 2에 script_unreadable, 잘못된 timeout은 exit 2에 usage를 적는다. 스크립트 실행 예외에서 종료 2인 경우만 jsExitWord를 거친다. 스크립트가 던진 미등록 글자가 이 경로로 기록되지는 않는다."
+    },
+    {
+      "what": "다시 확인은 재사용 틈을 줄인다. 다만 문서는 두 번째 조회 이후의 틈만 설명하며, 두 조회 사이에도 초 단위 시작 시각과 나머지 표시가 모두 같으면 번호 재사용을 놓친다.",
+      "where": "src/main/engine.mjs:120–139; README.md:25–27; docs/NEXT.md:20,25; .claude/rules/engine.md:16",
+      "repro": "정적 대조. 같은 초에 시작해 같은 명령·환경으로 표시되는 두 프로세스가 첫 조회와 둘째 조회 사이에서 같은 PID를 이어 쓰는 경우를 대조한다. lstart를 포함한 두 줄이 같아 신호 분기를 통과한다. pid 파일에는 원래 시작 시각도 없어 첫 조회 전에 바뀌어 두 번 같은 표시가 나오는 경우도 가릴 수 없다. 주인이 받아들인 조회 직후의 신호 틈 자체는 이 항목의 대상에서 제외한다."
+    }
+  ],
+  "nice": [
+    {
+      "what": "기본 엔진 경로는 짧은 절대 경로이며 해시 10자와 mab-<실행id>-t<번호>.sock를 더해도 104바이트 안이다. Engine은 mkdir 뒤 chmod로 0700을 맞춘다. A는 다른 두 임시 자리와 길이 60바이트 이하의 함수 반환값을 확인하고, 폴더 모드와 실제 소켓 경로, 별칭과 sweep은 실행하지 않는다. 엔진 규칙 첫 환경 줄의 고정 폴더 표기는 뒤의 앱 자리별 규칙과 함께 정리할 여지가 있다.",
+      "where": ".rail/check/M12-audit5/a-socket-dir-per-home.test.mjs:18–47; src/main/engine.mjs:69–81; src/main/main.mjs:97; .claude/rules/engine.md:12,27"
+    },
+    {
+      "what": "B와 C는 실제 CLI 자식에서 기록 파일, 종료 코드, 출력, 파일 스크립트 실행 표지를 확인한다. B의 코드 단언은 고정 어휘처럼 보이는 정규식이고 종료별 값은 대조하지 않는다. C에서는 앞 --tab을 붙인 거절과 일반 파일·코드·timeout 성공을 보지만 앞 --tab·--session을 함께 붙인 성공 대조는 없다. 코드상 접두 자기 옵션과 파일·timeout 경로는 그대로다.",
+      "where": ".rail/check/M12-audit5/b-js-record-exit-only.test.mjs:23–63; .rail/check/M12-audit5/c-js-off-forms-2.test.mjs:30–60; src/cli/mab.mjs:39–80"
+    },
+    {
+      "what": "D는 같은 .mjs/.js 파일에서 조회·신호 두 정규식이 동시에 맞는 경우만 본다. .rail/check 및 .cjs·셸 파일, 조회와 신호가 다른 파일에 있는 경우, process.kill(pid)의 기본 SIGTERM, 별칭·대괄호 호출, exec에 넘긴 셸 내장 kill, 동적 파일명과 JSON 기록에서 읽은 PID를 놓칠 수 있다. 명시 SIGTERM 표본 및 0호 신호 대조만으로 파일 전체의 신호 경로를 증명할 수 없다.",
+      "where": ".rail/check/M12-audit5/d-no-search-then-signal.test.mjs:15–52"
+    },
+    {
+      "what": "E①–④는 실제 Engine 및 시험 자식을 쓰고 E③은 실제 SIGKILL을 관찰한다. commandOf는 지정한 합성 문자열로 교체하므로 실제 PID 재사용, 데몬의 환경 표시, 조회 실패는 재현하지 않는다. E⑤는 실제 ps의 시각과 연도만 확인한다. 실제 코드에서 처음 조회가 비면 자격 검사에 실패하고 두 번째만 비면 비교가 실패한다. 표시된 환경 글이 바뀌어도 신호를 건너뛰며, 이때도 표지와 소켓 파일은 지운다. 이동·eval·나가기 확인·앞 이동 교체는 조회 한 번을 추가로 기다리고 frames 마감 응답은 여전히 정리를 기다리지 않는다.",
+      "where": ".rail/check/M12-audit5/e-kill-recheck.test.mjs:18–88; src/main/engine.mjs:121–145; src/main/commands.mjs:822,846,898,1883; src/main/frames.mjs:414–418"
+    },
+    {
+      "what": "감사5 nice 세 주제는 NEXT에 옮겨졌다. 첫 후보에는 파일 변경·삭제 및 살아 있는 안내 관문 대조가 있지만 다른 명령·인자 및 내보낸 함수의 회귀는 코드 대조에 의존한다는 세부가 빠졌다. 로그 비밀 대조와 끝난 ChildProcess의 정리 규약은 각각 남아 있다.",
+      "where": ".rail/review/M12-audit5.json nice; docs/NEXT.md:22–24"
+    }
+  ]
+}

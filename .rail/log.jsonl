@@ -1619,3 +1619,6 @@
 {"t":"2026-12-10T03:49:01.382Z","event":"hook_passed","stage":"done","milestone":null,"hook":"stop-check","reason":"worker-busy","workers":["M12-audit5-fix"]}
 {"t":"2026-12-10T04:21:02.940Z","event":"worker_done","stage":"done","milestone":null,"step":"M12-audit5-fix","result":"ok","dispatch":"ctx_ba150f2589b2","state":"succeeded","via":"worker done"}
 {"t":"2026-12-10T04:21:02.940Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit5-fix","terminal":"structworker_6f963c46-fd2c-48c9-b66f-6907cfd552d1","dispatch":"ctx_ba150f2589b2"}
+{"t":"2026-12-10T04:37:36.674Z","event":"worker_start","stage":"done","milestone":null,"step":"M12-audit6","agent":"codex","role":"audit","terminal":"structworker_815802b0-98e4-419e-8d0d-2f3a790ec5c8","dispatch":"ctx_dededcb9301f","name":"M12-audit6 레일 감사 — 감사5 must 1~5·nice 처리(읽기 전용, 30분)","spec":".orchestration/M12-audit6-spec.md","via":"orca-agent"}
+{"t":"2026-12-10T04:40:56.229Z","event":"worker_done","stage":"done","milestone":null,"step":"M12-audit6","result":"ok","dispatch":"ctx_dededcb9301f","state":"succeeded","via":"worker done"}
+{"t":"2026-12-10T04:40:56.229Z","event":"worker_closed","stage":"done","milestone":null,"step":"M12-audit6","terminal":"structworker_815802b0-98e4-419e-8d0d-2f3a790ec5c8","dispatch":"ctx_dededcb9301f"}
