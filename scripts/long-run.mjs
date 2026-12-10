@@ -145,7 +145,6 @@ export function modesLine(byMode) {
 async function main() {
   const { requireTempApp } = await import('./runner-guard.mjs')
   requireTempApp() // 첫 소켓 연결·탭 생성 전(M7-15)
-  captureRunDir() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다
   const { startSim } = await import('./intranet-sim/server.mjs')
   const { leftDaemons } = await import('./tasks.mjs')
   const { login, done } = await import('./helper.mjs')
@@ -157,6 +156,7 @@ async function main() {
   // 실행 폴더가 이미 없으면 앱이 정상 종료하며 데몬 흔적(.pid·.sock)이 없음을 확인하고 지운 것이므로 0 으로 센다(남았으면 앱은 폴더를 두고 간다).
   let runDir = null
   function captureRunDir() { try { engineSocketDirChecked(process.env); runDir = readEngineRunDir(process.env) } catch { runDir = null } } // 바탕 폴더 판정 거절은 여기서 먼저 걸린다
+  captureRunDir() // 앱이 떠 있는 지금 실행 폴더를 잡아 둔다(선언·import 뒤, 첫 소켓 연결 앞)
 
 
   const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')

@@ -34,3 +34,8 @@
 | 감사6 정적·함수 시험의 사각(감사7 nice 1) | A⑧ 과 B③ 은 이름·정규식으로 배선을 확인. 타 UID·중간 링크·교체와 실제 Electron 잠금은 확인하지 않음 | `.rail/check/M12-audit6/a-*`·`b-*`. 기록: `.rail/review/M12-audit7.json` nice 1 |
 | 실행기와 앱의 바탕 폴더 관계(감사7 nice 2) | runner-guard 는 명시값 유무만 본다(이번에 세 스크립트가 바탕 판정을 미리 부르고 기록으로 실행 폴더를 잡게 함). 앱과 실행기가 서로 다른 유효한 명시값으로 시작하는 관계를 검증하는 시험은 없음 | `scripts/runner-guard.mjs`·`scripts/run-tasks.mjs`·`mix-test.mjs`·`long-run.mjs`. 기록: `.rail/review/M12-audit7.json` nice 2 |
 | 임시 자리 electron 폴더의 별칭(감사7 nice 3) | 임시 앱 자리의 하위 electron 폴더가 다른 프로필의 별칭인 경우는 검사하지 않음. 다른 프로필에 닿는지 Electron 으로 재현하지 않음 | `src/main/paths.mjs` electronUserDataDir, `src/main/main.mjs`. 기록: `.rail/review/M12-audit7.json` nice 3 |
+| 시작 때 sweep 실패에도 지난 실행 폴더를 지움(감사8 nice 1) | 시작 때 바탕 폴더 sweep 이 실패해도 지난 실행 폴더 삭제로 이어짐. 데몬이 남았을 수 있는데 폴더만 지워질 가능한 틈 | `src/main/main.mjs`. 기록: `.rail/review/M12-audit8.json` nice |
+| b-static 이 글자만 봄(감사8 nice 2) | 감사8 b-static 은 소스 글자만 확인하고 실제 호출 길은 실행하지 않음 | `.rail/check/M12-audit8/b-*`. 기록: `.rail/review/M12-audit8.json` nice |
+| 시작 실패에도 종료 코드 0(감사8 nice 3) | 앱 시작이 `engine_dir_unsafe` 등으로 실패해도 종료 코드가 0 으로 끝남 | `src/main/main.mjs`. 기록: `.rail/review/M12-audit8.json` nice |
+| 빈 해시 바탕 폴더가 남음(감사8 nice 4) | 임시 앱 자리별 해시 바탕 폴더가 실행 폴더를 지운 뒤에도 빈 채로 남음 | `src/main/main.mjs`·`paths.mjs`. 기록: `.rail/review/M12-audit8.json` nice |
+| RETIRED 줄 번호 어긋남(감사8 nice 5) | `.rail/check/RETIRED.md` 의 줄 번호가 한두 줄 어긋남(이번 작업에서는 손대지 않음) | `.rail/check/RETIRED.md`. 기록: `.rail/review/M12-audit8.json` nice |

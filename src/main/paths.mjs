@@ -93,7 +93,12 @@ export function engineSocketDirChecked(env = process.env) {
   // 명시값은 정규 꼴(path.resolve 결과)과 같아야 한다: 끝 빗금·`.`·`..`·겹빗금으로 판정과 쓰임이 갈리지 않게(감사7 must 2)
   if (env.MAB_ENGINE_SOCKET_DIR?.trim() && path.resolve(dir) !== dir) throw engineDirUnsafe('path is not normalized')
   const ownerBase = path.join('/tmp', `mab-ab-${process.getuid?.() ?? 'u'}`)
-  if (!isDefaultAppHome(env) && canonPath(dir) === canonPath(ownerBase)) throw engineDirUnsafe('owner default dir')
+  // 기본 앱 자리가 아니면 주인 엔진 폴더와 같거나 그 아래(앞부분 링크는 canonPath 가 풀어 줌)는 mkdir·chmod·쓰기 전에 거절한다(감사8 must 2)
+  if (!isDefaultAppHome(env)) {
+    const d = canonPath(dir)
+    const o = canonPath(ownerBase)
+    if (d === o || d.startsWith(o + path.sep)) throw engineDirUnsafe('owner default dir or below')
+  }
   return assertEngineDirSafe(dir)
 }
 // 엔진 실행 폴더(감사7): 앱이 시작할 때마다 바탕 폴더(engineSocketDirChecked) 바로 아래 새 `r-XXXXXX`(0700, 내 소유)를 만들어 그 폴더만 쓰고 지운다.
