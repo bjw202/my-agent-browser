@@ -46,6 +46,9 @@ export function parseArgs(argv, env = process.env) {
   }
   let i = 0
   while (i < argv.length && own(argv[i])) i += take(argv[i], argv[i + 1])
+  // 상주 실행(--keep·--stop·--list)은 이번 판에서 꺼 둠(주인 결정 2026-12-10, docs/NEXT.md). 공통 꼬리 처리가 값으로 먹기 전에, 원래 인자 그대로에서 먼저 거절한다.
+  // js 명령 뒤 어느 자리든(-e 바로 뒤, --tab·--session 뒤 포함) 정확히 --keep·--stop·--list 이거나 =값 꼴이면 거절. 코드 글 안에 낱말이 든 것은 옵션이 아니다.
+  if (argv[i] === 'js' && argv.slice(i + 1).some((a) => /^--(keep|stop|list)(=|$)/.test(a))) return { error: "상주 실행(mab js --keep·--stop·--list)은 이번 판에서 꺼 둔 기능입니다. 쓰는 법: mab js -e '<코드>' (한 번 호출)", code: 'feature_off' }
   const body = argv.slice(i)
   // 꼬리: 맨 끝의 "--tab <id>" / "--session <이름>" 쌍(에이전트가 뒤에 붙이는 버릇)
   let end = body.length
@@ -67,10 +70,6 @@ export function parseArgs(argv, env = process.env) {
   if (rest[0] === 'js') {
     let args = rest.slice(1)
     let timeoutMs
-    // 상주 실행(--keep·--stop·--list)은 이번 판에서 꺼 둠(주인 결정 2026-12-10, docs/NEXT.md). 앱에 닿기 전에 거절한다.
-    // -e 다음 한 칸은 코드 글이라 옵션이 아니다. 그 밖 어느 자리든 --keep·--stop·--list(와 =값 꼴)는 거절한다.
-    const eAt = args.indexOf('-e')
-    if (args.some((a, k) => !(eAt >= 0 && k === eAt + 1) && /^--(keep|stop|list)(=|$)/.test(a))) return { error: "상주 실행(mab js --keep·--stop·--list)은 이번 판에서 꺼 둔 기능입니다. 쓰는 법: mab js -e '<코드>' (한 번 호출)", code: 'feature_off' }
     const i = args.findIndex((a) => a === '--timeout-ms' || a.startsWith('--timeout-ms='))
     if (i === 0) {
       const raw = args[i].includes('=') ? args[i].slice(args[i].indexOf('=') + 1) : args[i + 1]
@@ -248,6 +247,15 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   }
 }
 
+// mab js 기록 code: 종료 코드 → 고정 낱말(닫힌 범위). 스크립트가 만든 글은 들어올 길이 없다.
+function jsExitWord(exit) {
+  switch (exit) {
+    case 3: return 'app_down'
+    case 2: return 'usage'
+    default: return 'other'
+  }
+}
+
 async function mainRun(argv, { out = process.stdout, err = process.stderr }, note) {
   const p = parseArgs(argv)
   if (p.help) return out.write(HELP + '\n'), 0
@@ -273,10 +281,12 @@ async function mainRun(argv, { out = process.stdout, err = process.stderr }, not
       await runScript(code, { send: stepSend, session: p.session, out, timeoutMs: p.timeoutMs })
       return 0
     } catch (e) {
-      note(e?.code ?? 'script_error')
+      // 기록 code 는 종료 코드에서만 정한다: 스크립트가 던진 오류의 code 글은 기록에 쓰지도 비교하지도 않는다(감사5 must 4). switch 는 바뀔 수 있는 내장 메서드를 부르지 않는다.
+      const exit = e?.code === 'app_down' ? 3 : e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1
+      note(jsExitWord(exit))
       err.write(`mab js: ${String(e?.message ?? e).split('\n')[0]} ${errorTail({ code: e?.code ?? 'script_error', url: e?.url, committed: e?.committed, stopped: e?.stopped, dialog: e?.dialog, reason: e?.reason, late: e?.late })}\n`)
       if (e?.receipt) err.write(`receipt ${JSON.stringify(e.receipt)}\n`)
-      return e?.code === 'app_down' ? 3 : e?.code === 'need_tab' || e?.code === 'usage' ? 2 : 1
+      return exit
     }
   }
   const res = await send(p.req, p.sendTimeoutMs ? { timeoutMs: p.sendTimeoutMs } : undefined)

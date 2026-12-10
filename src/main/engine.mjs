@@ -117,8 +117,9 @@ export class Engine {
 
   // 멈춘 이동 뒤(M8-1): 엔진이 끝나지 않을 "적재 끝" 신호를 기다리며 그 탭 데몬을 붙들고 있으면 `close` 도 줄을 선다(10초). 그 탭 데몬 프로세스만 끝낸다.
   // 이 앱 소켓 폴더의 <세션>.pid 만 읽고, 그 프로세스가 이 엔진 실행 파일이고 환경의 세션·소켓 폴더가 이 탭 것일 때만 끝낸다. 남은 소켓·표지 파일도 치운다(다음 명령이 데몬을 새로 띄운다).
+  // 글 맨 앞에 프로세스 시작 시각(lstart)이 붙는다: 신호 직전 다시 확인 때 같은 번호의 다른 프로세스를 가려내는 데 쓴다.
   commandOf(pid) {
-    return new Promise((res) => execFile('ps', ['eww', '-p', String(pid), '-o', 'command='], { timeout: 3000 }, (_e, out) => res(String(out ?? ''))))
+    return new Promise((res) => execFile('ps', ['eww', '-p', String(pid), '-o', 'lstart=,command='], { timeout: 3000 }, (_e, out) => res(String(out ?? ''))))
   }
 
   async killDaemon(tabId) {
@@ -132,8 +133,11 @@ export class Engine {
         // 데몬의 명령줄에는 세션 이름이 없고 환경(ps eww)에 있다: AGENT_BROWSER_SESSION 이 이 탭 세션이고 소켓 폴더가 이 앱 것인 것까지 본다
         const tokens = cmd.split(/\s+/)
         if (cmd.includes(engineBinary()) && tokens.includes(`AGENT_BROWSER_SESSION=${session}`) && tokens.includes(`AGENT_BROWSER_SOCKET_DIR=${this.socketDir}`)) {
-          process.kill(pid, 'SIGKILL')
-          killed = true
+          // 신호 바로 앞에서 한 번 더 본다(시작 시각 포함 글이 글자 그대로 같을 때만). 이 뒤 신호까지의 짧은 틈은 알려진 한계(README, docs/NEXT.md).
+          if ((await this.commandOf(pid)) === cmd) {
+            process.kill(pid, 'SIGKILL')
+            killed = true
+          }
         }
       }
     } catch {}

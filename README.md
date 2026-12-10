@@ -21,3 +21,7 @@ node bin/mab.mjs js -e 'const s = await newSpace("일"), p = s.tab; await p.goto
 ## 다음에 할 일
 
 [docs/NEXT.md](docs/NEXT.md) — Windows, 로그인 유지·프로필, 서명된 앱 만들기 같은 다음 판 후보.
+
+## 알려진 한계
+
+- 멈춘 이동 뒤 엔진 데몬을 강제로 끌 때 pid 를 두 번 확인하지만(시작 시각 포함 글이 같을 때만 신호), 확인과 신호 사이에 번호가 다시 쓰이는 짧은 틈이 남는다. 다음 판에 엔진 쪽 정리 방식부터 설계한다(docs/NEXT.md).

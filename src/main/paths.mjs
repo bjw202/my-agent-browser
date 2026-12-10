@@ -1,4 +1,5 @@
 // 앱과 mab 가 함께 쓰는 자리. 맥 기본은 ~/Library/Application Support/my-agent-browser, 시험에서는 MAB_HOME 으로 바꾼다.
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -54,8 +55,14 @@ export function needsMockKeychain(env = process.env, platform = process.platform
 export const socketPath = (env = process.env) => path.join(mabHome(env), 'mab.sock')
 // agent-browser 데몬 소켓을 모아 두는 폴더. 사용자의 다른 agent-browser 세션과 섞이지 않게 이 앱 몫만 따로 둔다.
 // 맥 유닉스 소켓 경로는 104바이트를 넘으면 안 되므로 짧은 /tmp 아래에 사용자 번호로 둔다.
-export const engineSocketDir = (env = process.env) =>
-  env.MAB_ENGINE_SOCKET_DIR?.trim() || path.join('/tmp', `mab-ab-${process.getuid?.() ?? 'u'}`)
+// 기본 앱 자리만 /tmp/mab-ab-<uid>, 그 밖의 앱 자리는 자리 경로 해시 앞 10자를 붙인 다른 폴더(시작·끝 정리가 자기 자리 데몬만 보게, 감사5 must 2). MAB_ENGINE_SOCKET_DIR 가 있으면 그 값.
+export function engineSocketDir(env = process.env) {
+  const explicit = env.MAB_ENGINE_SOCKET_DIR?.trim()
+  if (explicit) return explicit
+  const base = path.join('/tmp', `mab-ab-${process.getuid?.() ?? 'u'}`)
+  if (isDefaultAppHome(env)) return base
+  return `${base}-${createHash('sha256').update(canonPath(mabHome(env))).digest('hex').slice(0, 10)}`
+}
 // 남긴 로그인(암호화된 세션 쿠키) 파일. 폴더 0700, 파일 0600 으로 쓴다.
 export const loginKeepFile = (env = process.env) => path.join(mabHome(env), 'login', 'session-cookies.bin')
 // 로그인 사이트 목록(호스트 이름만, D-18) 파일. 쿠키 파일 폴더(login/)와 따로 둔다.

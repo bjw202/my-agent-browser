@@ -22,7 +22,7 @@
 - 약속(D-10): 비밀번호 칸 값은 어떤 출력에도 없고, AI 의 비밀번호 칸 입력은 엔진 전 거절, 쿠키·저장소 전체 지우기 막음 (tests/secret-mask, m4-2-key-alias, m4-4-review, clear-guard, m7-1-mask)
 - 약속(D-11): 사람이 한 로그인은 safeStorage 암호화로 앱 자리 0700/0600 에만, 쿠키 이름·값은 출력에 없음, `login forget` 은 열린 탭 안 건드림, 끄기 신호 두 번에도 정리 (tests/login-keep, login-forget, m5-1-sigterm-twice, m5-4-review, checks/T-04.mjs)
 - 약속(D-12·D-13): 동작 뒤 보이는 비밀번호 칸이 새로 생기거나 401·기본 인증이면 `loggedOut` 과 사람 차례, 그 탭은 읽기만(그 밖은 엔진 전 `human_turn`), 손으로 넘긴 차례만 takeover (tests/logout-detect, human-turn, basic-auth-turn, m7-5-handoff, long-run, checks/T-05.mjs)
-- 약속(D-18): 로그인한 탭(`strict`)에서는 mab 통로로 비밀번호·쿠키·저장소 값·토큰이 나가지 않는다: 분류표 밖 명령은 엔진 전 `strict_tab`, 출력은 관문 하나. 셸·파일 직접은 약속 밖 (tests/m7-8-strict-tab, m7-9-closed-shadow, m7-13-review)
+- 약속(D-18): 로그인한 탭(`strict`)에서는 mab 통로로 비밀번호·쿠키·저장소 값·토큰이 나가지 않는다: 분류표 밖 명령은 엔진 전 `strict_tab`, 출력은 관문 하나. 셸·파일 직접·mab js 스크립트 자신에 맞선 막음은 약속 밖 (tests/m7-8-strict-tab, m7-9-closed-shadow, m7-13-review)
 - 약속(D-14): 60초 넘게 멈춘 명령 없음(`nav_timeout`·`navigating`·`eval_timeout`·`leave_blocked`·`command_timeout`) (tests/m8-*, checks/T-06.mjs)
 - 약속(D-15·D-16·D-19): 칸 글·머리말·안내 줄·`loc=`·후보도 관문으로 가린 뒤 자르고, 칸이 바뀐 ref·여러 개 걸린 선택자는 아무것도 안 누름, 사람 차례·대화 상자·값 넣는 대상 칸은 엔진 직전 rawRun 한 자리(넣기는 탭 독점)에서 다시 봄 (tests/m9-*, m10-*, checks/T-07.mjs)
 - 약속(S13): 실패는 한 줄+`[code]`·바른 꼴, 명령 중 파일 고르기는 가로챔, 로그인한 탭은 `--index`·`--clip`·pick·prompt 글 거절, prompt 글도 한 자리 (tests/m11-*)
