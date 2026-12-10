@@ -196,6 +196,7 @@ export class TabManager extends EventEmitter {
   #win
   #tabs = new Map()
   #closedWait = new Map() // 작업 공간 id → 닫힌 탭의 가장 늦은 waitEndedAt
+  #humanAt = new Map() // 작업 공간 id → 마지막 사람 활동 시각(사람 차례가 열릴 때·끝날 때·탭 닫기 drop, M12 감사2 #8)
   #next = 1
   activeId = null
   // 탭을 닫기 전에 기다릴 일(엔진 데몬 닫기). main 이 채운다. (id, 다리 주소) => Promise
@@ -210,6 +211,7 @@ export class TabManager extends EventEmitter {
       count: (id) => this.visiblePasswordCount(id, 800),
       urlOf: (id) => this.urlOf(id),
       onOpen: (id, st) => {
+        this.#markHuman(id)
         if (st.reason !== 'handoff') this.markStrict(id, 'human') // D-18 정의 2: 로그인 꼴 사람 차례가 열린 적이 있는 탭
         this.log(`사람 차례: ${st.reason} (탭 ${id})${st.note ? ` 메모 ${st.note.length}자` : ''}`)
         this.activateQuiet(id)
@@ -222,6 +224,7 @@ export class TabManager extends EventEmitter {
       onRelease: (id, n, turn) => {
         const tab = this.#tabs.get(id)
         if (!tab) return
+        this.#markHuman(id)
         if (turn && turn.reason !== 'handoff') this.#noteLoginSite(tab) // D-18 정의 3: 사람이 로그인을 마친 사이트
         if (typeof n === 'number') tab.lastVisible = tab.judged = n
         tab.lastLoginCheckAt = Date.now()
@@ -1808,8 +1811,13 @@ export class TabManager extends EventEmitter {
   }
 
   // 그 작업 공간에 있었던 탭(닫힌 탭 포함)의 가장 늦은 waitEndedAt, 없으면 null
+  #markHuman(id) {
+    const sp = this.#tabs.get(id)?.space
+    if (sp) this.#humanAt.set(sp, Math.max(this.#humanAt.get(sp) ?? 0, Date.now()))
+  }
+
   lastWaitEndedOf(spaceId) {
-    let m = this.#closedWait.get(spaceId) ?? 0
+    let m = Math.max(this.#closedWait.get(spaceId) ?? 0, this.#humanAt.get(spaceId) ?? 0)
     for (const t of this.#tabs.values()) if (t.space === spaceId && typeof t.waitEndedAt === 'number') m = Math.max(m, t.waitEndedAt)
     return m || null
   }
@@ -1817,6 +1825,7 @@ export class TabManager extends EventEmitter {
   async close(id) {
     const tab = this.#tabs.get(id)
     if (!tab) return false
+    if (this.human.turnOf(id)) this.#markHuman(id) // 열린 사람 차례가 탭 닫기로 끝나는 길(drop)도 마지막 사람 활동
     this.#tabs.delete(id)
     if (tab.space && typeof tab.waitEndedAt === 'number') this.#closedWait.set(tab.space, Math.max(this.#closedWait.get(tab.space) ?? 0, tab.waitEndedAt)) // 닫힌 탭의 풀린 시각도 공간에 남긴다(M12 감사 must 1)
     clearTimeout(tab.lateTimer)
