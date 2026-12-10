@@ -174,7 +174,9 @@ test('실제 앱: 기본 앱 자리로 판정되면 MAB_TEST_MODE=1 과 helper �
   const ownerLike = path.join(root, 'a')
   const control = path.join(root, 'b')
   const sockDir = path.join(root, 's')
-  for (const d of [ownerLike, control, sockDir]) fs.mkdirSync(d)
+  for (const d of [ownerLike, control]) fs.mkdirSync(d)
+  fs.mkdirSync(sockDir, { mode: 0o700 })
+  fs.chmodSync(sockDir, 0o700)
   const ownerDefault = defaultMabHome()
   // 띄우기 전에 글로 확인: 앱 환경에 HOME 은 없고(그대로), 시험 모드·조용함이 켜져 있고, 앱 자리는 임시 폴더 아래이며 주인의 앱 자리와 다르다
   const envFor = (home, extra = {}) => {

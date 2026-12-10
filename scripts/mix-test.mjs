@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
-import { engineSocketDir } from '../src/main/paths.mjs'
+import { engineSocketDirChecked } from '../src/main/paths.mjs'
 import { requireTempApp } from './runner-guard.mjs'
 
 // 이름이 *-test.mjs 라 `node --test` 가 시험 파일로 집어 든다. 이 스크립트는 떠 있는 앱이 필요한 무거운 확인이라 그때는 건너뛴다.
@@ -121,7 +121,7 @@ async function worker(w) {
 
 function liveSessions() {
   return new Promise((resolve) => {
-    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => {
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDirChecked() } }, (_e, out) => {
       try {
         const list = JSON.parse(out).data.sessions
         resolve(Array.isArray(list) ? list : null)

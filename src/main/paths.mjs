@@ -63,6 +63,40 @@ export function engineSocketDir(env = process.env) {
   if (isDefaultAppHome(env)) return base
   return `${base}-${createHash('sha256').update(canonPath(mabHome(env))).digest('hex').slice(0, 10)}`
 }
+// 엔진 소켓 폴더가 안전한가(감사6 must 1·3): 마지막 칸이 심볼릭 링크가 아닌 진짜 폴더, 내 uid 소유, 권한 0700. 없으면 0700 으로 만든다.
+// 걸리면 code 'engine_dir_unsafe' 를 던지고 그 경로·링크 대상에 chmod 를 하지 않는다. 앞부분 링크(맥의 /tmp → /private/tmp)는 사유가 아니다. Engine 도 이 함수를 함께 쓴다.
+export function engineDirUnsafe(why) {
+  const e = new Error(`engine socket dir unsafe: ${why}`)
+  e.code = 'engine_dir_unsafe'
+  return e
+}
+export function assertEngineDirSafe(dir) {
+  if (typeof dir !== 'string' || !dir) throw engineDirUnsafe('empty')
+  let st = fs.lstatSync(dir, { throwIfNoEntry: false })
+  if (!st) {
+    try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }) } catch (e) { if (e?.code !== 'EEXIST') throw engineDirUnsafe('mkdir failed') }
+    st = fs.lstatSync(dir, { throwIfNoEntry: false })
+  }
+  if (!st) throw engineDirUnsafe('missing')
+  if (st.isSymbolicLink()) throw engineDirUnsafe('symlink')
+  if (!st.isDirectory()) throw engineDirUnsafe('not a directory')
+  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw engineDirUnsafe('not owned by me')
+  if ((st.mode & 0o777) !== 0o700) throw engineDirUnsafe('mode is not 0700')
+  return dir
+}
+// 엔진 소켓 폴더 판정은 이 함수 한 자리에서만 한다(고르는 규칙은 engineSocketDir 그대로). 안전하지 않으면 engine_dir_unsafe 를 던진다.
+export function engineSocketDirChecked(env = process.env) {
+  const dir = engineSocketDir(env)
+  if (env.MAB_ENGINE_SOCKET_DIR?.trim() && !path.isAbsolute(dir)) throw engineDirUnsafe('relative path')
+  if (Buffer.byteLength(dir) > 64) throw engineDirUnsafe('path longer than 64 bytes')
+  const ownerBase = path.join('/tmp', `mab-ab-${process.getuid?.() ?? 'u'}`)
+  if (!isDefaultAppHome(env) && canonPath(dir) === canonPath(ownerBase)) throw engineDirUnsafe('owner default dir')
+  return assertEngineDirSafe(dir)
+}
+// 전자(Electron) userData 자리: 기본 앱 자리면 null(Electron 기본 자리), 아니면 <앱 자리>/electron — 임시 자리 앱이 주인 앱의 "한 번에 하나" 잠금과 부딪히지 않게.
+export function electronUserDataDir(env = process.env, home = os.homedir()) {
+  return isDefaultAppHome(env, home) ? null : path.join(mabHome(env), 'electron')
+}
 // 남긴 로그인(암호화된 세션 쿠키) 파일. 폴더 0700, 파일 0600 으로 쓴다.
 export const loginKeepFile = (env = process.env) => path.join(mabHome(env), 'login', 'session-cookies.bin')
 // 로그인 사이트 목록(호스트 이름만, D-18) 파일. 쿠키 파일 폴더(login/)와 따로 둔다.

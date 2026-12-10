@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { assertEngineDirSafe } from './paths.mjs'
 
 const require = createRequire(import.meta.url)
 
@@ -67,8 +68,7 @@ export function attachNote(r, note) {
 
 export class Engine {
   constructor({ home, socketDir, runId }) {
-    fs.mkdirSync(socketDir, { recursive: true, mode: 0o700 })
-    fs.chmodSync(socketDir, 0o700)
+    assertEngineDirSafe(socketDir) // 링크·남의 폴더·0700 아님이면 engine_dir_unsafe (판정은 paths.mjs 한 자리, 링크 대상 chmod 없음)
     fs.mkdirSync(home, { recursive: true, mode: 0o700 })
     const configPath = path.join(home, 'agent-browser-config.json')
     fs.writeFileSync(configPath, '{}\n', { mode: 0o600 })

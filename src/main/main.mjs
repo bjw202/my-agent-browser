@@ -8,7 +8,7 @@ import { createAppHandler, humanTurnText } from './commands.mjs'
 import { attachDownloads } from './downloads.mjs'
 import { Engine } from './engine.mjs'
 import { createLoginKeep, createLoginSites } from './login-keep.mjs'
-import { APP_NAME, engineSocketDir, loginKeepFile, loginSitesFile, isTestProfile, mabHome, needsMockKeychain, socketPath } from './paths.mjs'
+import { APP_NAME, electronUserDataDir, engineSocketDirChecked, loginKeepFile, loginSitesFile, isTestProfile, mabHome, needsMockKeychain, socketPath } from './paths.mjs'
 import { startServer } from './server.mjs'
 import { TabManager } from './tabs.mjs'
 
@@ -41,7 +41,10 @@ export function humanTurnNotifier({ win, quiet = isQuiet(), log = (m) => console
 const here = path.dirname(fileURLToPath(import.meta.url))
 app.setName(APP_NAME)
 // 시험·확인 작업자가 MAB_HOME 을 따로 주면 Electron 자료 폴더도 따로 써서, 주인의 앱과 동시에 떠도 "한 번에 하나" 잠금에 걸리지 않는다.
-if (process.env.MAB_HOME?.trim()) app.setPath('userData', path.join(mabHome(), 'electron'))
+{
+  const userData = electronUserDataDir()
+  if (userData) app.setPath('userData', userData)
+}
 // 사이트가 보는 브라우저 신원에서 Electron·앱 이름을 빼고 평범한 크롬처럼 보이게 한다.
 // 사이트 호환용일 뿐이다. 자동화 표시(navigator.webdriver 등)를 숨기는 데는 쓰지 않는다.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(?:Electron|my-agent-browser)\/\S+/g, '')
@@ -94,7 +97,8 @@ export async function startApp() {
 
 // 엔진과 소켓 서버를 붙인다: 지난번 데몬 정리 → 서버 열기. 탭이 닫히면(명령이든 × 든) 그 탭 데몬도 닫는다.
 export async function startService(tabs, env = process.env) {
-  const engine = new Engine({ home: mabHome(env), socketDir: engineSocketDir(env), runId: randomBytes(3).toString('hex') })
+  const socketDir = engineSocketDirChecked(env) // 판정은 이 한 자리: 안전하지 않으면 던져서 엔진·sweep 없이 끝낸다
+  const engine = new Engine({ home: mabHome(env), socketDir, runId: randomBytes(3).toString('hex') })
   const swept = await engine.sweep()
   if (swept.length) console.log(`[mab] 지난번 데몬 ${swept.length}개를 닫았습니다`)
   tabs.beforeClose = (id, endpoint) => engine.close(id, endpoint)
@@ -144,7 +148,8 @@ if (process.env.MAB_NO_AUTOSTART !== '1') {
         console.log(`[mab] 준비됨. 소켓: ${socketPath()}`)
       })
       .catch((e) => {
-        console.error('[mab] 시작 실패:', e instanceof Error ? e.name : typeof e) // 예외 원문은 값·주소가 섞일 수 있어 내지 않는다(M7-13 must 8)
+        if (e?.code === 'engine_dir_unsafe') console.error('[mab] 시작 실패: 엔진 소켓 폴더가 안전하지 않습니다 [engine_dir_unsafe]')
+        else console.error('[mab] 시작 실패:', e instanceof Error ? e.name : typeof e) // 예외 원문은 값·주소가 섞일 수 있어 내지 않는다(M7-13 must 8)
         app.quit()
       })
     // 끝날 때 이 앱이 띄운 데몬을 모두 닫는다.

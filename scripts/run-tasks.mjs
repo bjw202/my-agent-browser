@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { engineBinary } from '../src/main/engine.mjs'
-import { engineSocketDir } from '../src/main/paths.mjs'
+import { engineSocketDirChecked } from '../src/main/paths.mjs'
 import { basicAuth, done, helperFill, login } from './helper.mjs'
 import { requireTempApp } from './runner-guard.mjs'
 import { leftDaemons, runAll, tallyLine } from './tasks.mjs'
@@ -64,7 +64,7 @@ const driver = {
 // 이 실행이 만든 탭의 남은 데몬 이름 목록. 조회·해석이 실패하면 null(0 으로 치지 않는다).
 function liveSessions() {
   return new Promise((resolve) => {
-    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => resolve(leftDaemons(out, made)))
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDirChecked() } }, (_e, out) => resolve(leftDaemons(out, made)))
   })
 }
 

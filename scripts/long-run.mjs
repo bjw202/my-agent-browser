@@ -150,7 +150,7 @@ async function main() {
   const { login, done } = await import('./helper.mjs')
   const { send: realSend } = await import('../src/cli/mab.mjs')
   const { engineBinary } = await import('../src/main/engine.mjs')
-  const { engineSocketDir } = await import('../src/main/paths.mjs')
+  const { engineSocketDirChecked } = await import('../src/main/paths.mjs')
 
   const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
   const MAB = path.join(ROOT, 'bin', 'mab.mjs')
@@ -384,7 +384,7 @@ async function main() {
   await sleep(500)
   // 남은 데몬: 조회·해석이 실패하면 null(0 으로 치지 않는다 → 실패 줄)
   const left = await new Promise((resolve) => {
-    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDir() } }, (_e, out) => resolve(tab ? leftDaemons(out, [tab]) : leftDaemons(out, [])))
+    execFile(engineBinary(), ['session', 'list', '--json'], { env: { ...process.env, AGENT_BROWSER_SOCKET_DIR: engineSocketDirChecked() } }, (_e, out) => resolve(tab ? leftDaemons(out, [tab]) : leftDaemons(out, [])))
   })
   noteServerBypass(bypass, sim.log, gate.windows)
   const observed = withObservedModes(events, sim.log) // 풀림 꼴은 서버가 실제로 낸 응답으로 센다
