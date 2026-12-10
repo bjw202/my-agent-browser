@@ -1461,7 +1461,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
       if (r.code === 'tab_limit') return limitFail(r.space, spaces.full(r.space, 0) ?? { limit: spaceMaxTabs() }, '탭을 더 받을')
       return r.error ? { ok: false, code: r.code ?? 'usage', error: r.error } : { ok: true, data: r }
     }
-    // M12-2(G31): 되찾기. 목록은 관문을 지나고, 받기는 주인 없는 작업 공간·끝낸 작업 공간 탭만(사람이 연 탭·살아 있는 작업 공간은 거절)
+    // M12-2(G31): 되찾기. 목록은 관문을 지나고, 받기는 끝낸 작업 공간(finish --keep)에서 남긴 탭만(사람이 연 탭·살아 있는 작업 공간 탭은 거절, 주인 없음 길은 이번 판에서 꺼짐)
     if (op === 'space-reclaim') {
       if (!Array.isArray(req.ids) || !req.ids.length) {
         const list = spaces.reclaimable().map((c) => ({ ...c, title: clipMark(String(c.title), 80) }))
@@ -1993,15 +1993,7 @@ export function createHandler({ tabs, engine: rawEngine, settleMs = 120, spaces 
   return async function handle(req) {
     // 상주 실행은 이번 판에서 꺼 둠(주인 결정 2026-12-10): bind 가 붙은 요청은 무엇이든 엔진·탭 동작 없이 여기서 거절한다.
     if (req && req.bind !== undefined) return { ok: false, code: 'feature_off', error: "상주 실행은 이번 판에서 꺼 둔 기능입니다. 대신 mab js -e '<코드>' 로 한 번 호출하세요" }
-    // M12-2: 그 작업 공간이나 그 탭에 닿는 명령이 도는 동안 작업 공간은 살아 있고, 시작·끝 때 마지막 활동을 갱신한다.
-    const t = typeof req?.tab === 'string' ? tabs.get?.(req.tab.trim()) : null
-    const ends = [...new Set([req?.space, req?.into, t?.space].filter((x) => typeof x === 'string'))].map((x) => spaces.begin(x))
-    let res
-    try {
-      res = await failShape(await cmdAls.run({ n: ++cmdSeq, action: ACTIONS.has(req?.args?.[0]) }, () => inner(req)))
-    } finally {
-      for (const e of ends) e()
-    }
+    const res = await failShape(await cmdAls.run({ n: ++cmdSeq, action: ACTIONS.has(req?.args?.[0]) }, () => inner(req)))
     const gated = await gate(res, { id: typeof req?.tab === 'string' ? req.tab.trim() : null })
     // 동작 설명: 성공한 동작 명령만, 그 탭이 (그사이) 로그인한 탭·사람 차례가 되지 않았을 때만 띄운다. 글은 관문을 지난 뒤에만 보낸다.
     if (res?.ok && req?.op === 'run' && typeof req.label === 'string' && req.label.trim() && LABEL_CMDS.has(req.args?.[0]) && typeof req.tab === 'string') {

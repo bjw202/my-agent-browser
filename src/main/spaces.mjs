@@ -5,9 +5,9 @@
 
 export const HUMAN_TAB = (id) => `탭 ${id} 는 사람 탭입니다(사람이 열었거나 돌려준 탭). 쓰려면 먼저 mab tab adopt ${id} --space <작업 공간>`
 
-// M12-2: 작업 공간 탭 수 한도(기본 10, 환경 변수 MAB_SPACE_MAX_TABS)와 주인 없음 판정(마지막 활동에서 MAB_SPACE_IDLE_MS, 기본 15분). 부를 때마다 읽는다(시험이 바꿈).
+// M12-2: 작업 공간 탭 수 한도(기본 10, 환경 변수 MAB_SPACE_MAX_TABS). 부를 때마다 읽는다(시험이 바꿈).
+// 되찾기의 "주인 없음"(오래 조용한 작업 공간) 길은 이번 판에서 꺼져 있다(주인 결정 2026-12-10, docs/NEXT.md). 남은 길은 finish --keep 의 "끝냄".
 export const DEFAULT_SPACE_MAX_TABS = 10
-export const DEFAULT_SPACE_IDLE_MS = 15 * 60_000
 const warned = new Set()
 // 잘못된 값(0·음수·글자)이면 기본값으로 돌아가고 같은 값은 한 번만 경고 한 줄(앱 기록)
 const posInt = (v, d, name) => {
@@ -18,14 +18,10 @@ const posInt = (v, d, name) => {
   return d
 }
 export const spaceMaxTabs = (env = process.env) => posInt(env.MAB_SPACE_MAX_TABS, DEFAULT_SPACE_MAX_TABS, 'MAB_SPACE_MAX_TABS')
-export const spaceIdleMs = (env = process.env) => posInt(env.MAB_SPACE_IDLE_MS, DEFAULT_SPACE_IDLE_MS, 'MAB_SPACE_IDLE_MS')
 
 export class Spaces {
   #next = 1
   #spaces = new Map()
-  #last = new Map() // 작업 공간 id → 마지막 활동 시각
-  #busy = new Map() // 작업 공간 id → 지금 돌고 있는 명령 수
-  #waiting = new Set() // 사람 차례·대화 상자를 기다리는 것으로 마지막에 본 작업 공간 id
   #agentMade = new Set() // 남긴 뒤 되찾은 에이전트 탭 id: 다시 finish --keep 해도 표지를 단다(M12-8 리뷰 must 9). openedBy 는 사람으로 둔다.
   #left = new Map() // 탭 id → 끝낸 작업 공간 id(finish --keep 으로 남긴 에이전트 탭의 표지)
 
@@ -42,49 +38,15 @@ export class Spaces {
     const id = `s${this.#next++}`
     const label = typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : id
     this.#spaces.set(id, { id, name: label })
-    this.#last.set(id, Date.now())
     let tab
     try {
       tab = await this.tabs.create({ url, owner: label, space: id, openedBy: 'agent', activate: true })
     } catch (e) {
       // 첫 탭을 못 열면 빈 작업 공간을 남기지 않는다(M12-6-fix3)
       this.#spaces.delete(id)
-      this.#last.delete(id)
       throw e
     }
     return { space: id, name: label, tab: tab.id }
-  }
-
-  // 사람 차례(humanTurn)나 대화 상자(dialog)가 열린 탭이 있으면 사람을 기다리는 살아 있는 작업 공간이다.
-  // 기다림이 풀린 것을 처음 본 때를 마지막 활동으로 해 조용한 시간을 다시 센다. 읽기만 한다(tabs 가 주는 목록 필드).
-  #observe(id, now = Date.now()) {
-    const waiting = this.tabsOf(id).some((t) => t.humanTurn || t.dialog)
-    if (waiting) this.#waiting.add(id)
-    else if (this.#waiting.delete(id)) this.#last.set(id, now)
-    return waiting
-  }
-
-  // 그 작업 공간에 닿는 명령이 시작되면 부르고, 끝나면 돌려준 함수를 부른다. 도는 동안은 늘 살아 있다.
-  begin(id) {
-    if (!this.#spaces.has(id)) return () => {}
-    this.#observe(id)
-    this.#last.set(id, Date.now())
-    this.#busy.set(id, (this.#busy.get(id) ?? 0) + 1)
-    let done = false
-    return () => {
-      if (done) return
-      done = true
-      this.#busy.set(id, Math.max(0, (this.#busy.get(id) ?? 1) - 1))
-      this.#last.set(id, Date.now())
-    }
-  }
-
-  abandoned(id, now = Date.now()) {
-    if (!this.#spaces.has(id)) return false
-    if (this.#observe(id, now)) return false
-    // 마지막 활동: 명령·조회 시각과, 탭이 알리는 사람 차례·대화 상자가 닫힌 시각(waitEndedAt) 중 늦은 것(M12-8 리뷰 must 3)
-    const last = Math.max(this.#last.get(id) ?? 0, ...this.tabsOf(id).map((t) => (typeof t.waitEndedAt === 'number' ? t.waitEndedAt : 0)), this.tabs.lastWaitEndedOf?.(id) ?? 0) // 닫힌 탭의 값은 탭 관리자가 공간별로 남긴다(M12 감사 must 1)
-    return !(this.#busy.get(id) > 0) && now - last >= spaceIdleMs()
   }
 
   // 닫을 만한 탭(에이전트가 연 것만, 사람 탭은 넣지 않는다)
@@ -99,8 +61,8 @@ export class Spaces {
     return count + adding > limit ? { limit, count } : null
   }
 
-  // 되찾을 수 있는 탭: 끝낸 작업 공간에서 남긴 탭, 주인 없는 작업 공간의 에이전트 탭. 사람이 연 탭은 없다.
-  reclaimable(now = Date.now()) {
+  // 되찾을 수 있는 탭: 끝낸 작업 공간에서 finish --keep 으로 남긴 에이전트 탭만. 사람이 연 탭은 없다.
+  reclaimable() {
     const all = this.tabs.list()
     const out = []
     for (const [tab, from] of [...this.#left]) {
@@ -108,24 +70,19 @@ export class Spaces {
       if (!t || t.space || t.openedBy !== 'human') this.#left.delete(tab)
       else out.push({ tab, title: t.title ?? '', url: t.url ?? '', space: from, reason: '끝냄' })
     }
-    for (const sp of this.#spaces.values()) {
-      if (!this.abandoned(sp.id, now)) continue
-      for (const t of this.closeCandidates(sp.id)) out.push({ tab: t.id, title: t.title ?? '', url: t.url ?? '', space: sp.id, reason: '주인 없음' })
-    }
     return out
   }
 
-  // ids: 탭 id 나 작업 공간 id(그 작업 공간의 되찾을 탭 전부). 받을 곳(into)은 살아 있는 내 작업 공간.
+  // ids: 되찾을 탭 id(끝냄 표지가 있는 탭). 받을 곳(into)은 살아 있는 내 작업 공간.
   reclaim(ids, intoId) {
     const into = this.#spaces.get(intoId)
     if (!into) return { error: `작업 공간 ${intoId} 가 없습니다 (mab space create 로 내 작업 공간을 만드세요)` }
     const can = this.reclaimable()
     const picked = []
-    const sources = new Set()
     for (const id of ids) {
-      const hit = this.#spaces.has(id) ? can.filter((c) => c.space === id && c.reason === '주인 없음') : can.filter((c) => c.tab === id)
+      const hit = can.filter((c) => c.tab === id)
       if (!hit.length) {
-        return { code: 'not_reclaimable', error: `${id} 는 되찾을 수 없습니다(주인이 있는 작업 공간·사람이 연 탭·없는 id). 되찾을 수 있는 것: mab space reclaim, 받기: mab space reclaim <탭 또는 작업 공간> --into ${intoId}` }
+        return { code: 'not_reclaimable', error: `${id} 는 되찾을 수 없습니다(끝낸 작업 공간에서 --keep 으로 남긴 탭이 아님: 사람이 연 탭·살아 있는 작업 공간 탭·없는 id). 되찾을 수 있는 것: mab space reclaim, 받기: mab space reclaim <탭> --into ${intoId}` }
       }
       for (const h of hit) if (!picked.some((p) => p.tab === h.tab)) picked.push(h)
     }
@@ -137,16 +94,7 @@ export class Spaces {
       if (p.reason === '끝냄') this.#agentMade.add(p.tab)
       this.tabs.assign(p.tab, { space: intoId, owner: into.name, opener: null }) // 열린 사람 차례·엄격 표지·대화 상자는 탭에 있어 그대로 이어진다
       this.#left.delete(p.tab)
-      if (p.reason === '주인 없음') sources.add(p.space)
     }
-    // 옛 작업 공간에 에이전트 탭이 남지 않으면 끝낸 것으로 치운다(받아 쓴 사람 탭은 닫지 않고 돌려준다)
-    for (const s of sources) {
-      if (this.closeCandidates(s).length) continue
-      for (const t of this.tabsOf(s)) this.release(t.id)
-      this.#spaces.delete(s)
-      this.#waiting.delete(s)
-    }
-    this.#last.set(intoId, Date.now())
     return { into: intoId, tabs: picked.map((p) => p.tab) }
   }
 
@@ -168,7 +116,7 @@ export class Spaces {
     if (!sp) return { error: `작업 공간 ${spaceId} 가 없습니다 (mab space list)` }
     const tab = this.tabs.list().find((t) => t.id === tabId)
     if (!tab) return { error: `탭 ${tabId} 가 없습니다` }
-    if (tab.space && tab.space !== spaceId) return { error: `탭 ${tabId} 는 다른 작업 공간(${tab.space}) 것입니다. 그 작업 공간 주인이 끊겼다면 mab space reclaim` }
+    if (tab.space && tab.space !== spaceId) return { error: `탭 ${tabId} 는 다른 작업 공간(${tab.space}) 것입니다.` }
     const full = tab.space === spaceId ? null : this.full(spaceId)
     if (full) return { code: 'tab_limit', error: `작업 공간 ${spaceId} 는 탭 ${full.count}개이고 한도가 ${full.limit}개라 더 받을 수 없습니다`, space: spaceId }
     if (this.#left.delete(tabId)) this.#agentMade.add(tabId)
@@ -199,9 +147,6 @@ export class Spaces {
     // 닫기를 기다리는 동안 받아 쓰기·새 탭이 이 작업 공간에 들어오지 못하게 먼저 지우고, 탭마다 지금 상태를 다시 본다
     // (예전 목록으로 돌면 그사이 release 된 탭도 닫고, 그사이 생긴 탭은 주인 없는 작업 공간 탭으로 남는다, Codex 리뷰).
     this.#spaces.delete(spaceId)
-    this.#last.delete(spaceId)
-    this.#busy.delete(spaceId)
-    this.#waiting.delete(spaceId)
     const seen = new Set()
     for (let t; (t = this.tabsOf(spaceId).find((x) => !seen.has(x.id))); ) {
       seen.add(t.id)

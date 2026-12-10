@@ -1,4 +1,7 @@
 // M12-6: S14 도구를 실제로 돌린다(시험 모드 앱·흉내 사이트·시험 도우미, 임시 자리, 조용한 모드). 가짜 에이전트는 감싸개 `mab` 실행 파일만 부른다(진짜 길).
+// 감사3b 로 바뀐 것(옛 기대 → 새 기대): stop 이 끝난 뒤 감독·앱이 없음을 곧바로 보던 것 → 감독은 제어 소켓으로 답한 뒤 스스로 끝나므로 잠깐(최대 5초) 기다려 없음을 본다(신호 0 읽기만).
+//   남은 앱·감독 프로세스 0 줄은 같지만 값의 출처가 ps 훑기 → 감독이 자기 묶음이 비었음을 확인해 답에 담은 수. 앱 묶음에 남은 프로세스가 없음(그룹 신호 0)과 끝나지 않은 호출 시작 표시(rec/*.start)가 모두 기록에 짝이 있음을 더해 본다.
+// 시험이 띄운 것은 이 시험의 start/stop 으로만 닫는다(stop 은 제어 소켓에서 실행 표지가 맞는 감독에게만 끝내라고 하고, 감독이 자기 묶음을 닫는다).
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -100,7 +103,13 @@ test('전체: 도구가 앱·흉내 사이트·도우미를 띄우고, 대본이
   assert.equal(mm[3], '0', '풀림 뒤 한 번 다시 한 것은 다시 해 본 일이 아님')
   assert.equal(r.code, 0, r.out)
   assert.ok(r.out.includes('남은 데몬 0, 남은 앱·감독 프로세스 0'), r.out)
+  for (let i = 0; i < 20 && (alive(state.electron.pid) || alive(state.supervisor.pid)); i++) await sleep(250)
   assert.ok(!alive(state.electron.pid) && !alive(state.supervisor.pid))
+  assert.equal(alive(-state.electron.pid), false, '앱 묶음에 남은 프로세스가 있음') // 신호 0 읽기만
+  const rd = path.join(dir, 'rec')
+  const started = fs.readdirSync(rd).filter((f) => f.endsWith('.start')).map((f) => f.slice(0, -6))
+  const logged = new Set(fs.readFileSync(path.join(dir, 'cmds.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).rec))
+  assert.deepEqual(started.filter((x) => !logged.has(x)), [], '시작 표시만 있고 감싸개 줄이 없는 호출')
   // 감싸개 기록은 이름·종료 코드·[code]·영수증 유무뿐: 넣은 글(문서 값)·계정 값이 없다
   const log = fs.readFileSync(path.join(dir, 'cmds.jsonl'), 'utf8')
   assert.ok(log.split('\n').filter(Boolean).length > 20)

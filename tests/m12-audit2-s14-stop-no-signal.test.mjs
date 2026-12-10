@@ -1,95 +1,69 @@
-// M12 감사2 #1 — s14 stop 은 pid 로 신호를 보내지 않는다. 주인 결정 2026-12-10.
-// 새 설계: s14 stop 은 감독에게 s14 폴더 안의 제어 통로(유닉스 소켓)로 끝내라고 묻고 기다린다. 앱·흉내 사이트는 감독이 자기 자식 손잡이로 닫는다.
-//          감독이 답하지 않거나 통로가 없으면 신호 없이 "감독이 끝나지 않음" 한 줄과 종료 코드 1.
-// 계약(시험이 정함, 고칠 작업자는 이 꼴을 따름):
-//   · state.json 의 `control` 필드 = 제어 유닉스 소켓의 경로.
-//   · stop 은 그 소켓에 한 줄 JSON `{"op":"stop"}` + 줄바꿈을 보내고, 감독은 `{"ok":true}` + 줄바꿈으로 답하고 닫는다.
-//   · `control` 이 없거나 그 경로에 듣는 서버가 없으면: process.kill(신호 0 제외) 0회, 종료 코드 1, 출력에 "감독이 끝나지 않음".
-// 방식: 진짜 신호 없음. stop 서브명령을 자식으로 통째로 돌리되 audit2-preload.mjs 로 process.kill·ps·엔진 `session list` 를 가짜로 한다.
-// 지금 실패해야 함: ①(기록·ps 가 모두 맞아도 신호 0회) ②(대역이 끝내기 요청을 1회 받고 종료 0) ③(통로 없으면 신호 0·종료 1·"감독이 끝나지 않음").
-// 지금도 통과해야 함(대조): 가짜가 아닌 pid 로 신호가 가지 않는다(모든 시험 안에서 확인).
+// M12 감사2 #1 → 감사3b 로 다듬음 — s14 stop 은 pid 로 신호를 보내지 않는다. 주인 결정 2026-12-10.
+// 계약: state.json `control` = 제어 유닉스 소켓. stop 은 그 소켓에 {"op":"stop","runId":<state.json runId>} 한 줄을 보내고, 감독이 같은 runId 로 {"ok":true,"runId":…,"apps":<남은 앱·도우미 묶음 수>} 를 답하면 끝난 것으로 본다.
+//   통로가 없거나 답이 없거나 runId 가 다르면: process.kill(신호 0 포함) 0회·ps 0회·종료 1·"감독이 끝나지 않음" 한 줄.
+// 옛 기대 → 새 기대:
+//   ① (기록·ps 가 모두 맞아도 신호 0회) → child_process 어디에도 ps 가 없고 process.kill 부름 0회.
+//   ② (요청 {op:'stop'} 1회·종료 0·결과 줄은 셈 함수 결과) → 요청 {op:'stop',runId} 1회·종료 0·결과 줄은 셈 함수 결과(apps 는 감독 답의 값).
+//   ③ (통로 없으면 신호 0·종료 1·"감독이 끝나지 않음" 한 줄) → 같음.
+//   ⑤ 새(계약 밖 추가, 보고에 적음): 감독이 스스로 끝나며 남긴 마무리 기록 final.json({runId,apps})은 runId 가 정확히 같고 apps 가 0 일 때만 소켓 없이도 셈을 낸다. runId 가 다르거나 apps 가 없거나 1 이상이면 통과로 내지 않는다.
+//   ⑥ 새: state.json 에 소켓 폴더(sockDir)가 없으면 엔진을 부르지 않고 남은 데몬은 읽지 못함(통과 아님).
+//   ④ 새: 감독 답에 남은 묶음 수(apps)가 없으면 셈을 통과로 내지 않는다(종료 1·"읽지 못함"). apps 가 1 이상이어도 종료 1.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import net from 'node:net'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { pathToFileURL } from 'node:url'
+import { BASE, RUN_ID, runStop } from '../.rail/check/M12-audit3b/lib.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const { s14Counts, s14Verdict } = await import(path.join(root, 'scripts/s14-run.mjs'))
-const SUP = 987621
-const ELE = 987622
-const LSTART = 'Mon Dec  7 10:00:00 2026'
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'a2b-'))
-process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }) } catch {} })
-const ELECTRON = `${root}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`
-const BASE = 1_000_000
+const expect = (apps) => s14Verdict(s14Counts({ cmds: [], records: [], simLog: [{ kind: 'work-done', ok: true, item: 1, t: BASE + 100 }], dones: [{ t: BASE - 10, from: BASE - 10 }], items: 1 }), { left: 0, apps })
+const okReply = (apps) => (req) => ({ ok: true, runId: req?.runId, ...(apps === undefined ? {} : { apps }) })
 
-// 대역 감독: control 소켓에서 한 줄 JSON 을 받아 reply(요청) 로 답한다. 받은 요청을 모아 둔다.
-function controlStub(sockPath, reply) {
-  const got = []
-  const server = net.createServer((c) => {
-    let buf = ''
-    c.setEncoding('utf8'); c.on('error', () => {})
-    c.on('data', (d) => {
-      buf += d
-      const nl = buf.indexOf('\n'); if (nl < 0) return
-      let req = null; try { req = JSON.parse(buf.slice(0, nl)) } catch {}
-      buf = ''; got.push(req)
-      const r = reply(req)
-      if (r !== null) c.end(JSON.stringify(r) + '\n')
-    })
-  })
-  return new Promise((resolve) => server.listen(sockPath, () => resolve({ got, close: () => new Promise((r) => { server.close(() => r()); server.closeAllConnections?.() }) })))
-}
-
-// stop 을 자식으로 돌린다. withControl: state.json 에 control 경로를 적고 대역을 띄울지.
-async function s14Stop({ withControl, reply = () => ({ ok: true }), liveMs = 1500 }) {
-  const dir = fs.mkdtempSync(path.join(tmp, 's-')); const sockDir = fs.mkdtempSync(path.join(tmp, 'k-'))
-  const log = path.join(dir, 'sig.log'); const control = path.join(dir, 'c.sock')
-  const st = { dir, home: path.join(dir, 'home'), sockDir, app: 'http://127.0.0.1:1', items: 1, sessionSec: 30, minutes: 1, supervisor: { pid: SUP, lstart: LSTART }, electron: { pid: ELE, lstart: LSTART }, wrapper: path.join(dir, 'bin/mab'), ...(withControl ? { control } : {}) }
-  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(st))
-  // 일이 잘 끝난 기록: 셈이 통과 꼴이 되게(일 1 끝, 사람 차례 로그인 1번)
-  const simLog = [{ kind: 'work-done', ok: true, item: 1, t: BASE + 100 }]
-  const helper = { dones: [{ t: BASE - 10, from: BASE - 10 }], notes: [], windows: [] }
-  fs.writeFileSync(path.join(dir, 'sim-log.json'), JSON.stringify(simLog)); fs.writeFileSync(path.join(dir, 'helper.json'), JSON.stringify(helper))
-  const stub = withControl ? await controlStub(control, reply) : null
-  const cmd = { sup: `${process.execPath} ${root}/scripts/s14-run.mjs _supervise ${dir} 30 1 1`, ele: `${ELECTRON} . MAB_HOME=${dir}/home MAB_TEST_MODE=1 MAB_QUIET=1` }
-  const child = spawn(process.execPath, ['--import', pathToFileURL(path.join(root, '.rail/check/M12-audit2/audit2-preload.mjs')).href, path.join(root, 'scripts/s14-run.mjs'), 'stop', '--dir', dir], {
-    env: { ...process.env, MAB_S14_POINTER: path.join(dir, 'ptr'), B_SIGLOG: log, B_FAKE: JSON.stringify({ pids: [SUP, ELE], liveMs, lstart: { [SUP]: LSTART, [ELE]: LSTART }, cmd: { [SUP]: cmd.sup, [ELE]: cmd.ele } }) },
-  })
-  let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (out += d))
-  const timer = setTimeout(() => child.kill('SIGKILL'), 80_000) // 내가 띄운 자식만
-  const code = await new Promise((r) => child.on('close', (c) => r(c)))
-  clearTimeout(timer)
-  const requests = stub ? [...stub.got] : []
-  await stub?.close()
-  const sigs = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
-  assert.ok(!sigs.some((s) => s.real), `가짜가 아닌 pid 로 신호가 가려 했음: ${JSON.stringify(sigs)}`) // 대조(지금도 통과)
-  return { code, out, sigs, requests, expect: s14Verdict(s14Counts({ cmds: [], records: [], simLog, dones: helper.dones, windows: [], helperNotes: [], items: 1 }), { left: 0, apps: 0 }) }
-}
-
-test('① 기록·ps 의 시작 시각·명령 줄이 모두 맞아도 pid 로 신호(0 제외)를 보내지 않는다', { timeout: 90_000 }, async () => {
-  const r = await s14Stop({ withControl: true })
-  assert.deepEqual(r.sigs, [], `신호가 감: ${JSON.stringify(r.sigs)} ${r.out.slice(-200)}`)
+test('① 기록·소켓이 모두 맞아도 pid 로 신호(0 포함)를 보내지 않고 ps 도 부르지 않는다', { timeout: 90_000 }, async () => {
+  const r = await runStop({ reply: okReply(0) })
+  assert.deepEqual(r.kills, [], `신호가 감: ${JSON.stringify(r.kills)} ${r.out.slice(-200)}`)
+  assert.deepEqual(r.ps, [], `ps 부름: ${JSON.stringify(r.ps)}`)
 })
 
-test('② 감독 대역이 제어 소켓에서 {"op":"stop"} 을 1회 받고 stop 은 종료 0·결과 줄은 셈 함수 결과', { timeout: 90_000 }, async () => {
-  const r = await s14Stop({ withControl: true })
+test('② 감독 대역이 제어 소켓에서 {"op":"stop","runId":…} 을 1회 받고 stop 은 종료 0·결과 줄은 셈 함수 결과', { timeout: 90_000 }, async () => {
+  const r = await runStop({ reply: okReply(0) })
   assert.equal(r.requests.length, 1, `끝내기 요청 ${r.requests.length}회: ${r.out.slice(-200)}`)
-  assert.deepEqual(r.requests[0], { op: 'stop' })
-  assert.equal(r.expect.code, 0, `시험 자체 오류: 기대 셈이 통과가 아님 ${r.expect.line}`)
+  assert.deepEqual(r.requests[0], { op: 'stop', runId: RUN_ID })
+  assert.equal(expect(0).code, 0, `시험 자체 오류: 기대 셈이 통과가 아님 ${expect(0).line}`)
   assert.equal(r.code, 0, r.out.slice(-300))
-  const last = r.out.split('\n').filter(Boolean).at(-1)
-  assert.equal(last, r.expect.line)
+  assert.equal(r.last, expect(0).line)
 })
 
 test('③ 제어 통로가 없으면 신호 0회·종료 1·"감독이 끝나지 않음" 한 줄', { timeout: 90_000 }, async () => {
-  const r = await s14Stop({ withControl: false, liveMs: 10 * 60_000 }) // 감독은 계속 살아 있다고 답하는 가짜
-  assert.deepEqual(r.sigs, [], `신호가 감: ${JSON.stringify(r.sigs)}`)
+  const r = await runStop({ withControl: false })
+  assert.deepEqual(r.kills, [], `신호가 감: ${JSON.stringify(r.kills)}`)
   assert.equal(r.code, 1, r.out.slice(-300))
-  const lines = r.out.split('\n').filter((l) => l.includes('감독이 끝나지 않음'))
-  assert.equal(lines.length, 1, r.out.slice(-300))
+  assert.equal(r.out.split('\n').filter((l) => l.includes('감독이 끝나지 않음')).length, 1, r.out.slice(-300))
+})
+
+test('④ 감독 답에 남은 묶음 수가 없거나 1 이상이면 셈을 통과로 내지 않는다(종료 1)', { timeout: 120_000 }, async () => {
+  const none = await runStop({ reply: okReply(undefined) })
+  assert.equal(none.code, 1, none.out.slice(-300)); assert.ok(none.out.includes('읽지 못함'), none.out.slice(-300))
+  assert.deepEqual(none.kills, [])
+  const one = await runStop({ reply: okReply(1) })
+  assert.equal(one.code, 1, one.out.slice(-300)); assert.ok(one.out.includes('남은 앱·감독 프로세스 1'), one.out.slice(-300))
+})
+
+const finalJson = (obj) => (dir) => fs.writeFileSync(path.join(dir, 'final.json'), JSON.stringify(obj))
+test('⑤ final.json: 같은 runId·apps 0 이면 소켓 없이 셈을 내고(종료 0), 다른 runId·apps 없음·apps 1 이상이면 끝난 것으로 보거나 통과로 내지 않는다(신호 0·ps 0)', { timeout: 120_000 }, async () => {
+  const good = await runStop({ withControl: false, setup: finalJson({ runId: RUN_ID, apps: 0 }) })
+  assert.equal(good.code, 0, good.out.slice(-300)); assert.equal(good.last, expect(0).line); assert.deepEqual(good.kills, []); assert.deepEqual(good.ps, [])
+  const other = await runStop({ withControl: false, setup: finalJson({ runId: `${RUN_ID}-other`, apps: 0 }) })
+  assert.equal(other.code, 1); assert.ok(other.out.includes('감독이 끝나지 않음'), other.out.slice(-300))
+  const noApps = await runStop({ withControl: false, setup: finalJson({ runId: RUN_ID }) })
+  assert.equal(noApps.code, 1, noApps.out.slice(-300)); assert.ok(noApps.out.includes('읽지 못함'))
+  const left = await runStop({ withControl: false, setup: finalJson({ runId: RUN_ID, apps: 1 }) })
+  assert.equal(left.code, 1, left.out.slice(-300))
+  for (const r of [other, noApps, left]) { assert.deepEqual(r.kills, []); assert.deepEqual(r.ps, []) }
+})
+
+test('⑥ state.json 에 소켓 폴더(sockDir)가 없으면 엔진을 부르지 않고 남은 데몬은 읽지 못함이라 통과가 아니다', { timeout: 90_000 }, async () => {
+  const r = await runStop({ reply: okReply(0), setup: (dir) => { const f = path.join(dir, 'state.json'); const st = JSON.parse(fs.readFileSync(f, 'utf8')); delete st.sockDir; fs.writeFileSync(f, JSON.stringify(st)) } })
+  assert.equal(r.code, 1, r.out.slice(-300)); assert.ok(r.out.includes('남은 데몬 읽지 못함'), r.out.slice(-300))
+  assert.deepEqual(r.cps.filter((c) => c.file !== process.execPath && /session|agent-browser/.test(c.args.join(' '))), [], '엔진을 부름')
 })

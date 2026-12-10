@@ -195,8 +195,6 @@ const LOGIN_COOKIE_NAME = /(sess|sid$|^sid|token|auth|jwt|login|ticket|^sso)/i
 export class TabManager extends EventEmitter {
   #win
   #tabs = new Map()
-  #closedWait = new Map() // 작업 공간 id → 닫힌 탭의 가장 늦은 waitEndedAt
-  #humanAt = new Map() // 작업 공간 id → 마지막 사람 활동 시각(사람 차례가 열릴 때·끝날 때·탭 닫기 drop, M12 감사2 #8)
   #next = 1
   activeId = null
   // 탭을 닫기 전에 기다릴 일(엔진 데몬 닫기). main 이 채운다. (id, 다리 주소) => Promise
@@ -211,7 +209,6 @@ export class TabManager extends EventEmitter {
       count: (id) => this.visiblePasswordCount(id, 800),
       urlOf: (id) => this.urlOf(id),
       onOpen: (id, st) => {
-        this.#markHuman(id)
         if (st.reason !== 'handoff') this.markStrict(id, 'human') // D-18 정의 2: 로그인 꼴 사람 차례가 열린 적이 있는 탭
         this.log(`사람 차례: ${st.reason} (탭 ${id})${st.note ? ` 메모 ${st.note.length}자` : ''}`)
         this.activateQuiet(id)
@@ -224,11 +221,9 @@ export class TabManager extends EventEmitter {
       onRelease: (id, n, turn) => {
         const tab = this.#tabs.get(id)
         if (!tab) return
-        this.#markHuman(id)
         if (turn && turn.reason !== 'handoff') this.#noteLoginSite(tab) // D-18 정의 3: 사람이 로그인을 마친 사이트
         if (typeof n === 'number') tab.lastVisible = tab.judged = n
         tab.lastLoginCheckAt = Date.now()
-        tab.waitEndedAt = Date.now() // M12-8: 사람 차례가 풀린 시각(되찾기의 '주인 없음' 시간 세기)
         if (n === 0) tab.workUrl = this.urlOf(id)
         this.log(`사람 차례 끝 (탭 ${id})`)
       },
@@ -1080,7 +1075,6 @@ export class TabManager extends EventEmitter {
       else if (method === 'Page.javascriptDialogClosed' || method === 'Page.frameNavigated' && !params?.frame?.parentId) {
         // 디버거로 푼 대화 상자는 Electron 이 그려 둔 창 위 상자를 닫지 않는다(M2 리허설: 주인 화면에 남음). 닫으라고 알린다.
         if (method === 'Page.javascriptDialogClosed' && tab.dialog) tab.view.webContents.emit('-cancel-dialogs')
-        if (tab.dialog) tab.waitEndedAt = Date.now()
         tab.dialog = null
         this.#dialogGone(tab)
       }
@@ -1099,7 +1093,6 @@ export class TabManager extends EventEmitter {
       const settle = (value) => {
         clearTimeout(timer)
         if (tab.promptPending?.settle === settle) tab.promptPending = null
-        if (tab.dialog) tab.waitEndedAt = Date.now()
         tab.dialog = null
         this.#dialogGone(tab)
         event.returnValue = value
@@ -1133,7 +1126,6 @@ export class TabManager extends EventEmitter {
     }
     if (!tab?.dialog || !wc || wc.isDestroyed() || !wc.debugger.isAttached()) return false
     await wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept, ...(promptText === undefined ? {} : { promptText }) })
-    if (tab.dialog) tab.waitEndedAt = Date.now()
     tab.dialog = null
     this.#dialogGone(tab)
     return true
@@ -1777,7 +1769,7 @@ export class TabManager extends EventEmitter {
   info(tab) {
     const wc = tab.view.webContents
     const dead = !wc || wc.isDestroyed()
-    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(tab.strict ? { strict: true } : {}), ...(typeof tab.waitEndedAt === 'number' ? { waitEndedAt: tab.waitEndedAt } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { reason: this.human.turnOf(tab.id).reason, note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
+    return { id: tab.id, title: dead ? '' : wc.getTitle(), url: dead ? '' : wc.getURL(), active: tab.id === this.activeId, owner: tab.owner, openedBy: tab.openedBy, ...(tab.space ? { space: tab.space } : {}), ...(tab.opener ? { opener: tab.opener } : {}), ...(tab.dialog ? { dialog: tab.dialog } : {}), ...(tab.strict ? { strict: true } : {}), ...(this.human.turnOf(tab.id) ? { humanTurn: { reason: this.human.turnOf(tab.id).reason, note: this.human.turnOf(tab.id).note, ...(tab.basicAuth ? { auth: { origin: tab.basicAuth.origin, realm: tab.basicAuth.realm } } : {}) } } : {}) }
   }
 
   list() {
@@ -1810,24 +1802,10 @@ export class TabManager extends EventEmitter {
     return true
   }
 
-  // 그 작업 공간에 있었던 탭(닫힌 탭 포함)의 가장 늦은 waitEndedAt, 없으면 null
-  #markHuman(id) {
-    const sp = this.#tabs.get(id)?.space
-    if (sp) this.#humanAt.set(sp, Math.max(this.#humanAt.get(sp) ?? 0, Date.now()))
-  }
-
-  lastWaitEndedOf(spaceId) {
-    let m = Math.max(this.#closedWait.get(spaceId) ?? 0, this.#humanAt.get(spaceId) ?? 0)
-    for (const t of this.#tabs.values()) if (t.space === spaceId && typeof t.waitEndedAt === 'number') m = Math.max(m, t.waitEndedAt)
-    return m || null
-  }
-
   async close(id) {
     const tab = this.#tabs.get(id)
     if (!tab) return false
-    if (this.human.turnOf(id)) this.#markHuman(id) // 열린 사람 차례가 탭 닫기로 끝나는 길(drop)도 마지막 사람 활동
     this.#tabs.delete(id)
-    if (tab.space && typeof tab.waitEndedAt === 'number') this.#closedWait.set(tab.space, Math.max(this.#closedWait.get(tab.space) ?? 0, tab.waitEndedAt)) // 닫힌 탭의 풀린 시각도 공간에 남긴다(M12 감사 must 1)
     clearTimeout(tab.lateTimer)
     this.#cancelAuth(tab)
     this.human.drop(id)

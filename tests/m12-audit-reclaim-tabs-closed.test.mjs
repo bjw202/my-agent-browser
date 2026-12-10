@@ -1,4 +1,5 @@
-// M12 감사 must 1: 진짜 tabs.mjs 가 탭을 닫을 때 그 공간의 waitEndedAt 을 남기고, 진짜 Spaces 가 그 값을 마지막 활동으로 센다.
+// M12 감사 must 1 → 이번 판(주인 결정 2026-12-10): 진짜 tabs.mjs·Spaces 에서 사람 차례를 막 닫은 탭이 닫혀도, 오래 두어도 되찾기 목록은 비어 있다(주인 없음 길 꺼짐).
+// 마지막 사람 활동·waitEndedAt 시각 기록은 없앴다(다음 판 설계, docs/NEXT.md).
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test from 'node:test'
@@ -36,29 +37,28 @@ const mk = async () => {
   return { tabs, spaces }
 }
 
-test('닫힌 탭의 waitEndedAt 이 lastWaitEndedOf 에 남고, 다른 공간·없는 공간은 null', async () => {
+test('사람 차례를 열었다 다 했음으로 풀고 닫은 탭의 작업 공간은 한도(100ms) 뒤에도 되찾기 목록에 없고, 탭 줄에 시각 기록(waitEndedAt)도 없다', async () => {
   const { tabs, spaces } = await mk()
   const a = await spaces.create({ name: 'A', url: 'about:blank' })
   const b = await spaces.create({ name: 'B', url: 'about:blank' })
-  assert.equal(tabs.lastWaitEndedOf(a.space), null)
   tabs.humanHandoff(a.tab, ''); await tabs.humanDone(a.tab, {})
-  const ended = tabs.list().find((t) => t.id === a.tab).waitEndedAt
-  assert.equal(typeof ended, 'number')
-  assert.equal(tabs.lastWaitEndedOf(a.space), ended)
+  assert.equal(tabs.list().find((t) => t.id === a.tab).waitEndedAt, undefined)
   await tabs.close(a.tab)
   assert.equal(tabs.list().some((t) => t.id === a.tab), false)
-  assert.equal(tabs.lastWaitEndedOf(a.space), ended, '닫은 뒤에도 값이 남아야 함')
-  assert.equal(tabs.lastWaitEndedOf(b.space), null)
+  await sleep(250)
+  assert.deepEqual(spaces.reclaimable(), [])
+  const r = spaces.reclaim([a.tab, a.space], b.space)
+  assert.equal(r.code, 'not_reclaimable', JSON.stringify(r))
 })
 
-test('진짜 탭 관리자: 사람 차례를 막 닫은 탭이 같은 때 닫혀도 남은 탭은 곧바로 주인 없음으로 나오지 않는다', async () => {
+test('진짜 탭 관리자: 사람 차례를 막 닫은 탭이 같은 때 닫혀도 남은 탭은 곧바로도, 한도 뒤에도 되찾기 목록에 나오지 않는다', async () => {
   const { tabs, spaces } = await mk()
   const a = await spaces.create({ name: 'A', url: 'about:blank' })
-  const t2 = await tabs.create({ url: 'about:blank', owner: 'A', space: a.space, openedBy: 'agent' })
+  await tabs.create({ url: 'about:blank', owner: 'A', space: a.space, openedBy: 'agent' })
   await sleep(250)
   tabs.humanHandoff(a.tab, ''); await tabs.humanDone(a.tab, {})
   await tabs.close(a.tab)
-  assert.deepEqual(spaces.reclaimable().map((c) => c.tab), [], '막 풀린 공간의 남은 탭이 곧바로 나옴')
+  assert.deepEqual(spaces.reclaimable().map((c) => c.tab), [])
   await sleep(250)
-  assert.deepEqual(spaces.reclaimable().map((c) => c.tab), [t2.id], '한도 뒤에는 나와야 함')
+  assert.deepEqual(spaces.reclaimable().map((c) => c.tab), [], '주인 없음 길은 꺼져 있다')
 })

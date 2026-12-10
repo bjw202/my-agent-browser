@@ -5,7 +5,7 @@ import { createHandler } from '../src/main/commands.mjs'
 import { Spaces } from '../src/main/spaces.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-process.env.MAB_SPACE_IDLE_MS = '150'
+process.env.MAB_SPACE_IDLE_MS = '150' // 예전 한도 환경 변수가 남아 있어도 효과가 없어야 한다(주인 없음 길 꺼짐, 2026-12-10)
 process.env.MAB_SPACE_MAX_TABS = '3'
 
 function fakeTabs(extra = {}) {
@@ -34,37 +34,25 @@ const setup = (extra) => {
 }
 const listOf = async (h) => (await h({ op: 'space-reclaim' })).data.reclaimable
 
-test('끊긴 작업 공간의 탭 둘을 새 에이전트가 목록에서 보고 한 번에 받는다', async () => {
+test('오래 두어 "끊긴" 것처럼 보이는 작업 공간은 목록에 없고 받기도 거절, 끝낸(finish --keep) 작업 공간의 탭 둘은 한 번에 받는다', async () => {
   const { tabs, h } = setup()
   await h({ op: 'space-create', name: '옛 일' })
   await h({ op: 'tab-create', url: 'http://127.0.0.1/a', space: 's1' })
-  assert.deepEqual(await listOf(h), [], '막 쓴 작업 공간은 목록에 없다')
   await sleep(250)
-  const list = await listOf(h)
-  assert.deepEqual(list.map((c) => [c.tab, c.space, c.reason]), [['t1', 's1', '주인 없음'], ['t2', 's1', '주인 없음']])
+  assert.deepEqual(await listOf(h), [], '조용한 시간이 지나도 주인 없음 길은 꺼져 있다')
   await h({ op: 'space-create', name: '새 일' }) // s2, t3
-  const got = await h({ op: 'space-reclaim', ids: ['s1'], into: 's2' })
+  for (const ids of [['s1'], ['t1'], ['t2']]) {
+    const r = await h({ op: 'space-reclaim', ids, into: 's2' })
+    assert.deepEqual([r.ok, r.code], [false, 'not_reclaimable'], ids.join())
+  }
+  const fin = await h({ op: 'space-finish', space: 's1', keep: ['t1', 't2'] })
+  assert.equal(fin.ok, true, fin.error)
+  assert.deepEqual((await listOf(h)).map((c) => [c.tab, c.space, c.reason]), [['t1', 's1', '끝냄'], ['t2', 's1', '끝냄']])
+  const got = await h({ op: 'space-reclaim', ids: ['t1', 't2'], into: 's2' })
   assert.equal(got.ok, true, got.error)
   assert.deepEqual(got.data.tabs, ['t1', 't2'])
   assert.deepEqual(tabs.list().map((t) => [t.id, t.space]), [['t1', 's2'], ['t2', 's2'], ['t3', 's2']])
-  assert.deepEqual((await h({ op: 'space-list' })).data.spaces.map((s) => s.id), ['s2'], '빈 옛 작업 공간은 사라진다')
   assert.deepEqual(await listOf(h), [])
-})
-
-test('돌고 있는 명령이 있는 작업 공간은 시간이 지나도 주인 있음', async () => {
-  let release
-  const hold = new Promise((r) => (release = r))
-  const { h, spaces } = setup({ humanTurnOf: () => ({ reason: 'handoff' }), waitHuman: () => hold.then(() => ({ status: 'done', before: '', after: '' })) })
-  await h({ op: 'space-create', name: '기다림' }) // t1
-  const waiting = h({ op: 'wait-human', tab: 't1' })
-  await sleep(400)
-  assert.equal(spaces.abandoned('s1'), false, '명령이 도는 동안은 살아 있다')
-  assert.deepEqual(await listOf(h), [])
-  release()
-  await waiting
-  assert.equal(spaces.abandoned('s1'), false, '끝난 직후가 마지막 활동')
-  await sleep(250)
-  assert.equal(spaces.abandoned('s1'), true)
 })
 
 test('finish --keep 탭은 "끝냄" 으로 목록에 끼고 받을 수 있다, 사람 탭·사람이 받아 쓴 탭은 아니다', async () => {
@@ -95,10 +83,11 @@ test('finish --keep 탭은 "끝냄" 으로 목록에 끼고 받을 수 있다, �
   assert.deepEqual(await listOf(h), [])
 })
 
-test('살아 있는 남의 작업 공간 탭은 목록에 없고 받기는 not_reclaimable', async () => {
+test('살아 있는 남의 작업 공간 탭은 시간이 지나도 목록에 없고 받기는 not_reclaimable', async () => {
   const { h } = setup()
   await h({ op: 'space-create', name: '남' }) // s1,t1
   await h({ op: 'space-create', name: '나' }) // s2,t2
+  await sleep(250)
   assert.deepEqual(await listOf(h), [])
   for (const ids of [['t1'], ['s1']]) {
     const r = await h({ op: 'space-reclaim', ids, into: 's2' })
@@ -112,17 +101,18 @@ test('목록의 제목·주소와 거절 글에 든 관문 표본은 가려진�
   await h({ op: 'space-create', name: 'S' })
   tabs.raw.get('t1').title = '환영 PW-SAMPLE-ZZ9 님'
   tabs.raw.get('t1').url = 'http://127.0.0.1/x?ticket=TICKETSAMPLE12345'
-  await sleep(250)
+  assert.equal((await h({ op: 'space-finish', space: 's1', keep: ['t1'] })).ok, true) // 끝냄 길로 목록에 올린다
   const list = await listOf(h)
   const text = JSON.stringify(list)
   assert.equal(list.length, 1)
   assert.ok(!text.includes('PW-SAMPLE-ZZ9') && !text.includes('TICKETSAMPLE12345'), text)
   assert.match(text, /가림/)
   // 한도 거절에 든 닫을 탭 제목도 같은 관문
-  await h({ op: 'tab-create', url: 'about:blank', space: 's1' })
+  await h({ op: 'space-create', name: 'S2' }) // s2: t2
   tabs.raw.get('t2').title = '두번째 PW-SAMPLE-ZZ9'
-  await h({ op: 'tab-create', url: 'about:blank', space: 's1' })
-  const lim = await h({ op: 'tab-create', url: 'about:blank', space: 's1' })
+  await h({ op: 'tab-create', url: 'about:blank', space: 's2' })
+  await h({ op: 'tab-create', url: 'about:blank', space: 's2' })
+  const lim = await h({ op: 'tab-create', url: 'about:blank', space: 's2' })
   assert.ok(!JSON.stringify(lim).includes('PW-SAMPLE-ZZ9'), JSON.stringify(lim))
 })
 
@@ -147,15 +137,16 @@ test('탭 수 한도: 한도 안은 그대로, 넘으면 tab_limit 한 줄과 �
   for (let i = 0; i < 4; i++) assert.equal((await h({ op: 'tab-create', url: 'about:blank' })).ok, true)
 })
 
-test('되찾기로 받아 한도를 넘기는 것도 tab_limit, 그때 아무 탭도 옮기지 않는다', async () => {
+test('되찾기로 받아 한도를 넘기는 것도 tab_limit, 그때 아무 탭도 옮기지 않는다(끝냄 탭)', async () => {
   const { tabs, h } = setup()
   await h({ op: 'space-create', name: 'old' })
   await h({ op: 'tab-create', url: 'about:blank', space: 's1' })
   await h({ op: 'tab-create', url: 'about:blank', space: 's1' }) // s1: 3개
-  await sleep(250)
+  assert.equal((await h({ op: 'space-finish', space: 's1', keep: ['t1', 't2', 't3'] })).ok, true)
   await h({ op: 'space-create', name: 'new' }) // s2: 1개
   await h({ op: 'tab-create', url: 'about:blank', space: 's2' }) // 2개
-  const r = await h({ op: 'space-reclaim', ids: ['s1'], into: 's2' })
+  const r = await h({ op: 'space-reclaim', ids: ['t1', 't2', 't3'], into: 's2' })
   assert.deepEqual([r.ok, r.code], [false, 'tab_limit'])
-  assert.deepEqual(tabs.list().filter((t) => t.space === 's1').length, 3)
+  assert.deepEqual(tabs.list().filter((t) => t.space === 's2').length, 2)
+  assert.deepEqual((await listOf(h)).map((c) => c.tab), ['t1', 't2', 't3'], '아무 탭도 옮기지 않았다')
 })

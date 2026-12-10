@@ -59,7 +59,7 @@ snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [re
 - 일 하나 = 작업 공간 하나. 끝나면 \`(await space("s2")).finish({ keep: [] })\` 로 에이전트 탭을 닫는다(사람이 볼 탭만 \`keep: ["t5"]\`).
 - 사람 탭은 안 닫힌다. 쓰려면 \`s.adopt("t1")\`(finish 가 돌려준다).
 - 탭은 작업 공간마다 10개까지(\`tab_limit\`: 닫을 탭 목록이 옴, 막은 새 창은 영수증에).
-- 끊긴 에이전트·끝낸 작업 공간(\`--keep\` 탭)의 탭 되찾기: \`space reclaim\`(목록)·\`--into\`(받기).
+- 끝낸 작업 공간(\`finish --keep\` 으로 남긴 탭)의 탭 되찾기: \`space reclaim\`(목록)·\`--into\`(받기).
 
 ## 사람 차례 (로그인이 풀렸을 때)
 - 동작 답에 \`receipt.loggedOut\`이 오거나 \`human_turn\`으로 거절되면 로그인이 풀린 것이다. **다른 명령 없이 곧바로** \`wait-human\`(반복문은 답을 보고 멈춤). 사람이 앱 창에서 로그인한다. **AI 는 로그인하지 않는다**.
@@ -70,7 +70,7 @@ snapshot 한 번에 모든 칸 글이 머리 줄 \`- frame "이름" (출처) [re
 ## 한 줄 명령
 \`\`\`
 mab tab list | tab create --url <주소> [--space s2] | tab close <id> | tab adopt <id> --space s2 | tab release <id>
-mab space create [이름] | space list | space finish s2 [--keep t5] | space reclaim [<탭|작업 공간> --into s2]
+mab space create [이름] | space list | space finish s2 [--keep t5] | space reclaim [<탭> --into s2]
 mab --tab t3 get title | snapshot -i -c | click "<sel>" | fill "<sel>" "글" | open <주소>
 mab --tab t3 wait-human | dialog accept | download "<sel>" 저장.pdf | upload "<sel>" a.txt | eval "document.title"
 \`\`\`

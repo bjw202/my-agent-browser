@@ -1,43 +1,35 @@
-// M12-8 b / M12-7 리뷰 must 10 — 지금 실패해야 함(도우미가 아직 없어 불러오지 못함). 대조도 같은 까닭으로 지금은 못 돈다.
-// 문제: tests/m12-6-fix-orphan.test.mjs:24–35,71–75 와 .rail/check/M12-6/s14-orphan.test.mjs:30–35 는
-//       "시험 전에 없던 같은 바이너리 Electron 은 모두 내가 띄운 것" 으로 보고 finally 에서 종료한다. 시험 도중 다른 쪽(주인·다른 작업자)이 띄운 앱도 죽는다.
-// 사실: 정리 규칙이 두 시험 파일 안 인라인 코드라 따로 부를 수 없다(내보낸 함수 없음). 흉내 단언은 쓰지 않았다.
-// 고칠 작업자가 만들 것(이 시험이 기대하는 꼴):
-//   파일  tests/helpers/orphan-targets.mjs  (두 시험 파일이 모두 이것을 불러 쓴다)
-//   함수  export function orphanTargets({ supervisor, kids, apps, before, descendantsOf })  → number[]
-//     supervisor    감독 pid (없을 수 있음: null)
-//     kids          감독의 자손으로 이미 본 pid 들
-//     apps          지금 pgrep 한 Electron 본체 pid 들
-//     before        시험 전에 있던 Electron pid 집합(Set)
-//     descendantsOf (pid) => number[]   그 pid 의 자손(pgrep -P 를 재귀로 부르는 대역을 시험이 넣는다)
-//   규칙  결과 = kids ∪ { a ∈ apps : a ∉ before 이고 a 가 supervisor 의 자손(또는 kids 에 든 것)일 때만 }. 감독의 자손도 아닌 새 Electron 은 넣지 않는다.
+// M12-8 b / M12-7 리뷰 must 10 → 감사3b #3 로 새 설계(주인 결정 2026-12-10): 시험 정리는 "내가 띄운 묶음"만. 같은 바이너리라고 시험 전에 있던 것·시험 도중 남이 띄운 것을 내 것으로 보지 않는다.
+// 옛 문제: "시험 전에 없던 같은 바이너리 Electron 은 모두 내가 띄운 것" 으로 보고 종료해 남의 앱까지 죽었다. 옛 도우미 orphanTargets({supervisor,kids,apps,before,descendantsOf}) 는 없어졌다(ps·pgrep 으로 훑지 않는다).
+// 옛 기대 → 새 기대:
+//   ① (감독 자손도 아니고 처음 목록에도 없는 두 번째 앱 999 와 시험 전 앱 100 은 정리 대상에 들지 않음) → closeOwned 에 넘긴 손잡이의 묶음만 닫히고, 같은 환경 표지를 가진 묶음 밖 대역 둘(999·100 에 해당)은 살아 있다.
+//   ② 대조 (감독이 띄운 앱과 그 자손 202 는 정리 대상에 듦) → 넘긴 손잡이의 우두머리와 그 손자(자손)가 모두 닫힌다.
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import test from 'node:test'
+import { aliveMine, killOwn, sleep, spawnOutsider, spawnTree } from '../.rail/check/M12-audit3b/lib.mjs'
+import { spawnGroup } from '../scripts/s14-run.mjs'
+import { closeOwned } from './helpers/orphan-targets.mjs'
 
-const root = path.resolve(import.meta.dirname, '..')
-const helperPath = path.join(root, 'tests/helpers/orphan-targets.mjs')
-const load = async () => {
-  assert.ok(fs.existsSync(helperPath), `정리 대상 도우미가 없음(${path.relative(root, helperPath)}): export orphanTargets({ supervisor, kids, apps, before, descendantsOf }) 필요`)
-  const m = await import(helperPath)
-  assert.equal(typeof m.orphanTargets, 'function')
-  return m.orphanTargets
-}
+const gone = async (pid) => { for (let i = 0; i < 60 && aliveMine(pid); i++) await sleep(50); return !aliveMine(pid) }
 
-// 가짜 프로세스 나무: 감독 200 → 앱 201 → 자식 202. 100 은 시험 전에 있던 앱, 999 는 감독과 무관하게 시험 도중 새로 뜬 다른 앱.
-const tree = { 200: [201], 201: [202] }
-const descendantsOf = (p) => (tree[p] ?? []).flatMap((c) => [c, ...descendantsOf(c)])
-
-test('감독의 자손도 아니고 처음 목록에도 없는 두 번째 Electron(999)은 정리 대상에 들지 않는다', async () => {
-  const orphanTargets = await load()
-  const t = orphanTargets({ supervisor: 200, kids: [201, 202], apps: [100, 201, 999], before: new Set([100]), descendantsOf })
-  assert.ok(!t.includes(999), `남의 앱 999 가 정리 대상에 듦: ${JSON.stringify(t)}`)
-  assert.ok(!t.includes(100), '시험 전에 있던 앱 100 이 정리 대상에 듦')
+test('closeOwned 는 넘긴 묶음만 닫는다: 같은 표지를 가진 묶음 밖 대역(시험 전부터 있던 것·도중에 남이 띄운 것)은 살아 있다', { timeout: 60_000 }, async () => {
+  const before = spawnOutsider(); const other = spawnOutsider() // 100·999 에 해당
+  const mine = await spawnTree(spawnGroup)
+  try {
+    await sleep(100)
+    assert.ok(aliveMine(before.pid) && aliveMine(other.pid) && aliveMine(mine.grandPid))
+    assert.equal(await closeOwned([mine.child], { graceMs: 300 }), true)
+    // 남의 것은 건드리지 않음 단언(옛 단언의 새 꼴)
+    assert.equal(aliveMine(other.pid), true, '시험 도중 남이 띄운 프로세스(999)가 죽었음')
+    assert.equal(aliveMine(before.pid), true, '시험 전부터 있던 프로세스(100)가 죽었음')
+    assert.equal(await gone(mine.wrapperPid), true)
+  } finally { killOwn(mine.child); for (const k of [before, other]) { try { k.kill('SIGKILL') } catch {} } }
 })
 
-test('대조: 감독이 띄운 앱(자손)은 정리 대상에 든다 — 감독 목록에 늦게 잡힌 새 자손도 포함', async () => {
-  const orphanTargets = await load()
-  const t = orphanTargets({ supervisor: 200, kids: [201], apps: [100, 201, 202], before: new Set([100]), descendantsOf })
-  assert.ok(t.includes(201) && t.includes(202), JSON.stringify(t))
+test('대조: 넘긴 손잡이의 우두머리와 그 자손(손자)이 모두 닫힌다', { timeout: 60_000 }, async () => {
+  const mine = await spawnTree(spawnGroup)
+  try {
+    assert.ok(mine.grandPid > 0)
+    assert.equal(await closeOwned([mine.child], { graceMs: 300 }), true)
+    assert.equal(await gone(mine.wrapperPid), true, '우두머리가 남음'); assert.equal(await gone(mine.grandPid), true, '자손이 남음')
+  } finally { killOwn(mine.child) }
 })

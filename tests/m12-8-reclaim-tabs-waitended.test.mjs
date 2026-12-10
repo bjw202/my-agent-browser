@@ -1,4 +1,4 @@
-// M12-8 must 3: 진짜 tabs.mjs(가짜 electron)가 사람 차례가 풀리거나 대화 상자가 닫힐 때 목록 줄에 waitEndedAt 을 싣는다.
+// M12-8 must 3 → 이번 판(주인 결정 2026-12-10): 시각 기록(waitEndedAt)을 없앴다. 진짜 tabs.mjs(가짜 electron)에서 대화 상자가 닫히고 사람 차례가 풀리는 흐름은 그대로이고, 목록 줄에 waitEndedAt 이 실리지 않는다.
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test from 'node:test'
@@ -32,27 +32,22 @@ const mk = async () => {
   return { tabs, id: t.id }
 }
 
-test('대화 상자가 닫히면 목록 줄에 waitEndedAt 이 실린다(열려 있는 동안·열린 적 없으면 없음)', async () => {
-  const { tabs, id } = await mk()
-  assert.equal(tabs.list()[0].waitEndedAt, undefined)
+test('대화 상자가 닫히면 목록 줄의 dialog 가 사라지고 waitEndedAt 은 없다', async () => {
+  const { tabs } = await mk()
   dbg.emit('message', {}, 'Page.javascriptDialogOpening', { type: 'confirm', message: 'x' })
   assert.ok(tabs.list()[0].dialog)
-  assert.equal(tabs.list()[0].waitEndedAt, undefined)
-  const before = Date.now()
   dbg.emit('message', {}, 'Page.javascriptDialogClosed', {})
   const row = tabs.list()[0]
   assert.equal(row.dialog, undefined)
-  assert.ok(row.waitEndedAt >= before && row.waitEndedAt <= Date.now(), JSON.stringify(row))
+  assert.equal(row.waitEndedAt, undefined, JSON.stringify(row))
 })
 
-test('사람 차례가 풀리면 목록 줄에 waitEndedAt 이 실린다', async () => {
+test('사람 차례가 풀리면 목록 줄의 humanTurn 이 사라지고 waitEndedAt 은 없다', async () => {
   const { tabs, id } = await mk()
   assert.equal(tabs.humanHandoff(id, ''), true)
   assert.ok(tabs.list()[0].humanTurn)
-  assert.equal(tabs.list()[0].waitEndedAt, undefined)
-  const before = Date.now()
   await tabs.humanDone(id, {})
   const row = tabs.list()[0]
   assert.equal(row.humanTurn, undefined, JSON.stringify(row))
-  assert.ok(row.waitEndedAt >= before && row.waitEndedAt <= Date.now(), JSON.stringify(row))
+  assert.equal(row.waitEndedAt, undefined, JSON.stringify(row))
 })

@@ -1,4 +1,4 @@
-// M12-2: 시험 모드 실제 앱 + 흉내 쪽(127.0.0.1)으로 되찾기·탭 수 한도를 본다. 임시 MAB_HOME, 짧은 /tmp 엔진 소켓 폴더, 조용한 모드(창 앞으로 안 올림, 운영체제 창 없음).
+// M12-2: 시험 모드 실제 앱 + 흉내 쪽(127.0.0.1)으로 되찾기(끝냄 길만, 주인 없음 길은 꺼짐 2026-12-10)·탭 수 한도를 본다. 임시 MAB_HOME, 짧은 /tmp 엔진 소켓 폴더, 조용한 모드(창 앞으로 안 올림, 운영체제 창 없음).
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -28,7 +28,7 @@ let frontBefore
 test.before(async () => {
   assert.ok(home.startsWith(os.tmpdir()) && sockDir.startsWith('/tmp/m122s-') && !sockDir.startsWith('/tmp/mab-ab-'))
   frontBefore = front()
-  app = spawn(path.join(root, 'node_modules/.bin/electron'), ['.'], { cwd: root, env: { ...process.env, MAB_TEST_MODE: '1', MAB_QUIET: '1', MAB_SPACE_IDLE_MS: '2500', MAB_SPACE_MAX_TABS: '3' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  app = spawn(path.join(root, 'node_modules/.bin/electron'), ['.'], { cwd: root, env: { ...process.env, MAB_TEST_MODE: '1', MAB_QUIET: '1', MAB_SPACE_IDLE_MS: '300', MAB_SPACE_MAX_TABS: '3' }, stdio: ['ignore', 'pipe', 'pipe'] })
   let log = ''
   app.stdout.on('data', (d) => (log += d))
   app.stderr.on('data', (d) => (log += d))
@@ -45,28 +45,35 @@ test.after(async () => {
 })
 const run = (tab, args) => send({ op: 'run', tab, args })
 
-test('끊긴 에이전트의 탭을 새 에이전트가 되찾아 쓰고, 사람 차례·로그인한 탭 거절은 그대로, 한도는 지킨다', async () => {
-  // 옛 에이전트: s1 에 탭 둘(평범한 쪽 + 비밀번호 칸 쪽). 평범한 쪽은 사람에게 손으로 넘긴 차례.
+test('끝낸(finish --keep) 작업 공간의 탭을 새 에이전트가 되찾아 쓰고, 오래 둔 작업 공간은 안 되찾아지고, 사람 차례·로그인한 탭 거절은 그대로, 한도는 지킨다', async () => {
+  // 옛 에이전트: s1 에 탭 둘(평범한 쪽 + 비밀번호 칸 쪽).
   const s1 = (await send({ op: 'space-create', name: '옛 일', url: `${base}/plain` })).data
   const b = (await send({ op: 'tab-create', url: `${base}/pw`, space: s1.space })).data.id
   await sleep(700)
   assert.equal((await run(b, ['get', 'title'])).ok, true)
-  // 비밀번호 칸 탭은 풀림 꼴 사람 차례(newPasswordField)가 걸려 그동안 s1 도 살아 있다. 사람이 "그대로 넘기기"를 누른 것을 시험 도우미로 흉내 낸다(풀린 때부터 조용한 시간을 다시 센다). 로그인한 탭 표지(strict)는 그대로 남는다.
+  // 비밀번호 칸 탭은 풀림 꼴 사람 차례(newPasswordField)가 걸린다. 사람이 "그대로 넘기기"를 누른 것을 시험 도우미로 흉내 낸다. 로그인한 탭 표지(strict)는 그대로 남는다.
   assert.equal((await send({ op: 'human-done', tab: b, helper: true, passOn: true })).data?.released, true)
-  // 풀린 것을 처음 본 때부터 조용한 시간을 다시 센다(d4067e2): 풀린 직후 한 번 불러 기준을 잡고, 아래에서 2.5초 넘게 기다린다.
   assert.deepEqual((await send({ op: 'space-reclaim' })).data.reclaimable, [])
-  // 사람 차례를 기다리는 탭이 있는 작업 공간은 살아 있다(M12-2 확인 must 1): 따로 두고 되찾기 목록에 없음을 본다
+  // 사람 차례를 기다리는 탭이 있는 작업 공간은 살아 있다: 따로 두고 되찾기 목록에 없음을 본다
   const sh = (await send({ op: 'space-create', name: '사람 기다림', url: `${base}/plain` })).data
   assert.equal((await send({ op: 'handoff', tab: sh.tab, note: '시험' })).ok, true)
-  // 사람이 연 탭(표지 없음)
+  // 사람이 연 탭(표지 없음): finish 로 돌려주기 전에 찾아 둔다
   const human = (await send({ op: 'tab-list' })).data.tabs.find((t) => t.openedBy === 'human')
-  // 끊김: 마지막 활동 뒤 2.5초가 지나기를 기다린다
-  await sleep(3000)
+  // 오래 조용한 작업 공간은 이번 판에서 되찾기에 오르지 않는다(주인 없음 길 꺼짐): 예전 한도(300ms)를 넘겨 기다린 뒤에도 목록이 비어 있다
+  await sleep(1200)
   const s2 = (await send({ op: 'space-create', name: '새 일', url: `${base}/plain` })).data // 새 에이전트
   const s3 = (await send({ op: 'space-create', name: '살아 있는 남', url: `${base}/plain` })).data
+  assert.deepEqual((await send({ op: 'space-reclaim' })).data.reclaimable, [], '오래 둔 작업 공간 탭은 목록에 없다')
+  for (const id of [s1.tab, b, s1.space]) {
+    const r = await send({ op: 'space-reclaim', ids: [id], into: s2.space })
+    assert.deepEqual([r.ok, r.code], [false, 'not_reclaimable'], `끝내기 전의 ${id}`)
+  }
+  // 옛 에이전트가 두 탭을 남기고 끝낸다(finish --keep)
+  const fin = await send({ op: 'space-finish', space: s1.space, keep: [s1.tab, b] })
+  assert.equal(fin.ok, true, fin.error)
   const list = (await send({ op: 'space-reclaim' })).data.reclaimable
   assert.deepEqual(list.map((c) => c.tab).sort(), [s1.tab, b].sort())
-  assert.ok(list.every((c) => c.space === s1.space && c.reason === '주인 없음'))
+  assert.ok(list.every((c) => c.space === s1.space && c.reason === '끝냄'))
   assert.ok(list.find((c) => c.tab === b).title.includes('로그인 쪽'))
   assert.ok(!list.some((c) => c.tab === sh.tab), '사람 차례 기다리는 탭의 작업 공간은 되찾기 목록에 없다')
   assert.ok(!list.some((c) => c.tab === s3.tab || c.tab === s2.tab || c.tab === human?.id))
@@ -76,7 +83,7 @@ test('끊긴 에이전트의 탭을 새 에이전트가 되찾아 쓰고, 사람
     assert.deepEqual([r.ok, r.code], [false, 'not_reclaimable'], id)
   }
   // 받기
-  const got = await send({ op: 'space-reclaim', ids: [s1.space], into: s2.space })
+  const got = await send({ op: 'space-reclaim', ids: [s1.tab, b], into: s2.space })
   assert.equal(got.ok, true, got.error)
   const after = (await send({ op: 'tab-list' })).data.tabs
   assert.equal(after.filter((t) => t.space === s2.space).length, 3)
