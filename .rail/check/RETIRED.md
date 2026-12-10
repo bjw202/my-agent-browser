@@ -18,4 +18,15 @@
 
 ## s14 설계 변경 (주인 결정 2026-12-10: stop 은 신호 대신 제어 소켓, 셈은 mab 기록, 고아 소유는 실행 표지)
 
-(M12-audit2-fix-b 가 끝나면 채운다)
+| 물러난 재현 | 그때 본 것 | 같은 뜻을 지금 보는 곳 |
+|---|---|---|
+| `M12-6/s14-orphan.test.mjs` | 감독 중단 뒤 띄운 앱이 남지 않음(정리 대상은 이 시험 것만) | `tests/m12-6-fix-orphan.test.mjs:18`(같은 시험, 정리 소유는 `:35` ownedBy `processHasRunMarker(pid, runId)` — 표지가 정확히 같을 때만). 표지 판정: `tests/m12-audit2-orphan-marker.test.mjs:27`·`:31`·`:48`. 이 거울은 옛 접두사 꼴(`processMentions`)로 정리하므로 돌리지 않는다 |
+| `M12-8/b-stop-pid-verify.test.mjs` | 시작 시각 null 이면 신호 없음, 대조 "다 맞으면 신호" | 신호는 어떤 경우에도 0: `tests/m12-8-stop-pid-verify.test.mjs:58`(시작 시각 null·통로 없음 → 신호 0·아무것도 안 끝냄·종료 1), `:65`(대조: 제어 소켓에 요청 1회·신호 0), `tests/m12-audit2-s14-stop-no-signal.test.mjs:74`·`:89` |
+| `M12-8/b-s14-count-script.test.mjs` | js 대본 안 걸음을 못 세면 통과로 내지 않음 | `tests/m12-8-s14-count-script.test.mjs:28`, 대조 `:35` (기록 기준으로 바뀜, 이 거울은 아직 통과하나 옛 입력 꼴) |
+| `M12-8/b-orphan-only-descendants.test.mjs` | 자손도 처음 목록도 아닌 남의 Electron 은 정리 대상 아님 | `tests/m12-8-orphan-only-descendants.test.mjs:32`, 대조 `:39` (이 거울은 아직 통과) |
+| `M12-audit/b-stop-identity.test.mjs` | 명령 줄·실행 자리가 다르면 신호 없음, 대조 "다 맞으면 신호" | `tests/m12-audit-s14-resident-stop-identity.test.mjs:61`(역할 다른 pid 신호 0·통로 없으면 아무것도 안 끝냄), `:67`(다 맞아도 신호 0·이 폴더 소켓에 요청 1회), `:74`(다른 s14 폴더의 소켓이면 요청 0·신호 0·종료 1) |
+| `M12-audit/b-s14-js-anywhere.test.mjs` | 성공한 js 줄이 있으면 통과 아님, 대조 "js 없으면 통과" | `tests/m12-audit-s14-js-anywhere.test.mjs:21`·`:26`(인자를 다시 읽지 않고 mab 기록 name 으로), `:32`(맞는 기록이 없는 줄은 셈 못 함), 대조 `:41`(줄마다 기록이 있어야 통과). `tests/m12-audit2-s14-cmd-record.test.mjs:34`·`:65`·`:70` |
+| `M12-audit/b-orphan-late-owned.test.mjs` | 늦게 뜬 이 시험 소유 앱은 들고 남의 앱은 빠짐 | `tests/m12-audit-orphan-late-owned.test.mjs:22`·`:29`, 대조 `:39`, 새 꼴 `:45`(MAB_HOME 이 같아도 표지가 없거나 다르면 정리 대상 아님, 실제 자식) |
+
+### 잠긴 재현 한 단언의 거울 반쪽
+- `.rail/check/M12-audit2/c-orphan-marker.test.mjs:56` 은 두 고아 시험(`tests/m12-6-fix-orphan.test.mjs` 와 위의 물러난 `M12-6/s14-orphan.test.mjs`)이 `processHasRunMarker` 를 쓰는지 본다. 거울 쪽은 물러나 고치지 않으므로 그 단언은 실패가 맞다. tests 쪽 반쪽은 `tests/m12-audit2-orphan-marker.test.mjs:56` 이 보고 통과한다.
